@@ -9,29 +9,47 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// contextReferences returns bounded, namespaced hashes of stateful references.
-// Provider-specific encrypted reasoning must not be replayed to another provider.
-func contextReferences(body []byte, output bool) []string {
+// splitContextReferences returns bounded, namespaced hashes separated into:
+//   - hardRefs: truly upstream-stateful references (previous_response_id / resp_*)
+//     that must stay pinned to the original route and never fail over.
+//   - softRefs: portable encrypted reasoning blocks (encrypted_content) that
+//     prefer the original route for prompt-cache locality when healthy, but
+//     safely unpin and fail over if the route is disabled, cooling down, or fails.
+func splitContextReferences(body []byte, output bool) (hardRefs []string, softRefs []string) {
 	var root any
 	if json.Unmarshal(body, &root) != nil {
-		return nil
+		return nil, nil
 	}
-	seen := map[string]bool{}
-	refs := []string{}
-	add := func(kind, value string) {
-		if value == "" || len(refs) >= 128 {
+	seenHard := map[string]bool{}
+	seenSoft := map[string]bool{}
+	total := 0
+	addHard := func(kind, value string) {
+		if value == "" || total >= 128 {
 			return
 		}
 		h := sha256.Sum256([]byte(kind + ":" + value))
 		key := hex.EncodeToString(h[:])
-		if !seen[key] {
-			seen[key] = true
-			refs = append(refs, key)
+		if !seenHard[key] {
+			seenHard[key] = true
+			hardRefs = append(hardRefs, key)
+			total++
+		}
+	}
+	addSoft := func(kind, value string) {
+		if value == "" || total >= 128 {
+			return
+		}
+		h := sha256.Sum256([]byte(kind + ":" + value))
+		key := hex.EncodeToString(h[:])
+		if !seenSoft[key] {
+			seenSoft[key] = true
+			softRefs = append(softRefs, key)
+			total++
 		}
 	}
 	var walk func(any)
 	walk = func(v any) {
-		if len(refs) >= 128 {
+		if total >= 128 {
 			return
 		}
 		switch x := v.(type) {
@@ -40,11 +58,11 @@ func contextReferences(body []byte, output bool) []string {
 				if s, ok := item.(string); ok {
 					switch {
 					case k == "encrypted_content":
-						add("encrypted", s)
+						addSoft("encrypted", s)
 					case !output && k == "previous_response_id":
-						add("response", s)
+						addHard("response", s)
 					case output && k == "id" && strings.HasPrefix(s, "resp_"):
-						add("response", s)
+						addHard("response", s)
 					}
 				}
 				walk(item)
@@ -56,7 +74,46 @@ func contextReferences(body []byte, output bool) []string {
 		}
 	}
 	walk(root)
-	return refs
+	return hardRefs, softRefs
+}
+
+// contextReferences returns all bounded, namespaced context hashes (hard + soft).
+func contextReferences(body []byte, output bool) []string {
+	hardRefs, softRefs := splitContextReferences(body, output)
+	if len(hardRefs) == 0 {
+		return softRefs
+	}
+	if len(softRefs) == 0 {
+		return hardRefs
+	}
+	out := make([]string, 0, len(hardRefs)+len(softRefs))
+	out = append(out, hardRefs...)
+	out = append(out, softRefs...)
+	return out
+}
+
+// preferSoftContextRoute moves the soft-preferred route to index 0 if it is
+// currently present in candidates, preserving the exact failover order of all
+// remaining backup routes.
+func preferSoftContextRoute(candidates []ScoredRoute, preferredRouteID uint) []ScoredRoute {
+	if preferredRouteID == 0 || len(candidates) <= 1 {
+		return candidates
+	}
+	idx := -1
+	for i := range candidates {
+		if candidates[i].Route.ID == preferredRouteID {
+			idx = i
+			break
+		}
+	}
+	if idx <= 0 {
+		return candidates
+	}
+	out := make([]ScoredRoute, 0, len(candidates))
+	out = append(out, candidates[idx])
+	out = append(out, candidates[:idx]...)
+	out = append(out, candidates[idx+1:]...)
+	return out
 }
 
 func (rt *Runtime) captureContext(c *gin.Context, body []byte) {

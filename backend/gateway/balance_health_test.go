@@ -19,6 +19,9 @@ func TestBalanceClassifier(t *testing.T) {
 	}{
 		{403, `{"error":{"message":"insufficient balance"}}`, true},
 		{403, `{"error":{"message":"Insufficient account balance"}}`, true},
+		{403, `{"error":{"message":"Insufficient user balance. Please top up your user balance.","type":"billing_error"}}`, true},
+		{403, `{"error":{"code":"insufficient_user_balance","message":"please recharge"}}`, true},
+		{403, `{"error":{"message":"用户余额不足"}}`, true},
 		{402, `{"error":{"message":"余额不足，请充值"}}`, true},
 		{429, `{"error":{"code":"insufficient_quota"}}`, true},
 		{400, `{"error":{"type":"billing_hard_limit_reached"}}`, true},

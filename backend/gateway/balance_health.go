@@ -44,10 +44,10 @@ func isBalanceExhausted(status int, body []byte) bool {
 	for _, value := range values {
 		s := strings.ToLower(strings.TrimSpace(value))
 		switch s {
-		case "insufficient_balance", "insufficient_quota", "account_balance_insufficient", "balance_exhausted", "credits_exhausted", "credit_balance_too_low", "quota_exhausted", "account_quota_exhausted", "billing_hard_limit_reached":
+		case "insufficient_balance", "insufficient_user_balance", "insufficient_quota", "account_balance_insufficient", "balance_exhausted", "credits_exhausted", "credit_balance_too_low", "quota_exhausted", "account_quota_exhausted", "billing_hard_limit_reached":
 			return true
 		}
-		for _, phrase := range []string{"insufficient account balance", "insufficient balance", "credit balance is too low", "insufficient quota", "account quota exhausted", "exceeded your current quota", "quota has been exhausted", "余额不足", "余额已耗尽", "额度已用尽", "账户额度不足"} {
+		for _, phrase := range []string{"insufficient account balance", "insufficient user balance", "insufficient balance", "insufficient credits", "user balance is insufficient", "credit balance is too low", "insufficient quota", "account quota exhausted", "exceeded your current quota", "quota has been exhausted", "余额不足", "余额已耗尽", "额度已用尽", "账户额度不足", "账户余额不足", "用户余额不足"} {
 			if strings.Contains(s, phrase) {
 				return true
 			}

@@ -35,6 +35,27 @@ func (r *GatewayRoutes) ResolveContextRoute(keyID, groupID uint, refs []string) 
 	return route, nil
 }
 
+// ResolveSoftContextRoute returns the most recently recorded route for soft
+// reasoning/cache references (such as encrypted_content). Unlike hard stateful
+// references (previous_response_id), mixed routes after a failover are valid
+// and prefer the newest route so ongoing conversations stay cache-sticky on the
+// failover target without triggering 409 conflicts.
+func (r *GatewayRoutes) ResolveSoftContextRoute(keyID, groupID uint, refs []string) (uint, error) {
+	if len(refs) == 0 {
+		return 0, nil
+	}
+	var row GatewayContextAffinity
+	err := r.db.
+		Where("key_id = ? AND group_id = ? AND fingerprint IN ? AND expires_at > ?", keyID, groupID, refs, time.Now()).
+		Order("expires_at DESC").
+		Limit(1).
+		Find(&row).Error
+	if err != nil {
+		return 0, err
+	}
+	return row.RouteID, nil
+}
+
 func (r *GatewayRoutes) RememberContextRoute(keyID, groupID, routeID uint, refs []string) error {
 	if len(refs) == 0 {
 		return nil

@@ -34,6 +34,11 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		rt.writeGatewayError(c, kind, http.StatusBadRequest, "invalid_request_error", "failed to read body")
 		return
 	}
+	imageForm, err := parseImageMultipart(path, c.GetHeader("Content-Type"), body)
+	if err != nil {
+		rt.writeGatewayError(c, kind, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
 	body, err = rt.applySystemPrompt(group, key, path, kind, body)
 	if err != nil {
 		rt.writeGatewayError(c, kind, http.StatusBadRequest, "invalid_request_error", "system prompt injection failed: "+err.Error())
@@ -44,7 +49,11 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		// 仅透传；若路由强制 anthropic 则报错
 	}
 
-	requestedModel := ExtractModelFromBody(body)
+	metadataBody := body
+	if imageForm != nil {
+		metadataBody = imageForm.metadata
+	}
+	requestedModel := ExtractModelFromBody(metadataBody)
 	audit := &failoverAudit{RequestID: reqID, GroupID: group.ID, Model: requestedModel}
 	stopReason := ""
 	defer func() {
@@ -57,8 +66,8 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		rt.writeGatewayError(c, kind, http.StatusForbidden, "permission_error", err.Error())
 		return
 	}
-	stream := ExtractStreamFlag(body)
-	billingInput := billingInputFromRequest(path, body)
+	stream := ExtractStreamFlag(metadataBody)
+	billingInput := billingInputFromRequest(path, metadataBody)
 	serviceTier, reasoningEffort := ExtractMetaFromBody(body)
 	// thinking 是否开启：国产模型无 effort 档位时，按上游映射模型补默认 high（对齐 sub2api）
 	thinkingEnabled := bodyHasThinkingEnabled(body)
@@ -76,14 +85,24 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		rt.writeGatewayError(c, kind, http.StatusNotFound, "model_not_found", "model is not available in this gateway group; use the API key for the matching model group")
 		return
 	}
-	contextRefs := contextReferences(body, false)
-	audit.HasContext = len(contextRefs) > 0
-	pinnedRoute, affinityErr := rt.Routes.ResolveContextRoute(key.ID, group.ID, contextRefs)
+	hardRefs, softRefs := splitContextReferences(body, false)
+	audit.HasContext = len(hardRefs) > 0
+	pinnedRoute, affinityErr := rt.Routes.ResolveContextRoute(key.ID, group.ID, hardRefs)
 	audit.PinnedRoute = pinnedRoute
 	if affinityErr != nil {
 		stopReason = "context_route_conflict"
 		rt.writeGatewayError(c, kind, http.StatusConflict, "context_route_conflict", "cannot safely route this upstream context; start a new conversation")
 		return
+	}
+	var softPreferredRoute uint
+	if pinnedRoute == 0 && len(softRefs) > 0 {
+		if pref, prefErr := rt.Routes.ResolveSoftContextRoute(key.ID, group.ID, softRefs); prefErr != nil {
+			if rt.Log != nil {
+				rt.Log.Warn("resolve soft context affinity failed", "group_id", group.ID, "err", prefErr)
+			}
+		} else {
+			softPreferredRoute = pref
+		}
 	}
 	if pinnedRoute != 0 {
 		pinned := routes[:0]
@@ -150,9 +169,9 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 	failoverEnabled := group.FailoverEnabled
 	failoverMax := group.FailoverMax
 	failoverOn4xx := group.FailoverOn4xx
-	if len(contextRefs) > 0 {
-		// Even legacy contexts without a stored affinity are never retried
-		// against different credentials after an upstream has rejected them.
+	if len(hardRefs) > 0 {
+		// Even legacy hard-stateful contexts (previous_response_id) without a
+		// stored affinity are never retried against different credentials.
 		failoverEnabled = false
 		sameRouteRetries = 0
 	}
@@ -164,6 +183,9 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 	}
 	if sameRouteRetries < 0 {
 		sameRouteRetries = 0
+	}
+	if isImageRequestPath(path) && sameRouteRetries > 1 {
+		sameRouteRetries = 1
 	}
 	if failoverMax < 0 {
 		failoverMax = 0
@@ -204,6 +226,9 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		}
 		candidates := SortRoutes(routes, groupsByChannel, group.RateSortDirection, time.Now(), exclude)
 		candidates = preferModelRoute(candidates, rt.ParseModelsJSON(group.ModelsJSON), requestedModel)
+		if routesTried == 0 && softPreferredRoute != 0 {
+			candidates = preferSoftContextRoute(candidates, softPreferredRoute)
+		}
 		if len(candidates) == 0 {
 			stopReason = "no_eligible_backup"
 			if routesTried == 0 {
@@ -298,6 +323,13 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 			}
 
 			fwdBody, upstreamPath, converted, toolBridge, convErr := rt.prepareUpstreamRequestWithToolBridge(body, kind, upstreamKind, upstreamModel, stream, path)
+			forwardHeaders := c.Request.Header
+			if imageForm != nil {
+				var contentType string
+				fwdBody, contentType, convErr = imageForm.rewrite(upstreamModel)
+				forwardHeaders = c.Request.Header.Clone()
+				forwardHeaders.Set("Content-Type", contentType)
+			}
 			if convErr != nil {
 				stopReason = "request_conversion_failed"
 				rt.writeGatewayError(c, kind, http.StatusBadRequest, "invalid_request_error", "protocol convert failed: "+convErr.Error())
@@ -334,7 +366,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 			if stream {
 				// 真流式：边读上游 SSE 边写客户端。Committed 后禁止 retry/failover。
 				res := rt.forwardStreamWithToolBridge(
-					c.Request.Context(), c, target, upstreamPath, c.Request.Method, c.Request.Header, fwdBody,
+					c.Request.Context(), c, target, upstreamPath, c.Request.Method, forwardHeaders, fwdBody,
 					kind, upstreamKind, upstreamModel, converted, attemptFTTimeout, toolBridge,
 				)
 				status = res.Status
@@ -348,7 +380,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				clientDisconnected = res.ClientDisconnected
 			} else {
 				status, respHeaders, respBody, firstTokenMS, fwdErr = rt.forwardOnce(
-					c.Request.Context(), c, target, upstreamPath, c.Request.Method, c.Request.Header, fwdBody, false, upstreamKind, attemptFTTimeout,
+					c.Request.Context(), c, target, upstreamPath, c.Request.Method, forwardHeaders, fwdBody, false, upstreamKind, attemptFTTimeout,
 				)
 			}
 			duration := time.Since(start).Milliseconds()
@@ -450,7 +482,8 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 			}
 
 			balanceExhausted := isBalanceExhausted(status, respBody)
-			if fwdErr != nil || balanceExhausted || rt.isFailoverStatus(status, failoverOn4xx) {
+			imageRetryable := retryableImageResponse(path, status, respBody, fwdErr)
+			if fwdErr != nil || balanceExhausted || imageRetryable || rt.isFailoverStatus(status, failoverOn4xx) {
 				audit.FailureClass = "upstream_error"
 				if balanceExhausted {
 					audit.FailureClass = "balance_exhausted"
@@ -490,7 +523,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 					lastErr = fmt.Errorf("upstream status %d: %s", status, errInfo.Summary)
 				}
 				// 最后一次同路由尝试失败才进入冷却（客户端取消 / 重试关闭时不写冷却）
-				lastTryOnRoute := balanceExhausted || tryOnRoute >= maxTriesOnRoute-1
+				lastTryOnRoute := balanceExhausted || tryOnRoute >= maxTriesOnRoute-1 || (isImageRequestPath(path) && !imageRetryable)
 				var cooldownUntil *time.Time
 				if balanceExhausted && !clientCanceled {
 					cooldownUntil = rt.coolCredential(target, route.ID, reqID, group)
@@ -539,6 +572,10 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				// 重试关闭，或还可同路由重试则 continue；否则跳出到顺延
 				if !retryEnabled {
 					stopReason = "retry_disabled"
+					goto finishError
+				}
+				if isImageRequestPath(path) && !imageRetryable {
+					stopReason = "image_request_not_replayed"
 					goto finishError
 				}
 				if !balanceExhausted && tryOnRoute < maxTriesOnRoute-1 {
