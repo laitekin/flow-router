@@ -691,6 +691,7 @@ type ResponsesToOpenAIStream struct {
 	MsgID string
 
 	roleSent bool
+	textSent bool
 	done     bool
 	hasTool  bool
 	// tool call_id → index
@@ -746,6 +747,7 @@ func (s *ResponsesToOpenAIStream) Feed(eventName, data string) [][]byte {
 		if delta == "" {
 			return nil
 		}
+		s.textSent = true
 		var frames [][]byte
 		frames = append(frames, s.ensureRole()...)
 		frames = append(frames, openAISSEFrame(openaiChunk(s.MsgID, s.Model, map[string]any{"content": delta}, nil)))
@@ -972,7 +974,7 @@ func (s *ResponsesToOpenAIStream) handleCompleted(payload map[string]any) [][]by
 		if id, ok := resp["id"].(string); ok && id != "" {
 			s.MsgID = id
 		}
-		if !s.roleSent || (s.nextTool == 0 && !s.hasTool) {
+		if !s.textSent && s.nextTool == 0 && !s.hasTool {
 			// 尝试用缓冲路径拼一帧完整 chunk（通过 extract）
 			if chat, err := responsesObjectToOpenAIChat(resp, s.Model); err == nil {
 				// 转成流式末包：用 wrap 逻辑太重，这里直接发 content/tool_calls + finish
