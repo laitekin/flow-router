@@ -16,6 +16,9 @@ func (rt *Runtime) Authenticate(c *gin.Context) (*AuthResult, error) {
 		raw = strings.TrimSpace(raw[7:])
 	} else {
 		raw = strings.TrimSpace(c.GetHeader("x-api-key"))
+		if raw == "" {
+			raw = strings.TrimSpace(c.GetHeader("x-goog-api-key"))
+		}
 	}
 	if raw == "" {
 		return nil, errors.New("missing api key")

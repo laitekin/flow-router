@@ -375,15 +375,32 @@ func (rt *Runtime) HandleGeminiGenerate(c *gin.Context) {
 	if len(messages) == 0 {
 		messages = []any{map[string]any{"role": "user", "content": string(body)}}
 	}
-	chatBody, _ := json.Marshal(map[string]any{
+	stream := strings.HasSuffix(action, ":streamGenerateContent")
+	chatRequest := map[string]any{
 		"model":    modelName,
 		"messages": messages,
-		"stream":   false,
-	})
+		"stream":   stream,
+	}
+	if stream {
+		chatRequest["stream_options"] = map[string]any{"include_usage": true}
+	}
+	if config, ok := gem["generationConfig"].(map[string]any); ok {
+		for source, target := range map[string]string{"maxOutputTokens": "max_tokens", "temperature": "temperature", "topP": "top_p"} {
+			if value, exists := config[source]; exists {
+				chatRequest[target] = value
+			}
+		}
+	}
+	chatBody, _ := json.Marshal(chatRequest)
 	// 伪造 body 走标准转发
 	c.Request.Body = io.NopCloser(bytes.NewReader(chatBody))
 	c.Request.ContentLength = int64(len(chatBody))
+	original := c.Writer
+	adapter := &geminiResponseWriter{ResponseWriter: original, stream: stream}
+	c.Writer = adapter
 	rt.HandleForward(c, "/v1/chat/completions", protocol.KindOpenAIChat)
+	c.Writer = original
+	adapter.finish()
 }
 
 // JSON / Header 中的网关请求 ID 字段（与使用记录 request_id 一致，便于排查）

@@ -42,6 +42,12 @@ func TestAuthenticateUsesCacheAndInvalidatesOnAdminChange(t *testing.T) {
 	if _, err := auth(); err != nil {
 		t.Fatalf("first auth: %v", err)
 	}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("GET", "/v1beta/models", nil)
+	c.Request.Header.Set("x-goog-api-key", raw)
+	if _, err := svc.Runtime.Authenticate(c); err != nil {
+		t.Fatalf("Gemini API key auth: %v", err)
+	}
 	// 绕过 GORM 回调直接改库：缓存命中时看不到这次修改，证明第二次鉴权确实走了缓存
 	if err := db.Exec("UPDATE gateway_keys SET name = 'renamed-behind-cache' WHERE id = ?", k.ID).Error; err != nil {
 		t.Fatalf("raw update: %v", err)
