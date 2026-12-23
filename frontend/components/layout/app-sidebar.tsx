@@ -110,7 +110,7 @@ function SidebarBody({
                     className={cn(
                       "relative flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
                       isActive
-                        ? "bg-primary/8 text-brand dark:bg-primary/18"
+                        ? "bg-primary/8 text-brand dark:bg-primary/12"
                         : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                     )}
                   >

@@ -58,7 +58,7 @@ const ROUTE_PALETTE = [
 ]
 
 const FLOW_COLORS = {
-  entry: "#315eae",
+  entry: "#71717a",
   overflow: "#868e96",
   direct: "#2f9e44",
   recovered: "#f08c00",

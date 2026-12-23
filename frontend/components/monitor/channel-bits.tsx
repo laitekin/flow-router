@@ -16,12 +16,12 @@ import { formatRunway, runwayTooltip } from "./balance-runway"
 import { RUNWAY_SEGMENTS, channelInitial, channelStatusOf, runwaySegments, type ChannelRouteRef } from "./channel-list-utils"
 import type { ChannelActions } from "./use-channel-actions"
 
-/** 首字标识。全部用同一种品牌浅底：帮助定位行首，又不和状态色抢注意力。 */
+/** 首字标识。全部用同一种浅灰底：帮助定位行首，又不和状态色抢注意力。 */
 export function ChannelAvatar({ name, className }: { name: string; className?: string }) {
   return (
     <span
       aria-hidden
-      className={cn("flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary/8 text-sm font-semibold text-brand dark:bg-primary/20", className)}
+      className={cn("flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-muted text-sm font-semibold text-foreground/80", className)}
     >
       {channelInitial(name)}
     </span>
@@ -30,7 +30,7 @@ export function ChannelAvatar({ name, className }: { name: string; className?: s
 
 export function TypeLabel({ type }: { type: string }) {
   return (
-    <span className={cn("shrink-0 rounded-[5px] px-1.5 py-px text-xs font-medium", type === "newapi" ? "bg-violet-500/10 text-violet-700 dark:text-violet-300" : "bg-sky-500/10 text-sky-700 dark:text-sky-300")}>
+    <span className="shrink-0 rounded-[5px] px-1.5 py-px text-xs font-medium bg-muted text-muted-foreground">
       {channelTypeLabel(type)}
     </span>
   )
