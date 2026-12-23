@@ -503,9 +503,9 @@ function billingModeLabel(mode?: string | null) {
 function billingModeClass(mode?: string | null) {
   switch (mode) {
     case "image":
-      return "bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300"
+      return "bg-muted text-foreground/80"
     case "per_request":
-      return "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300"
+      return "bg-muted text-foreground/80"
     case "video":
       return "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
     default:
@@ -716,9 +716,9 @@ function AttemptBadge({
       className={cn(
         "inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
         kind === "failover"
-          ? "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200"
+          ? "bg-foreground/8 text-foreground"
           : kind === "retry"
-            ? "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200"
+            ? "bg-muted text-muted-foreground"
             : "bg-muted text-muted-foreground",
       )}
     >
@@ -786,8 +786,8 @@ function ChainTimeline({
   onToggleError: (id: number) => void
 }) {
   return (
-    <div className="space-y-2 rounded-lg border border-violet-200/70 bg-violet-50/40 p-3 dark:border-violet-900/40 dark:bg-violet-950/20">
-      <div className="min-w-0 text-xs font-medium text-violet-900 dark:text-violet-200">
+    <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3">
+      <div className="min-w-0 text-xs font-medium text-foreground">
         同请求链路 · {rows.length} 次尝试
         <span className="ml-2 break-all font-mono text-[11px] font-normal text-muted-foreground">
           {rows[0]?.request_id}
@@ -834,7 +834,7 @@ function ChainTimeline({
                 {canShowError ? (
                   <button
                     type="button"
-                    className="text-xs text-violet-700 underline-offset-2 hover:underline dark:text-violet-300"
+                    className="text-xs text-foreground underline-offset-2 hover:underline"
                     onClick={() => onToggleError(r.id)}
                   >
                     {errOpen
@@ -1068,18 +1068,18 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
       <div className="space-y-1 text-sm">
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1" title="输入（不含缓存）">
-            <ArrowDown className="size-3.5 text-emerald-500" />
+            <ArrowDown className="size-3.5 text-muted-foreground" />
             <span className="font-medium tabular-nums">{formatTokens(u.input_tokens)}</span>
           </span>
           <span className="inline-flex items-center gap-1" title={reasoning > 0 ? `输出（含推理 ${formatTokens(reasoning)}）` : "输出"}>
-            <ArrowUp className="size-3.5 text-violet-500" />
+            <ArrowUp className="size-3.5 text-muted-foreground" />
             <span className="font-medium tabular-nums">{formatTokens(u.output_tokens)}</span>
           </span>
         </div>
         {(u.cache_read_tokens > 0 || u.cache_creation_tokens > 0) && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {u.cache_read_tokens > 0 && (
-              <span className="font-medium tabular-nums text-sky-600 dark:text-sky-400" title={hit != null ? `缓存命中 ${(hit * 100).toFixed(1)}%` : "缓存读取"}>
+              <span className="font-medium tabular-nums text-muted-foreground" title={hit != null ? `缓存命中 ${(hit * 100).toFixed(1)}%` : "缓存读取"}>
                 读 {formatTokens(u.cache_read_tokens)}
               </span>
             )}
@@ -1096,7 +1096,7 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
           </div>
         )}
         {(u.image_output_tokens ?? 0) > 0 && (
-          <div className="font-medium text-pink-600 dark:text-pink-400 tabular-nums">
+          <div className="font-medium text-foreground tabular-nums">
             图 {formatTokens(u.image_output_tokens)}
           </div>
         )}
@@ -1105,7 +1105,7 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
         <TooltipTrigger asChild>
           <button
             type="button"
-            className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:bg-blue-100 hover:text-blue-600 dark:hover:bg-blue-900/50"
+            className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <Info className="size-3" />
           </button>
@@ -1157,7 +1157,7 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
           )}
           <div className="flex justify-between gap-6 border-t pt-1 font-semibold">
             <span className="text-muted-foreground">合计</span>
-            <span className="text-blue-500">{formatTokens(totalTokens(u))}</span>
+            <span className="font-semibold">{formatTokens(totalTokens(u))}</span>
           </div>
         </TooltipContent>
       </Tooltip>
@@ -1181,7 +1181,7 @@ function CostCell({ u }: { u: GatewayUsageLog }) {
           <TooltipTrigger asChild>
             <button
               type="button"
-              className="flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:bg-blue-100 hover:text-blue-600"
+              className="flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <Info className="size-3" />
             </button>
@@ -1221,16 +1221,16 @@ function CostCell({ u }: { u: GatewayUsageLog }) {
             {u.account_rate_multiplier != null && u.account_rate_multiplier !== 1 && (
               <div className="flex justify-between gap-6">
                 <span className="text-muted-foreground">账号倍率</span>
-                <span className="text-blue-400">{u.account_rate_multiplier.toFixed(4)}x</span>
+                <span className="font-semibold">{u.account_rate_multiplier.toFixed(4)}x</span>
               </div>
             )}
             <div className="flex justify-between gap-6">
               <span className="text-muted-foreground">倍率</span>
-              <span className="text-blue-400">{(u.rate_multiplier || 1).toFixed(4)}x</span>
+              <span className="font-semibold">{(u.rate_multiplier || 1).toFixed(4)}x</span>
             </div>
             <div className="flex justify-between gap-6">
               <span className="text-muted-foreground">计费倍率</span>
-              <span className="text-blue-400">
+              <span className="font-semibold">
                 {(u.billing_rate_multiplier || 1).toFixed(4)}x
               </span>
             </div>
@@ -1363,7 +1363,7 @@ function EndpointCell({ u }: { u: GatewayUsageLog }) {
       </div>
       {u.protocol_converted ? (
         <span
-          className="inline-flex rounded bg-violet-100 px-1.5 py-px text-[11px] font-medium text-violet-800 dark:bg-violet-900/40 dark:text-violet-200"
+          className="inline-flex rounded bg-muted px-1.5 py-px text-[11px] font-medium text-foreground/80"
           title={`${u.inbound_protocol || "?"} → ${u.upstream_protocol || "?"}`}
         >
           协议转换

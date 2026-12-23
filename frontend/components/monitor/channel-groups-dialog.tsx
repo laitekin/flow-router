@@ -51,7 +51,7 @@ function TypeTag({ type }: { type: Channel["type"] }) {
     <span
       className={cn(
         "inline-flex h-[18px] shrink-0 items-center rounded border px-1.5 text-[11px] font-medium",
-        type === "newapi" ? SOFT.violet.badge : SOFT.blue.badge,
+        type === "newapi" ? "border-border bg-muted text-muted-foreground" : "border-border bg-muted text-muted-foreground",
       )}
     >
       {channelTypeLabel(type)}
@@ -199,7 +199,7 @@ export function ChannelGroupsDialog({
       >
         <SurfaceHeader>
           <SurfaceTitle className="flex items-center gap-2 text-base">
-            <span className={cn("flex size-6 items-center justify-center rounded-md border", SOFT.violet.badge)}>
+            <span className={cn("flex size-6 items-center justify-center rounded-md border", "border-border bg-muted text-muted-foreground")}>
               <Layers className="size-3.5" />
             </span>
             分组与倍率
@@ -256,9 +256,9 @@ export function ChannelGroupsDialog({
                 "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors",
                 typeFilter === key
                   ? key === "newapi"
-                    ? SOFT.violet.badge
+                    ? "border-border bg-muted text-muted-foreground"
                     : key === "sub2api"
-                      ? SOFT.blue.badge
+                      ? "border-border bg-muted text-muted-foreground"
                       : "border-foreground/20 bg-muted text-foreground"
                   : "border-border text-muted-foreground hover:text-foreground",
               )}

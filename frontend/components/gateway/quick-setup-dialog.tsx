@@ -384,7 +384,7 @@ export function QuickSetupDialog({
                                   <label
                                     className={cn(
                                       "flex cursor-pointer items-center gap-2.5 px-3 py-2 transition-colors",
-                                      on ? "bg-sky-500/[0.04]" : "hover:bg-muted/30",
+                                      on ? "bg-muted/60" : "hover:bg-muted/30",
                                       added && "cursor-default opacity-60",
                                     )}
                                   >
