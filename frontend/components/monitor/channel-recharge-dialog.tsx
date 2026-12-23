@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import QRCode from "qrcode"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  Surface,
+  SurfaceContent,
+  SurfaceDescription,
+  SurfaceFooter,
+  SurfaceHeader,
+  SurfaceTitle,
+} from "@/components/ui/surface"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -38,6 +38,8 @@ interface ChannelRechargeDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   channel: Channel | null
+  /** 平铺在页面里而不是弹窗；open 应恒为 true */
+  embedded?: boolean
 }
 
 type ActiveTab = "recharge" | "subscription"
@@ -212,6 +214,7 @@ export function ChannelRechargeDialog({
   open,
   onOpenChange,
   channel,
+  embedded,
 }: ChannelRechargeDialogProps) {
   const isMobile = useIsMobile()
   const subscriptionEnabled = channel?.type === "sub2api" && !!channel?.subscription_enabled
@@ -461,7 +464,7 @@ export function ChannelRechargeDialog({
             disabled={submitting}
           />
           {info ? (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {`最小 ${decimal(info.min_amount)}${info.max_amount > 0 ? `，最大 ${decimal(info.max_amount)}` : ""}`}
             </p>
           ) : null}
@@ -523,14 +526,16 @@ export function ChannelRechargeDialog({
           </p>
         ) : null}
 
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-            取消
-          </Button>
+        <SurfaceFooter>
+          {embedded ? null : (
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+              取消
+            </Button>
+          )}
           <Button type="submit" disabled={!canSubmit || submitting}>
             {submitting ? "发起中…" : "立即充值"}
           </Button>
-        </DialogFooter>
+        </SurfaceFooter>
       </form>
     )
   }
@@ -577,7 +582,7 @@ export function ChannelRechargeDialog({
                     </p>
                   </div>
                   {item.expires_in_days > 0 ? (
-                    <span className="shrink-0 rounded-md bg-background px-2 py-1 text-xs text-muted-foreground">
+                    <span className="shrink-0 rounded-md bg-card px-2 py-1 text-xs text-muted-foreground">
                       剩 {item.expires_in_days} 天
                     </span>
                   ) : null}
@@ -593,7 +598,7 @@ export function ChannelRechargeDialog({
                           </span>
                         </div>
                         <Progress value={value.used_percent} className="h-1.5" />
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                           <span>剩余 ${decimal(value.remaining_usd, 2)}（{decimal(value.remaining_percent, 1)}%）</span>
                           {value.resets_at ? <span>重置 {dateTime(value.resets_at)}</span> : null}
                         </div>
@@ -676,7 +681,7 @@ export function ChannelRechargeDialog({
                       <span className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
                         {limits.map((item) => (
                           <span key={item.label} className="rounded-md bg-muted/50 px-2 py-1">
-                            <span className="block text-[10px] opacity-60">{item.label}</span>
+                            <span className="block text-[11px] opacity-60">{item.label}</span>
                             <span className="block text-xs font-medium">${decimal(item.value, 2)}</span>
                           </span>
                         ))}
@@ -728,14 +733,16 @@ export function ChannelRechargeDialog({
           </p>
         ) : null}
 
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-            取消
-          </Button>
+        <SurfaceFooter>
+          {embedded ? null : (
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+              取消
+            </Button>
+          )}
           <Button type="submit" disabled={!canSubmitSubscription || submitting}>
             {submitting ? "发起中…" : "购买订阅"}
           </Button>
-        </DialogFooter>
+        </SurfaceFooter>
       </form>
     )
   }
@@ -745,12 +752,12 @@ export function ChannelRechargeDialog({
     : "选择充值方式后发起支付。"
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn("sm:max-w-md", subscriptionEnabled && "sm:max-w-lg")}>
-        <DialogHeader>
-          <DialogTitle>{subscriptionEnabled ? "充值 / 订阅" : "充值"}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
+    <Surface embedded={embedded} open={open} onOpenChange={onOpenChange}>
+      <SurfaceContent className={cn("sm:max-w-md", subscriptionEnabled && "sm:max-w-lg")}>
+        <SurfaceHeader>
+          <SurfaceTitle>{subscriptionEnabled ? "充值 / 订阅" : "充值"}</SurfaceTitle>
+          <SurfaceDescription>{description}</SurfaceDescription>
+        </SurfaceHeader>
 
         {launch?.mode === "qrcode" ? (
           <div className="space-y-3">
@@ -767,25 +774,25 @@ export function ChannelRechargeDialog({
                 </p>
               ) : null}
             </div>
-            <DialogFooter>
+            <SurfaceFooter>
               <Button type="button" variant="outline" onClick={() => setLaunch(null)}>
                 返回
               </Button>
-              <Button type="button" onClick={() => onOpenChange(false)}>
-                关闭
+              <Button type="button" onClick={() => (embedded ? setLaunch(null) : onOpenChange(false))}>
+                {embedded ? "完成" : "关闭"}
               </Button>
-            </DialogFooter>
+            </SurfaceFooter>
           </div>
         ) : launch?.mode === "success" ? (
           <div className="space-y-3">
             <div className="rounded-lg border border-border bg-muted/20 px-3 py-3 text-sm">
               订阅购买已完成。
             </div>
-            <DialogFooter>
-              <Button type="button" onClick={() => onOpenChange(false)}>
-                关闭
+            <SurfaceFooter>
+              <Button type="button" onClick={() => (embedded ? setLaunch(null) : onOpenChange(false))}>
+                {embedded ? "完成" : "关闭"}
               </Button>
-            </DialogFooter>
+            </SurfaceFooter>
           </div>
         ) : subscriptionEnabled ? (
           <Tabs
@@ -810,7 +817,7 @@ export function ChannelRechargeDialog({
         ) : (
           renderRechargeForm()
         )}
-      </DialogContent>
-    </Dialog>
+      </SurfaceContent>
+    </Surface>
   )
 }

@@ -71,7 +71,7 @@ function RouteChainItem({ row }: { row: SchedulerRouteRow }) {
   return (
     <div
       className={`relative min-w-0 overflow-hidden rounded-lg border p-3 pl-3.5 ${
-        tierColor(row.tier) ? SOFT[tierColor(row.tier)!].surface : "border-border bg-background"
+        tierColor(row.tier) ? SOFT[tierColor(row.tier)!].surface : "border-border bg-card"
       }`}
     >
       <span
@@ -81,13 +81,13 @@ function RouteChainItem({ row }: { row: SchedulerRouteRow }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-foreground">{row.sourceLabel}</p>
-          <p className="truncate text-[11px] text-muted-foreground">
+          <p className="truncate text-xs text-muted-foreground">
             路由 #{row.route.id ?? "—"} · {row.protocolLabel}
           </p>
         </div>
         <TierBadge tier={row.tier} />
       </div>
-      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-current/10 pt-2.5 text-[11px]">
+      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-current/10 pt-2.5 text-xs">
         <div>
           <p className="text-muted-foreground">有效倍率</p>
           <p className="mt-0.5 font-mono tabular-nums text-foreground/90">{formatSchedulerRate(row.rate)}</p>
@@ -156,7 +156,7 @@ export function SchedulerWorkbench({
                 </p>
               </div>
             </div>
-            <Badge variant="outline" className="gap-1.5 border-border bg-background text-xs">
+            <Badge variant="outline" className="gap-1.5 border-border bg-card text-xs">
               <Activity className="size-3.5 text-emerald-600" />
               规则模式
             </Badge>
@@ -171,13 +171,13 @@ export function SchedulerWorkbench({
               ["Rate sort", group?.rate_sort_direction === "desc" ? "高倍率优先" : "低倍率优先"],
               ["Failover", group?.failover_enabled === false ? "关闭" : "顺延备用"],
             ].map(([title, value], index) => (
-              <div key={title} className="relative rounded-lg border border-border bg-background px-3 py-2.5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+              <div key={title} className="relative rounded-lg border border-border bg-card px-3 py-2.5">
+                <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
                   {title}
                 </p>
                 <p className="mt-1 text-xs font-medium text-foreground">{value}</p>
                 {index < 4 ? (
-                  <ArrowRight className="absolute -right-2.5 top-1/2 hidden size-4 -translate-y-1/2 bg-background text-muted-foreground sm:block" />
+                  <ArrowRight className="absolute -right-2.5 top-1/2 hidden size-4 -translate-y-1/2 bg-card text-muted-foreground sm:block" />
                 ) : null}
               </div>
             ))}
@@ -185,12 +185,12 @@ export function SchedulerWorkbench({
 
           <div className="flex flex-wrap gap-1.5">
             {policy.map((item) => (
-              <Badge key={item} variant="secondary" className="rounded-md px-2 py-1 text-[11px] font-normal">
+              <Badge key={item} variant="secondary" className="rounded-md px-2 py-1 text-xs font-normal">
                 {item}
               </Badge>
             ))}
             {group?.first_token_timeout_sec ? (
-              <Badge variant="outline" className="gap-1 rounded-md px-2 py-1 text-[11px] font-normal">
+              <Badge variant="outline" className="gap-1 rounded-md px-2 py-1 text-xs font-normal">
                 <Timer className="size-3" /> 首字 {group.first_token_timeout_sec}s
               </Badge>
             ) : null}
@@ -205,7 +205,7 @@ export function SchedulerWorkbench({
           ["禁用", snapshot.disabledCount, "muted"],
           ["配置路由", snapshot.rows.length, "sky"],
         ].map(([label, value, tone]) => (
-          <div key={label} className="rounded-lg border border-border bg-background px-4 py-3">
+          <div key={label} className="rounded-lg border border-border bg-card px-4 py-3">
             <p className="text-xs text-muted-foreground">{label}</p>
             <p
               className={`mt-1 flex items-center gap-2 text-xl font-semibold tabular-nums ${
@@ -231,7 +231,7 @@ export function SchedulerWorkbench({
                   从左到右：主 → 备1 → 备2。同一档内按权重分流；整档失败 / 冷却才顺延到下一档。
                 </p>
               </div>
-              <Badge variant="outline" className="text-[10px]">
+              <Badge variant="outline" className="text-[11px]">
                 {eligibleCount} 条可用
               </Badge>
             </div>
@@ -245,7 +245,7 @@ export function SchedulerWorkbench({
                       <RouteChainItem key={row.route.id ?? row.index} row={row} />
                     ))}
                     {rows.length > 1 ? (
-                      <p className="text-center text-[10px] text-muted-foreground">同倍率 · 按权重分流</p>
+                      <p className="text-center text-[11px] text-muted-foreground">同倍率 · 按权重分流</p>
                     ) : null}
                   </div>
                   {index < tiers.length - 1 ? (
@@ -277,14 +277,14 @@ export function SchedulerWorkbench({
                 顺序由有效倍率决定（同倍率按路由列表顺序）；分流占比是同一档内按权重的首选概率。
               </p>
             </div>
-            <Badge variant="outline" className="gap-1.5 text-[10px]">
+            <Badge variant="outline" className="gap-1.5 text-[11px]">
               <ShieldCheck className="size-3" /> 硬规则优先
             </Badge>
           </div>
         </CardHeader>
         <CardContent className="overflow-x-auto px-0 py-0">
           <table className="w-full min-w-[760px] text-left text-xs">
-            <thead className="bg-muted/25 text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+            <thead className="bg-muted/25 text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium sm:px-5">顺序</th>
                 <th className="px-3 py-3 font-medium">上游</th>
@@ -311,7 +311,7 @@ export function SchedulerWorkbench({
                     </td>
                     <td className="max-w-[230px] px-3 py-3">
                       <p className="truncate font-medium text-foreground">{row.sourceLabel}</p>
-                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         route {row.route.id ?? "—"}
                       </p>
                     </td>
@@ -322,7 +322,7 @@ export function SchedulerWorkbench({
                           value={row.tierSize > 1 ? row.configuredShare * 100 : 0}
                           className={`h-1 ${PROGRESS_TINT[tierColor(row.tier) ?? "slate"]}`}
                         />
-                        <span className="w-8 shrink-0 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+                        <span className="w-8 shrink-0 text-right font-mono text-xs text-muted-foreground tabular-nums">
                           {row.tierSize > 1 ? formatSchedulerPercent(row.configuredShare) : "—"}
                         </span>
                       </div>
@@ -332,7 +332,7 @@ export function SchedulerWorkbench({
                       {row.route.concurrency || "—"}
                     </td>
                     <td className="px-3 py-3">
-                      <Badge variant="outline" className={`gap-1 text-[10px] ${meta.className}`}>
+                      <Badge variant="outline" className={`gap-1 text-[11px] ${meta.className}`}>
                         <StateIcon className={`size-3 ${meta.iconClassName}`} /> {meta.label}
                       </Badge>
                     </td>
@@ -369,7 +369,7 @@ export function SchedulerWorkbench({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm font-medium">智能评分层</p>
-                <Badge variant="secondary" className="text-[10px]">未接入</Badge>
+                <Badge variant="secondary" className="text-[11px]">未接入</Badge>
               </div>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
                 后续 AI 只可基于延迟、错误率、成本和负载调整候选权重，结果需经过上方硬规则过滤后才可生效。

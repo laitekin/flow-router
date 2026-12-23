@@ -24,7 +24,7 @@ export function dispatchRangeMinutes(value: GatewayDispatchWindow): number {
 
 /** 深链接：网关页会切到对应组的路由标签、滚动定位并短暂高亮。 */
 export function dispatchRoutePath(groupID: number, routeID: number): string {
-  return `/gateway?group=${encodeURIComponent(groupID)}&route=${encodeURIComponent(routeID)}`
+  return `/gateway/groups?group=${encodeURIComponent(groupID)}&route=${encodeURIComponent(routeID)}&tab=routes`
 }
 
 /** 桑基图上的占比。分母为 0 时给 0 而不是 NaN。 */
@@ -45,7 +45,7 @@ export function formatDuration(ms: number | null | undefined): string {
 }
 
 /**
- * 使用记录深链接：切到「使用记录」标签，带上网关 + 结果筛选 + 时间区间。
+ * 使用记录深链接：打开「使用记录」页，带上网关 + 结果筛选 + 时间区间。
  *
  * 时间用 datetime-local 的格式（YYYY-MM-DDTHH:mm，本地时区），因为那两个筛选框
  * 就是 <input type="datetime-local">，传 ISO 带 Z 的话它认不出来会留空。
@@ -53,11 +53,11 @@ export function formatDuration(ms: number | null | undefined): string {
 export function dispatchUsagePath(
   options: { group?: number; result: string; from: Date; to: Date },
 ): string {
-  const params = new URLSearchParams({ tab: "usage", usage_result: options.result })
+  const params = new URLSearchParams({ usage_result: options.result })
   params.set("usage_group", options.group ? String(options.group) : "all")
   params.set("usage_from", toDatetimeLocal(options.from))
   params.set("usage_to", toDatetimeLocal(options.to))
-  return `/gateway?${params.toString()}`
+  return `/gateway/usage?${params.toString()}`
 }
 
 export function toDatetimeLocal(date: Date): string {

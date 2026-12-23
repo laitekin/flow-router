@@ -75,7 +75,7 @@ export function PromptInjectionPanel({
             多条规则按从上到下的顺序注入，指定 Key 支持多选。
           </p>
         </div>
-        <div className="inline-flex shrink-0 items-center rounded-md border border-border bg-muted/35 px-2 py-1 font-mono text-[11px] text-muted-foreground">
+        <div className="inline-flex shrink-0 items-center rounded-md border border-border bg-muted/35 px-2 py-1 font-mono text-xs text-muted-foreground">
           system
         </div>
       </div>
@@ -160,7 +160,7 @@ export function PromptInjectionPanel({
                       className={cn(
                         "flex min-w-0 flex-1 items-center justify-center rounded px-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                         !scopedKey
-                          ? "bg-background text-foreground shadow-xs"
+                          ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -177,7 +177,7 @@ export function PromptInjectionPanel({
                       className={cn(
                         "flex min-w-0 flex-1 items-center justify-center gap-1 rounded px-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                         scopedKey
-                          ? "bg-background text-foreground shadow-xs"
+                          ? "bg-card text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -247,7 +247,7 @@ export function PromptInjectionPanel({
                                 />
                                 <span className="min-w-0 flex-1 truncate">
                                   {key.name}{" "}
-                                  <span className="font-mono text-[11px] text-muted-foreground">
+                                  <span className="font-mono text-xs text-muted-foreground">
                                     ({key.key_prefix})
                                   </span>
                                 </span>
@@ -263,7 +263,7 @@ export function PromptInjectionPanel({
                 <div className="flex items-center justify-between gap-4 rounded-md border border-border bg-muted/20 px-3 py-3">
                   <div className="min-w-0">
                     <div className="text-sm font-medium">拼接已有提示词</div>
-                    <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+                    <p className="mt-1 text-xs leading-4 text-muted-foreground">
                       开启后，此条提示词会添加到客户端系统提示词之前。
                     </p>
                   </div>

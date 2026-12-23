@@ -171,7 +171,7 @@ export function CatalogModelDialog({
                           <Minus className="size-3.5" />
                         ) : null}
                         全部
-                        <span className="text-[10px] opacity-70">
+                        <span className="text-[11px] opacity-70">
                           {selection.selectedCount > 0
                             ? `${selection.selectedCount}/${selection.totalCount}`
                             : selection.totalCount}
@@ -210,7 +210,7 @@ export function CatalogModelDialog({
                           <Minus className="size-3.5" />
                         ) : null}
                         {vendor.label}
-                        <span className="text-[10px] opacity-70">
+                        <span className="text-[11px] opacity-70">
                           {selection.selectedCount > 0
                             ? `${selection.selectedCount}/${selection.totalCount}`
                             : vendor.count}
@@ -246,12 +246,12 @@ export function CatalogModelDialog({
                             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                               <code className="break-all text-sm font-medium">{model.model_name}</code>
                               {model.vendor_name ? (
-                                <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
+                                <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">
                                   {model.vendor_name}
                                 </Badge>
                               ) : null}
                               {model.tags ? (
-                                <span className="text-[11px] text-muted-foreground">{model.tags}</span>
+                                <span className="text-xs text-muted-foreground">{model.tags}</span>
                               ) : null}
                             </span>
                             {model.description ? (
@@ -308,7 +308,7 @@ export function CatalogModelDialog({
                           />
                           <span className="min-w-0 flex-1">
                             <span className="block break-words text-sm font-medium">{routeLabel(route)}</span>
-                            <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                            <span className="mt-0.5 block text-xs text-muted-foreground">
                               route {routeID} · {routeSourceKind(route) === "provider" ? "直连" : "监控渠道"}
                             </span>
                           </span>

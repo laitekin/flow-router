@@ -202,7 +202,7 @@ export function ModelsPanel({
           保存
         </Button>
       </div>
-      <p className="max-w-3xl text-[11px] leading-relaxed text-muted-foreground">
+      <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
         {modelsModeHint(modelsMode)}
       </p>
     </div>
@@ -287,7 +287,7 @@ export function ModelsPanel({
                       </code>
                       <Badge
                         variant={m.source === "custom" ? "secondary" : "outline"}
-                        className="h-5 shrink-0 px-1.5 text-[10px] font-normal"
+                        className="h-5 shrink-0 px-1.5 text-[11px] font-normal"
                       >
                         {m.source === "custom"
                           ? "自定义"
@@ -335,7 +335,7 @@ export function ModelsPanel({
                                   type="button"
                                   disabled={tagBusy}
                                   className={cn(
-                                    "inline-flex h-6 max-w-full items-center gap-1.5 rounded-md border px-1.5 text-left text-[11px] font-normal text-foreground/90 transition-colors",
+                                    "inline-flex h-6 max-w-full items-center gap-1.5 rounded-md border px-1.5 text-left text-xs font-normal text-foreground/90 transition-colors",
                                     "cursor-pointer outline-none hover:brightness-[0.98] focus-visible:ring-2 focus-visible:ring-ring/40 dark:hover:brightness-110",
                                     "disabled:cursor-wait disabled:opacity-80",
                                     entry.bound && tierColor(entry.tier)
@@ -353,7 +353,7 @@ export function ModelsPanel({
                                 >
                                   <span
                                     className={cn(
-                                      "inline-flex shrink-0 items-center gap-1 border-r border-current/15 pr-1.5 text-[10px] font-semibold",
+                                      "inline-flex shrink-0 items-center gap-1 border-r border-current/15 pr-1.5 text-[11px] font-semibold",
                                       entry.bound && tierColor(entry.tier) ? SOFT[tierColor(entry.tier)!].text : "text-muted-foreground",
                                     )}
                                   >
@@ -372,7 +372,7 @@ export function ModelsPanel({
                                     {s.label}
                                   </span>
                                   {entry.bound ? (
-                                    <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                                       ×{formatRate(entry.rate)}
                                       {entry.tierSize > 1 ? ` · ${Math.round(entry.share * 100)}%` : ""}
                                     </span>
@@ -406,7 +406,7 @@ export function ModelsPanel({
                                   {tagBusy ? "测试中…" : tone.summary}
                                 </div>
                                 {tr && !tagBusy ? (
-                                  <div className="space-y-0.5 border-t border-border/60 pt-1 text-[11px] text-muted-foreground">
+                                  <div className="space-y-0.5 border-t border-border/60 pt-1 text-xs text-muted-foreground">
                                     {tr.upstream_model ? (
                                       <div>上游模型：{tr.upstream_model}</div>
                                     ) : null}
@@ -426,7 +426,7 @@ export function ModelsPanel({
                                   </div>
                                 ) : null}
                                 {!tagBusy ? (
-                                  <div className="border-t border-border/60 pt-1 text-[11px] text-muted-foreground">
+                                  <div className="border-t border-border/60 pt-1 text-xs text-muted-foreground">
                                     点击直接测试（不打开弹窗）
                                   </div>
                                 ) : null}
@@ -506,7 +506,7 @@ export function ModelsPanel({
           </TableBody>
         </Table>
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {[0, 1, 2].map((t) => (
           <span key={t} className="inline-flex items-center gap-1.5">
             <TierBadge tier={t} />
@@ -525,7 +525,7 @@ export function ModelsPanel({
           <span className="size-1.5 rounded-full border border-muted-foreground/50" />未测
         </span>
       </div>
-      <ul className="w-full max-w-full space-y-0.5 text-[11px] leading-5 text-muted-foreground">
+      <ul className="w-full max-w-full space-y-0.5 text-xs leading-5 text-muted-foreground">
         <li>
           主备按有效倍率{rateDirection === "desc" ? "从高到低" : "从低到高"}自动分档（与网关实际调度一致）：同倍率是同一档、按权重分流；前一档全部失败或冷却才顺延到下一档。想调整主备，改路由倍率或在「渠道路由」里调顺序。
         </li>

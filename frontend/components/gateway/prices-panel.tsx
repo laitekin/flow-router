@@ -102,7 +102,7 @@ function PricingTierRow({
   onRemove: () => void
 }) {
   return (
-    <div className="rounded-md border bg-background p-3">
+    <div className="rounded-md border bg-card p-3">
       <div className="flex items-center justify-between gap-2">
         <Badge variant="secondary">档位 {index + 1}</Badge>
         <Button

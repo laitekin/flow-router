@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { Activity } from "lucide-react"
 import * as echarts from "echarts/core"
 import { SankeyChart } from "echarts/charts"
 import { TooltipComponent } from "echarts/components"
@@ -59,7 +58,7 @@ const ROUTE_PALETTE = [
 ]
 
 const FLOW_COLORS = {
-  entry: "#364fc7",
+  entry: "#315eae",
   overflow: "#868e96",
   direct: "#2f9e44",
   recovered: "#f08c00",
@@ -134,7 +133,7 @@ function flowHeight(flow: GatewayDispatchFlow | null | undefined): number {
   const widest = Math.max(...perDepth.values())
   // 节点总数的一半当行数：同一行里不同列的节点可以共用纵向位置，但也就到这个程度了
   const rows = Math.max(widest, Math.ceil(flow.nodes.length / 2))
-  return Math.min(900, Math.max(280, rows * 46 + 70))
+  return Math.min(900, Math.max(400, rows * 56 + 70))
 }
 
 const NODE_WIDTH = 8
@@ -445,7 +444,15 @@ export function DispatchHealthPanel() {
     instance.on("click", onClick)
     // 窗口宽度变了列间距也变了，标签的截断宽度得跟着重算，所以整张重画（不带动画）
     const resize = () => draw(false)
-    window.addEventListener("resize", resize)
+    // 折叠侧边栏只改变容器宽度、不触发 window.resize，所以盯容器本身
+    let lastWidth = chartRef.current.clientWidth
+    const sizeObserver = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width)
+      if (width === lastWidth) return
+      lastWidth = width
+      resize()
+    })
+    sizeObserver.observe(chartRef.current)
     // 切主题也要重画（flowData 没变，不重画标签就停在上一个主题的颜色上）。
     // 这里盯 <html> 的 class，而不是拿 next-themes 的 resolvedTheme 进依赖数组：
     // React 的 effect 是自下而上跑的，ThemeProvider 在我们上层，它把 .dark 写到
@@ -455,7 +462,7 @@ export function DispatchHealthPanel() {
     const themeObserver = new MutationObserver(() => draw(false))
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
     return () => {
-      window.removeEventListener("resize", resize)
+      sizeObserver.disconnect()
       themeObserver.disconnect()
     }
   }, [flowData, displayFlow, height, handleNodeClick, activeHighlight])
@@ -474,38 +481,37 @@ export function DispatchHealthPanel() {
 
   const gateways = flowData?.gateways ?? []
 
-  return <Card className="overflow-hidden border border-border py-2 shadow-none sm:py-3">
-    <CardHeader className="gap-2 px-3 pb-2 sm:flex sm:flex-row sm:items-center sm:justify-between sm:px-4">
+  return <Card className="gap-0 overflow-hidden py-0">
+    <CardHeader className="flex min-h-13 flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2.5 [.border-b]:pb-2.5">
       <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
-        <Activity className="size-3.5 text-brand" />调度情况
+        请求流向
       </CardTitle>
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <div className="inline-flex flex-wrap rounded-md border border-border bg-muted/30 p-0.5">
+        <div className="inline-flex flex-wrap rounded-lg bg-muted p-0.5">
           {DISPATCH_RANGE_OPTIONS.map((item) => (
             <button key={item.value} type="button" onClick={() => setRangeValue(item.value)}
-              className={cn("h-6 rounded px-1.5 text-[11px]", rangeValue === item.value ? "bg-background font-semibold shadow-sm" : "text-muted-foreground")}>
+              className={cn("h-7 rounded-md px-2 text-xs", rangeValue === item.value ? "bg-card font-medium shadow-card" : "text-muted-foreground")}>
               {item.label}
             </button>
           ))}
         </div>
-        <span className="text-[10px] text-success">● 实时</span>
+        <span className="text-[11px] text-success">● 实时</span>
       </div>
     </CardHeader>
 
-    <CardContent className="px-3 pb-2 sm:px-4">
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+    <CardContent className="px-5 pt-4 pb-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-1">
-          <h3 className="mr-1 shrink-0 text-xs font-semibold">请求流向</h3>
-          {/* 网关 tag：直接切图，不用回到全部再点一次 */}
+                    {/* 网关 tag：直接切图，不用回到全部再点一次 */}
           <button type="button" onClick={() => setDrillGateway(null)}
-            className={cn("rounded px-1.5 py-0.5 text-[10px]", drillGateway == null ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted")}>
+            className={cn("rounded-md px-2 py-1 text-xs", drillGateway == null ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted")}>
             全部网关
           </button>
           {gateways.map((gateway) => (
             <button key={gateway.gateway_group_id} type="button"
               onClick={() => setDrillGateway(gateway.gateway_group_id)}
               title={`${gateway.name} · ${gateway.requests} 请求`}
-              className={cn("max-w-44 truncate rounded px-1.5 py-0.5 text-[10px]",
+              className={cn("max-w-44 truncate rounded-md px-2 py-1 text-xs",
                 drillGateway === gateway.gateway_group_id
                   ? "bg-brand/10 font-medium text-brand"
                   : "text-muted-foreground hover:bg-muted")}>
@@ -515,7 +521,7 @@ export function DispatchHealthPanel() {
           ))}
         </div>
         {flowData ? (
-          <div className="flex shrink-0 items-center gap-2 text-[10px] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span><b className="tabular-nums text-foreground">{flowData.requests}</b> 请求 / {flowData.attempts} 次尝试</span>
             <span style={{ color: FLOW_COLORS.direct }}>一次过 {outcomes.direct}</span>
             <span style={{ color: FLOW_COLORS.recovered }}>顺延后成功 {outcomes.recovered}</span>
@@ -530,17 +536,17 @@ export function DispatchHealthPanel() {
           意义（全部网关视图里节点没有"顺延几次"这个概念） */}
       {drillGateway != null && highlightGroups.length > 0 ? (
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-          <span className="text-[10px] text-muted-foreground">顺延次数</span>
-          <div className="inline-flex flex-wrap rounded-md border border-border bg-muted/30 p-0.5">
+          <span className="text-[11px] text-muted-foreground">顺延次数</span>
+          <div className="inline-flex flex-wrap rounded-lg bg-muted p-0.5">
             <button type="button" onClick={() => setHighlightFailovers(null)}
-              className={cn("h-6 rounded px-1.5 text-[11px]", highlightFailovers == null ? "bg-background font-semibold shadow-sm" : "text-muted-foreground")}>
+              className={cn("h-7 rounded-md px-2 text-xs", highlightFailovers == null ? "bg-card font-medium shadow-card" : "text-muted-foreground")}>
               全部
             </button>
             {highlightGroups.map((group) => (
               <button key={group.failovers} type="button"
                 onClick={() => setHighlightFailovers((current) => current === group.failovers ? null : group.failovers)}
                 title={`高亮这 ${group.requests} 条顺延了 ${group.failovers} 次的请求链（入口到结局的完整路径）。注意线宽始终是该段的总流量，高亮只改深浅`}
-                className={cn("h-6 rounded px-1.5 text-[11px] tabular-nums", highlightFailovers === group.failovers ? "bg-background font-semibold shadow-sm" : "text-muted-foreground")}>
+                className={cn("h-7 rounded-md px-2 text-xs tabular-nums", highlightFailovers === group.failovers ? "bg-card font-medium shadow-card" : "text-muted-foreground")}>
                 {group.failovers} 次
                 <span className="ml-1 opacity-55">{group.requests}</span>
               </button>
@@ -550,7 +556,7 @@ export function DispatchHealthPanel() {
       ) : null}
 
       {flow.error
-        ? <p className="rounded-md border border-danger/25 bg-danger/5 p-3 text-[11px] text-danger">请求流向加载失败：{flow.error}</p>
+        ? <p className="rounded-md border border-danger/25 bg-danger/5 p-3 text-xs text-danger">请求流向加载失败：{flow.error}</p>
         : (() => {
             // 图表容器故意**始终挂载**，用浮层盖住加载中/空态，而不是像别处那样直接换成
             // 另一棵子树：那样切换时 chart 容器会被卸载，chartRef 变 null，图表初始化的
@@ -560,13 +566,13 @@ export function DispatchHealthPanel() {
             const empty = !flowData || flowData.requests === 0
             const emptyText = !flowData ? "加载中…" : "当前窗口没有调度记录"
             return (
-              <div className="relative rounded-md border border-border/60 bg-background">
+              <div className="relative">
                 {/* position:relative + overflow:hidden 是给上面 appendToBody:false 的
                     tooltip 用的：tooltip 会挂在这层容器内部，被这层裁切，无论算出
                     什么坐标都跳不出这张卡片 */}
                 <div ref={chartRef} style={{ height, position: "relative", overflow: "hidden" }} className="w-full text-foreground" />
                 {empty ? (
-                  <div className="absolute inset-0 flex items-center justify-center bg-muted/20 text-[11px] text-muted-foreground">
+                  <div className="absolute inset-0 flex items-center justify-center bg-muted/20 text-xs text-muted-foreground">
                     {emptyText}
                   </div>
                 ) : null}

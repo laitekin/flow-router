@@ -73,19 +73,19 @@ export function RoutePauseErrorDialog({
           <div className="space-y-3 text-sm">
             <div className="grid gap-2 sm:grid-cols-2">
               <div>
-                <div className="text-[11px] text-muted-foreground">上游 Key</div>
+                <div className="text-xs text-muted-foreground">上游 Key</div>
                 <div className="break-all font-medium">
                   {pauseErrorRoute.source_api_key_name || "—"}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-muted-foreground">Route ID</div>
+                <div className="text-xs text-muted-foreground">Route ID</div>
                 <div className="font-mono tabular-nums">
                   {pauseErrorRoute.id ?? "—"}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-muted-foreground">请求时间</div>
+                <div className="text-xs text-muted-foreground">请求时间</div>
                 <div className="font-mono text-xs">
                   {pauseErrorRoute.temp_unschedulable_at
                     ? new Date(pauseErrorRoute.temp_unschedulable_at).toLocaleString(
@@ -95,13 +95,13 @@ export function RoutePauseErrorDialog({
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-muted-foreground">请求 ID</div>
+                <div className="text-xs text-muted-foreground">请求 ID</div>
                 <div className="break-all font-mono text-xs">
                   {pauseErrorRoute.temp_unschedulable_request_id?.trim() || "—"}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-muted-foreground">调度状态</div>
+                <div className="text-xs text-muted-foreground">调度状态</div>
                 <div>
                   {isRouteTempPaused(pauseErrorRoute.temp_unschedulable_until)
                     ? "暂停中（不参与调度）"
@@ -109,7 +109,7 @@ export function RoutePauseErrorDialog({
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-muted-foreground">暂停至</div>
+                <div className="text-xs text-muted-foreground">暂停至</div>
                 <div className="font-mono text-xs">
                   {pauseErrorRoute.temp_unschedulable_until
                     ? new Date(pauseErrorRoute.temp_unschedulable_until).toLocaleString(
@@ -121,7 +121,7 @@ export function RoutePauseErrorDialog({
             </div>
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
-                <div className="text-[11px] text-muted-foreground">错误信息</div>
+                <div className="text-xs text-muted-foreground">错误信息</div>
                 {pauseErrorRoute.temp_unschedulable_reason ? (
                   <Button
                     type="button"
@@ -235,7 +235,7 @@ export function EnsureKeysResultDialog({
                         <div className="font-medium">
                           {r.label || `route#${r.route_id}`}
                         </div>
-                        <div className="text-[11px] text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {r.source_kind === "provider" ? "直连" : "监控"}
                           {r.route_id ? ` · #${r.route_id}` : ""}
                         </div>
@@ -244,14 +244,14 @@ export function EnsureKeysResultDialog({
                         {r.skipped ? (
                           <Badge variant="secondary">跳过</Badge>
                         ) : r.ok ? (
-                          <Badge className="bg-emerald-600 hover:bg-emerald-600">
+                          <Badge className="bg-success/10 text-success">
                             成功
                           </Badge>
                         ) : (
                           <Badge variant="destructive">失败</Badge>
                         )}
                       </TableCell>
-                      <TableCell className="max-w-[10rem] font-mono text-[11px]">
+                      <TableCell className="max-w-[10rem] font-mono text-xs">
                         <span className="line-clamp-2 break-all" title={r.key_name}>
                           {r.key_name || "—"}
                         </span>
@@ -342,7 +342,7 @@ export function ModelSyncResultDialog({
                       <TableRow key={r.route_id}>
                         <TableCell className="text-sm">
                           <div className="font-medium">{r.label || `route#${r.route_id}`}</div>
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs text-muted-foreground">
                             {r.source_kind === "provider" ? "直连" : "监控"}
                             {r.route_id ? ` · #${r.route_id}` : ""}
                           </div>
@@ -351,7 +351,7 @@ export function ModelSyncResultDialog({
                           {r.skipped ? (
                             <Badge variant="secondary">跳过</Badge>
                           ) : r.ok ? (
-                            <Badge className="bg-emerald-600 hover:bg-emerald-600">成功</Badge>
+                            <Badge className="bg-success/10 text-success">成功</Badge>
                           ) : (
                             <Badge variant="destructive">失败</Badge>
                           )}
@@ -398,7 +398,7 @@ export function ModelSyncResultDialog({
                       <div className="mb-1.5 flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="truncate text-sm font-medium text-foreground">{title}</div>
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs text-muted-foreground">
                             {r.source_kind === "provider" ? "直连" : "监控"}
                             {r.route_id ? ` · route #${r.route_id}` : ""}
                           </div>
@@ -418,7 +418,7 @@ export function ModelSyncResultDialog({
                           复制
                         </Button>
                       </div>
-                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background/80 p-2 font-mono text-[11px] leading-relaxed text-red-800 dark:text-red-200">
+                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-card/80 p-2 font-mono text-xs leading-relaxed text-red-800 dark:text-red-200">
                         {detail}
                       </pre>
                     </div>
@@ -495,7 +495,7 @@ export function GroupFormDialog({
           <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 p-3">
             <div className="min-w-0 flex-1">
               <Label>渠道分组价格倍率重排</Label>
-              <p className="text-[11px] leading-5 text-muted-foreground">
+              <p className="text-xs leading-5 text-muted-foreground">
                 开启后，倍率扫描结束时按源分组实时倍率重写路由顺序与账号计费倍率。
               </p>
             </div>
@@ -517,7 +517,7 @@ export function GroupFormDialog({
               }
               placeholder="例如 Mozilla/5.0 …（可选）"
             />
-            <p className="text-[11px] leading-5 text-muted-foreground">
+            <p className="text-xs leading-5 text-muted-foreground">
               路由 User-Agent 选「网关组」时使用。留空表示未配置组级
               UA：转发时透传客户端；模型测试与拉取模型列表无客户端时可回落系统默认
               User-Agent（设置页上游 UA）。
@@ -529,7 +529,7 @@ export function GroupFormDialog({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <Label>开启重试</Label>
-                <p className="text-[11px] leading-5 text-muted-foreground">
+                <p className="text-xs leading-5 text-muted-foreground">
                   关闭后上游失败直接回显错误，不重试、不顺延。
                 </p>
               </div>
@@ -554,7 +554,7 @@ export function GroupFormDialog({
                     setGroupForm({ ...groupForm, retry_count: e.target.value })
                   }
                 />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   同一路由额外尝试次数（不含首次）
                 </p>
               </div>
@@ -570,7 +570,7 @@ export function GroupFormDialog({
                     setGroupForm({ ...groupForm, cooldown_seconds: e.target.value })
                   }
                 />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   普通网络／模型故障的冷却起始时长，0 表示不冷却；余额不足单独配置。
                 </p>
               </div>
@@ -578,7 +578,7 @@ export function GroupFormDialog({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <Label>顺延下一个接口</Label>
-                <p className="text-[11px] leading-5 text-muted-foreground">
+                <p className="text-xs leading-5 text-muted-foreground">
                   当前路由重试耗尽后，按倍率顺序切换下一条路由。
                 </p>
               </div>
@@ -603,14 +603,14 @@ export function GroupFormDialog({
                   setGroupForm({ ...groupForm, failover_max: e.target.value })
                 }
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 首条之后最多再换几条路由（例如 8 表示最多共 9 条）
               </p>
             </div>
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <Label>4xx 状态码顺延</Label>
-                <p className="text-[11px] leading-5 text-muted-foreground">
+                <p className="text-xs leading-5 text-muted-foreground">
                   默认仅网络错误、429、5xx 会重试/顺延。开启后普通 400/401/403/404
                   也按上方策略处理；明确的余额不足由下方专项开关控制。
                 </p>
@@ -625,7 +625,7 @@ export function GroupFormDialog({
               />
             </div>
             <BalancePolicyFields form={groupForm} onChange={setGroupForm} busy={busy} />
-            <p className="rounded-md border border-amber-200/80 bg-amber-50/80 px-2 py-1.5 text-[11px] leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <p className="rounded-md border border-amber-200/80 bg-amber-50/80 px-2 py-1.5 text-xs leading-5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
               注意：顺延到其他渠道时，上游 prompt cache 通常无法命中，可能按全量输入重新计费；
               次数越多、触发越频繁，
               <strong>额外费用风险越高</strong>
@@ -647,7 +647,7 @@ export function GroupFormDialog({
                 }
                 placeholder="0"
               />
-              <div className="space-y-1 text-[11px] leading-5 text-muted-foreground">
+              <div className="space-y-1 text-xs leading-5 text-muted-foreground">
                 <p>
                   <strong className="text-foreground/80">0</strong>
                   ＝关闭（默认）。填写
@@ -769,7 +769,7 @@ export function KeyFormDialog({
                   <Label htmlFor="use-custom-key" className="cursor-pointer">
                     自定义密钥
                   </Label>
-                  <p className="text-[11px] leading-4 text-muted-foreground">
+                  <p className="text-xs leading-4 text-muted-foreground">
                     {keyForm.use_custom_key
                       ? "使用下方完整密钥字符串"
                       : "未勾选时按所选长度自动生成 sk-…"}
@@ -800,7 +800,7 @@ export function KeyFormDialog({
                     <Label className="text-xs text-muted-foreground">
                       自动生成长度
                     </Label>
-                    <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
                       sk- + {keyForm.key_len} · 总长 {3 + keyForm.key_len}
                     </span>
                   </div>
@@ -829,7 +829,7 @@ export function KeyFormDialog({
                             "outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
                             active
                               ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                              : "border-border bg-background text-foreground hover:bg-muted",
+                              : "border-border bg-card text-foreground hover:bg-muted",
                           )}
                         >
                           {n}

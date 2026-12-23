@@ -4,13 +4,13 @@ import { useEffect, useState, type FormEvent } from "react"
 import { ArrowRightLeft, Copy, Loader2, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  Surface,
+  SurfaceContent,
+  SurfaceDescription,
+  SurfaceFooter,
+  SurfaceHeader,
+  SurfaceTitle,
+} from "@/components/ui/surface"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -62,6 +62,8 @@ interface ChannelAPIKeysDialogProps {
   onOpenChange: (open: boolean) => void
   channel: Channel | null
   initialAction?: ChannelAPIKeyInitialAction
+  /** 平铺在页面里而不是弹窗；open 应恒为 true */
+  embedded?: boolean
 }
 
 type Mode = "list" | "create" | "edit" | "migrate"
@@ -248,6 +250,7 @@ export function ChannelAPIKeysDialog({
   onOpenChange,
   channel,
   initialAction,
+  embedded,
 }: ChannelAPIKeysDialogProps) {
   const { confirm, dialog: confirmDialog } = useConfirm()
   const [mode, setMode] = useState<Mode>("list")
@@ -339,7 +342,7 @@ export function ChannelAPIKeysDialog({
     return () => {
       cancelled = true
     }
-  }, [open, channel, groupsReloadTick])
+  }, [open, channel?.id, groupsReloadTick])
 
   useEffect(() => {
     if (!open || !channel || (mode !== "list" && mode !== "migrate")) return
@@ -374,7 +377,7 @@ export function ChannelAPIKeysDialog({
     return () => {
       cancelled = true
     }
-  }, [open, channel, mode, page, search, status, reloadTick])
+  }, [open, channel?.id, mode, page, search, status, reloadTick])
 
   function reload() {
     setReloadTick((tick) => tick + 1)
@@ -491,6 +494,8 @@ export function ChannelAPIKeysDialog({
       setForm(emptyForm)
       setPage(1)
       reload()
+      // 平铺模式：通知页面清掉 URL 里的预填动作，否则刷新后又会弹出新建表单
+      if (embedded && initialAction) onOpenChange(false)
     } catch (e) {
       const err = e as Error
       setError(err.message || "保存密钥失败")
@@ -597,12 +602,12 @@ export function ChannelAPIKeysDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-5xl">
-          <DialogHeader>
-            <DialogTitle>{dialogTitle}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
-          </DialogHeader>
+      <Surface embedded={embedded} open={open} onOpenChange={onOpenChange}>
+        <SurfaceContent className="sm:max-w-5xl">
+          <SurfaceHeader>
+            <SurfaceTitle>{dialogTitle}</SurfaceTitle>
+            <SurfaceDescription>{description}</SurfaceDescription>
+          </SurfaceHeader>
 
           {mode !== "list" && (groupsLoading || visibleGroupsError) ? (
             <div className={cn(
@@ -685,7 +690,7 @@ export function ChannelAPIKeysDialog({
                 }}
                 className="block"
               >
-              <div className="overflow-hidden rounded-lg border border-border">
+              <div className={cn("overflow-hidden", !embedded && "rounded-lg border border-border")}>
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -768,11 +773,11 @@ export function ChannelAPIKeysDialog({
                                 </p>
                                 {isCurrentTarget ? <Badge variant="outline">已在当前分组</Badge> : null}
                               </div>
-                              <p className="break-words text-[11px] leading-4 text-muted-foreground">
+                              <p className="break-words text-xs leading-4 text-muted-foreground">
                                 {item.group_description || "无描述"}
                               </p>
                               {item.group_ratio > 0 ? (
-                                <p className="text-[11px] text-muted-foreground">倍率 {formatRatio(item.group_ratio)}</p>
+                                <p className="text-xs text-muted-foreground">倍率 {formatRatio(item.group_ratio)}</p>
                               ) : null}
                             </div>
                           </TableCell>
@@ -875,7 +880,7 @@ export function ChannelAPIKeysDialog({
               </div>
 
               {isMigrate ? (
-                <DialogFooter className="gap-2 sm:gap-0">
+                <SurfaceFooter className="gap-2 sm:gap-0">
                   <div className="mr-auto min-w-0 text-left text-xs text-muted-foreground">
                     {selectedKey ? `已选择：${selectedKey.name || selectedKey.id}` : "请选择一个 API Key"}
                   </div>
@@ -889,7 +894,7 @@ export function ChannelAPIKeysDialog({
                   >
                     {submitting ? "迁移中…" : "迁移"}
                   </Button>
-                </DialogFooter>
+                </SurfaceFooter>
               ) : null}
             </div>
           ) : (
@@ -942,7 +947,7 @@ export function ChannelAPIKeysDialog({
                 </p>
               ) : null}
 
-              <DialogFooter>
+              <SurfaceFooter>
                 <Button
                   type="button"
                   variant="outline"
@@ -950,6 +955,7 @@ export function ChannelAPIKeysDialog({
                     setMode("list")
                     setEditing(null)
                     setError(null)
+                    if (embedded && initialAction) onOpenChange(false)
                   }}
                   disabled={submitting}
                 >
@@ -958,11 +964,11 @@ export function ChannelAPIKeysDialog({
                 <Button type="submit" disabled={submitting || groupsLoading || targetValidationError != null}>
                   {submitting ? "保存中…" : mode === "create" ? "创建" : "保存"}
                 </Button>
-              </DialogFooter>
+              </SurfaceFooter>
             </form>
           )}
-        </DialogContent>
-      </Dialog>
+        </SurfaceContent>
+      </Surface>
       {confirmDialog}
     </>
   )
@@ -1034,7 +1040,7 @@ function NewAPIFields({
                 <SelectItem key={group.name} value={group.name}>
                   <span className="flex flex-col items-start">
                     <span>{group.name} · {formatRatio(group.ratio)}</span>
-                    <span className="max-w-96 whitespace-normal break-words text-[11px] text-muted-foreground">
+                    <span className="max-w-96 whitespace-normal break-words text-xs text-muted-foreground">
                       {group.description || "无描述"}
                     </span>
                   </span>
@@ -1110,7 +1116,7 @@ function Sub2APIFields({
                   <SelectItem key={group.id} value={String(group.id)}>
                     <span className="flex flex-col items-start">
                       <span>{group.name} · {formatRatio(group.ratio)}</span>
-                      <span className="max-w-96 whitespace-normal break-words text-[11px] text-muted-foreground">
+                      <span className="max-w-96 whitespace-normal break-words text-xs text-muted-foreground">
                         {group.description || "无描述"}
                       </span>
                     </span>
@@ -1165,7 +1171,7 @@ function Sub2APIFields({
 function GroupHint({ group }: { group?: ChannelAPIKeyGroup }) {
   if (!group) return null
   return (
-    <p className="whitespace-normal break-words text-[11px] leading-4 text-muted-foreground">
+    <p className="whitespace-normal break-words text-xs leading-4 text-muted-foreground">
       {group.description || "无描述"} · 倍率 {formatRatio(group.ratio)}
     </p>
   )

@@ -41,7 +41,7 @@ export function ProbeVerdictBadge({ run }: { run: ProbeRun }) {
         ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
         : "border-red-300 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]", cls)}>
+    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs", cls)}>
       {busy ? <Loader2 className="size-3 animate-spin" /> : null}
       {busy ? probeStateText(run) : run.state === "cancelled" ? "已中止" : v === "pass" ? "通过" : v === "partial" ? "部分通过" : v === "unknown" ? "缓存未报告" : run.samples.length ? "未通过" : "失败"}
     </span>
@@ -57,7 +57,7 @@ function Checks({ checks }: { checks: ProbeCheck[] }) {
           key={i}
           title={c.detail}
           className={cn(
-            "inline-flex max-w-full items-center gap-1 break-all rounded px-1.5 py-0.5 text-[11px]",
+            "inline-flex max-w-full items-center gap-1 break-all rounded px-1.5 py-0.5 text-xs",
             c.status === "pass" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : c.status === "fail" ? "bg-red-500/10 text-red-700 dark:text-red-300" : "bg-muted text-muted-foreground",
           )}
         >
@@ -80,7 +80,7 @@ function Metrics({ s }: { s: GatewayProbeSample }) {
       s.input_tokens != null ? `输入 ${num(s.input_tokens)} tok` : null,
       s.output_tokens != null ? `输出 ${num(s.output_tokens)} tok` : null,
     ].filter(Boolean)
-    return <div className="text-[11px] tabular-nums text-muted-foreground">{img.join(" · ")}</div>
+    return <div className="text-xs tabular-nums text-muted-foreground">{img.join(" · ")}</div>
   }
   const parts = [
     `首字 ${sec(s.first_text_ms)}`,
@@ -92,7 +92,7 @@ function Metrics({ s }: { s: GatewayProbeSample }) {
     s.input_tokens != null ? `输入 ${num(s.input_tokens)}` : null,
     s.finish_reason ? `结束 ${s.finish_reason}` : null,
   ].filter(Boolean)
-  return <div className="text-[11px] tabular-nums text-muted-foreground">{parts.join(" · ")}</div>
+  return <div className="text-xs tabular-nums text-muted-foreground">{parts.join(" · ")}</div>
 }
 
 function copy(text: string) {
@@ -101,12 +101,12 @@ function copy(text: string) {
 
 function Source({ text, truncated }: { text: string; truncated?: boolean }) {
   return (
-    <details className="group text-[11px]">
+    <details className="group text-xs">
       <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">
         查看原始输出（{text.length.toLocaleString()} 字{truncated ? "，已截断" : ""}）
       </summary>
       <div className="relative mt-1">
-        <button type="button" className="absolute right-1 top-1 rounded bg-background/80 p-1 text-muted-foreground hover:text-foreground" onClick={() => copy(text)} aria-label="复制原始输出">
+        <button type="button" className="absolute right-1 top-1 rounded bg-card/80 p-1 text-muted-foreground hover:text-foreground" onClick={() => copy(text)} aria-label="复制原始输出">
           <Copy className="size-3" />
         </button>
         <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border bg-muted/40 p-2 pr-7 font-mono [overflow-wrap:anywhere]">{text}</pre>
@@ -135,7 +135,7 @@ function SampleBody({ run, s }: { run: ProbeRun; s: GatewayProbeSample }) {
     const ext = (src: string) => /^data:image\/(svg\+xml|jpeg|webp|gif|png)/i.exec(src)?.[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg") ?? "png"
     return (
       <div className="space-y-1.5">
-        {meta.length ? <div className="text-[11px] text-muted-foreground tabular-nums">{meta.join(" · ")}</div> : null}
+        {meta.length ? <div className="text-xs text-muted-foreground tabular-nums">{meta.join(" · ")}</div> : null}
         <div className={cn("grid gap-1.5", images.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
           {images.map((src, i) => {
             const bytes = info?.bytes?.[i]
@@ -146,13 +146,13 @@ function SampleBody({ run, s }: { run: ProbeRun; s: GatewayProbeSample }) {
                 <a href={src} target="_blank" rel="noreferrer noopener" title="新标签页打开原图" className="block" {...(src.startsWith("data:") ? { download: `image-${s.round}-${i + 1}.${ext(src)}` } : {})}>
                   {img}
                 </a>
-                {kb ? <figcaption className="text-[10px] text-muted-foreground tabular-nums">{kb}</figcaption> : null}
+                {kb ? <figcaption className="text-[11px] text-muted-foreground tabular-nums">{kb}</figcaption> : null}
               </figure>
             )
           })}
         </div>
-        {s.images_truncated ? <div className="text-[11px] text-muted-foreground">部分图片过大未回传</div> : null}
-        {s.text ? <div className="text-[11px] text-muted-foreground">改写后的提示词：{s.text}</div> : null}
+        {s.images_truncated ? <div className="text-xs text-muted-foreground">部分图片过大未回传</div> : null}
+        {s.text ? <div className="text-xs text-muted-foreground">改写后的提示词：{s.text}</div> : null}
       </div>
     )
   }
@@ -185,7 +185,7 @@ function SampleBody({ run, s }: { run: ProbeRun; s: GatewayProbeSample }) {
   if (view === "json") {
     const parsed = extractJson(s.text)
     return parsed.ok ? (
-      <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border bg-muted/40 p-2 font-mono text-[11px]">{JSON.stringify(parsed.value, null, 2)}</pre>
+      <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border bg-muted/40 p-2 font-mono text-xs">{JSON.stringify(parsed.value, null, 2)}</pre>
     ) : (
       <Source text={s.text} truncated={s.text_truncated} />
     )
@@ -207,7 +207,7 @@ function CacheSummary({ run, compact }: { run: ProbeRun; compact?: boolean }) {
           return (
             <div key={g.key} className="rounded border p-2 text-xs">
               <div className="font-medium">{g.name} · token 命中 {st.total === 0 ? "—" : st.tokenHitRate == null ? "未完整报告" : pct(st.tokenHitRate)}</div>
-              <div className="mt-0.5 text-[11px] text-muted-foreground">确认命中 {st.hitRequests}/{st.total} 次 · 字段完整 {st.reported}/{st.total}</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">确认命中 {st.hitRequests}/{st.total} 次 · 字段完整 {st.reported}/{st.total}</div>
             </div>
           )
         })}
@@ -257,12 +257,12 @@ function SpeedSummary({ run, compact }: { run: ProbeRun; compact?: boolean }) {
       <div className={cn("grid grid-cols-2 gap-2", !compact && "sm:grid-cols-4")}>
         {cells.map(([k, v]) => (
           <div key={k} className="rounded border p-2">
-            <div className="text-[11px] text-muted-foreground">{k}</div>
+            <div className="text-xs text-muted-foreground">{k}</div>
             <div className="text-sm font-medium tabular-nums">{v}</div>
           </div>
         ))}
       </div>
-      <div className="text-[11px] text-muted-foreground">
+      <div className="text-xs text-muted-foreground">
         中位数 · 成功 {st.ok}/{st.total}
         {st.tpsMin != null && st.tpsMax != null && st.ok > 1 ? ` · 吞吐范围 ${st.tpsMin}–${st.tpsMax} tok/s` : ""}
         {st.outputTokens != null ? ` · 输出约 ${num(st.outputTokens)} tok` : ""}
@@ -277,7 +277,7 @@ export function ProbeResultView({ run, compact }: { run: ProbeRun; compact?: boo
   return (
     <div className="min-w-0 space-y-2 text-xs" aria-live="polite">
       {run.upstreamModel ? (
-        <div className="break-all text-[11px] text-muted-foreground">
+        <div className="break-all text-xs text-muted-foreground">
           上游 {run.upstreamModel} · {run.upstreamPath || run.protocol || "准备中"}
           {run.finishedAt ? ` · 用时 ${sec(run.finishedAt - run.startedAt)}` : ""}
         </div>
@@ -289,8 +289,8 @@ export function ProbeResultView({ run, compact }: { run: ProbeRun; compact?: boo
           {run.samples.map((s) => {
             const checks = evaluateSample(view, s, run.expect, run.template.jsonKeys)
             return (
-              <div key={s.round} className="min-w-0 space-y-1.5 rounded-md border bg-background/60 p-2">
-                {run.total > 1 ? <div className="text-[11px] font-medium">{s.label}</div> : null}
+              <div key={s.round} className="min-w-0 space-y-1.5 rounded-md border bg-card/60 p-2">
+                {run.total > 1 ? <div className="text-xs font-medium">{s.label}</div> : null}
                 <SampleBody run={run} s={s} />
                 <Checks checks={checks} />
                 <Metrics s={s} />
@@ -300,7 +300,7 @@ export function ProbeResultView({ run, compact }: { run: ProbeRun; compact?: boo
         </div>
       ) : null}
       {run.state === "running" && run.samples.length < run.total ? (
-        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Loader2 className="size-3 animate-spin" /> 正在等待第 {run.samples.length + 1} 轮输出…
         </div>
       ) : null}

@@ -407,7 +407,7 @@ export function NotificationFormDialog({
               </SelectContent>
             </Select>
             {isEdit ? (
-              <p className="text-[11px] text-muted-foreground">类型创建后不可修改</p>
+              <p className="text-xs text-muted-foreground">类型创建后不可修改</p>
             ) : null}
           </div>
 
@@ -447,7 +447,7 @@ export function NotificationFormDialog({
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium">订阅规则</p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   留空 = 收到所有上游的所有事件；添加规则后只收命中的
                 </p>
               </div>
@@ -520,7 +520,7 @@ interface ConfigFieldsProps {
 
 function ConfigFields({ type, cfg, updateCfg, disabled, isEdit }: ConfigFieldsProps) {
   const hint = isEdit ? (
-    <p className="text-[11px] text-muted-foreground">编辑模式下留空保留原值</p>
+    <p className="text-xs text-muted-foreground">编辑模式下留空保留原值</p>
   ) : null
 
   if (type === "telegram") {
@@ -853,7 +853,7 @@ function SubRowEditor({ rowIndex, row, channels, onChange, onRemove, disabled }:
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="font-medium">选择渠道</span>
           <div className="flex items-center gap-1">
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               已选 {selectedChannelCount}/{channels.length}
             </span>
             <Button
@@ -869,7 +869,7 @@ function SubRowEditor({ rowIndex, row, channels, onChange, onRemove, disabled }:
           </div>
         </div>
         {channels.length === 0 ? (
-          <p className="text-[11px] text-muted-foreground">暂无可选上游渠道</p>
+          <p className="text-xs text-muted-foreground">暂无可选上游渠道</p>
         ) : (
           <Popover>
             <PopoverTrigger asChild>
@@ -974,7 +974,7 @@ function SubRowEditor({ rowIndex, row, channels, onChange, onRemove, disabled }:
               />
               <span>全选事件</span>
             </label>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               已选 {selectedEventCount}/{notificationEventOptions.length}
             </span>
           </div>
@@ -1032,11 +1032,11 @@ function SubRowEditor({ rowIndex, row, channels, onChange, onRemove, disabled }:
       {showRateGroupFilter && row.mode === "groups" ? (
         <div className="space-y-1.5">
           {row.channel_ids.length === 0 ? (
-            <p className="text-[11px] text-muted-foreground">请先选择上游</p>
+            <p className="text-xs text-muted-foreground">请先选择上游</p>
           ) : rates.loading ? (
-            <p className="text-[11px] text-muted-foreground">加载分组…</p>
+            <p className="text-xs text-muted-foreground">加载分组…</p>
           ) : groupNames.length === 0 ? (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               所选上游暂未采集到分组数据，先去渠道页"手动刷新倍率"
             </p>
           ) : (
@@ -1050,7 +1050,7 @@ function SubRowEditor({ rowIndex, row, channels, onChange, onRemove, disabled }:
                   />
                   <span>全选</span>
                 </label>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   已选 {selectedGroupCount}/{groupNames.length}
                 </span>
               </div>
@@ -1058,7 +1058,7 @@ function SubRowEditor({ rowIndex, row, channels, onChange, onRemove, disabled }:
                 <div className="space-y-2 p-2">
                   {groupsByChannel.map(({ channelId, channelName, groups }) => (
                     <div key={channelId} className="space-y-1">
-                      <p className="text-[11px] font-medium text-muted-foreground px-1">
+                      <p className="text-xs font-medium text-muted-foreground px-1">
                         {channelName}
                       </p>
                       <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
@@ -1089,7 +1089,7 @@ function SubRowEditor({ rowIndex, row, channels, onChange, onRemove, disabled }:
             </div>
           )}
           {row.mode === "groups" && row.groups.length === 0 && row.channel_ids.length > 0 ? (
-            <p className="text-[11px] text-warning">未勾选任何分组，倍率类事件不会命中</p>
+            <p className="text-xs text-warning">未勾选任何分组，倍率类事件不会命中</p>
           ) : null}
         </div>
       ) : null}

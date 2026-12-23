@@ -36,7 +36,7 @@ export function BalancePolicyFields({ form, onChange, busy }: {
       <p id="balance-failover-help" className="text-xs leading-5 text-muted-foreground">
         只匹配明确的余额不足／额度耗尽。开启后仍受重试总开关、顺延开关与次数限制；关闭后直接返回该错误，即使开启了通用 4xx 顺延也不切换。
       </p>
-      {configuredButInactive && <p role="status" className="rounded-md border border-border bg-background p-2 text-xs leading-5">
+      {configuredButInactive && <p role="status" className="rounded-md border border-border bg-card p-2 text-xs leading-5">
         当前仅保存此偏好：请同时开启上方的“开启重试”和“顺延下一个接口”，余额不足顺延才会执行。
       </p>}
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">

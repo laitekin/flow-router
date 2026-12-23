@@ -79,7 +79,7 @@ export function CaptchaProviderPicker({
       ) : null}
 
       {selectedDisabled ? (
-        <p className="text-[11px] text-amber-700 dark:text-amber-400">原来绑定的 provider 已被禁用或删除，请重新选择。</p>
+        <p className="text-xs text-amber-700 dark:text-amber-400">原来绑定的 provider 已被禁用或删除，请重新选择。</p>
       ) : null}
 
       {showCreate ? (
@@ -143,7 +143,7 @@ function InlineCaptchaCreate({
 
   return (
     <div className={cn("space-y-2 rounded-lg border border-dashed border-border bg-muted/30 p-2.5")}>
-      {hint ? <p className="text-[11px] leading-relaxed text-muted-foreground">{hint}</p> : null}
+      {hint ? <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p> : null}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[8.5rem_1fr_auto]">
         <Select value={type} onValueChange={(v) => setType(v as CaptchaProviderType)} disabled={disabled || saving}>
           <SelectTrigger className="w-full">
@@ -182,7 +182,7 @@ function InlineCaptchaCreate({
           ) : null}
         </div>
       </div>
-      {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
     </div>
   )
 }

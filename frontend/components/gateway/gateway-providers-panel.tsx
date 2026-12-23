@@ -389,7 +389,7 @@ export function GatewayProvidersPanel({
                         <div className="space-y-0.5">
                           <StatLine stat={stats?.[String(p.id)]} />
                           {stats?.[String(p.id)] ? (
-                            <div className="text-[11px] tabular-nums text-muted-foreground">
+                            <div className="text-xs tabular-nums text-muted-foreground">
                               {stats[String(p.id)].avg_first_token_ms != null
                                 ? `首字 ${formatDurationMS(stats[String(p.id)].avg_first_token_ms)} · `
                                 : ""}
@@ -413,7 +413,7 @@ export function GatewayProvidersPanel({
                               )}
                               {p.budget_amount != null || st ? <RunwayValue status={st} /> : null}
                               <div className="flex items-center gap-1">
-                                <Button size="sm" variant="outline" className="h-6 gap-1 px-2 text-[11px]" onClick={() => openBudget(p)}>
+                                <Button size="sm" variant="outline" className="h-6 gap-1 px-2 text-xs" onClick={() => openBudget(p)}>
                                   <Wallet className="size-3" /> {p.budget_amount != null ? "登记充值" : "设置预算"}
                                 </Button>
                                 <BalanceAlertActions kind="provider" id={p.id} status={st} rechargeURL={p.recharge_url} onChanged={balanceAlerts.refetch} />
@@ -518,7 +518,7 @@ export function GatewayProvidersPanel({
                 onChange={(e) => setForm({ ...form, base_url: e.target.value })}
                 placeholder="https://api.example.com 或 …/v1"
               />
-              <p className="text-[11px] leading-5 text-muted-foreground">
+              <p className="text-xs leading-5 text-muted-foreground">
                 与上游文档中的根地址一致；请求会再拼路径（如
                 <code className="mx-0.5 rounded bg-muted px-1">/v1/chat/completions</code>
                 ）。若根地址已含
@@ -585,7 +585,7 @@ export function GatewayProvidersPanel({
                     setForm({ ...form, default_billing_rate: e.target.value })
                   }
                 />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   路由未单独设置时使用此倍率
                 </p>
               </div>
@@ -625,7 +625,7 @@ export function GatewayProvidersPanel({
                 onCheckedChange={(v) => setForm({ ...form, proxy_enabled: v })}
               />
             </div>
-            <p className="text-[11px] leading-5 text-muted-foreground">
+            <p className="text-xs leading-5 text-muted-foreground">
               User-Agent 在网关组与路由上配置（透传 / 组 / 自定义），不再按直连渠道单独设置。
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -705,7 +705,7 @@ export function GatewayProvidersPanel({
                   autoFocus
                 />
                 {budgetMode === "add" ? (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     记充值后会自动对冷却中的路由执行「解除冷却并测试」（可在设置中关闭）。
                   </p>
                 ) : null}

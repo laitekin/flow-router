@@ -1,15 +1,16 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { HelpCircle } from "lucide-react"
+import { toast } from "sonner"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  Surface,
+  SurfaceContent,
+  SurfaceDescription,
+  SurfaceFooter,
+  SurfaceHeader,
+  SurfaceTitle,
+} from "@/components/ui/surface"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
@@ -40,6 +41,10 @@ interface ChannelFormDialogProps {
   onOpenChange: (v: boolean) => void
   /** 编辑模式时传入；为空表示新增 */
   channel?: Channel | null
+  /** 平铺在页面里而不是弹窗；open 应恒为 true */
+  embedded?: boolean
+  /** 有未保存修改时回调，供页面拦截离开 */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 /**
@@ -137,8 +142,23 @@ function buildTokenCredential(form: FormState): string {
   })
 }
 
-export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDialogProps) {
+/** 弹窗里就是普通纵向堆叠；平铺在页面里时左侧标题、右侧字段。 */
+function FormSection({ embedded, title, hint, children }: { embedded?: boolean; title: string; hint: string; children: ReactNode }) {
+  if (!embedded) return <>{children}</>
+  return (
+    <section className="grid gap-x-10 gap-y-4 px-5 py-6 lg:grid-cols-[13rem_minmax(0,40rem)]">
+      <div>
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
+      </div>
+      <div className="min-w-0 space-y-4">{children}</div>
+    </section>
+  )
+}
+
+export function ChannelFormDialog({ open, onOpenChange, channel, embedded, onDirtyChange }: ChannelFormDialogProps) {
   const [form, setForm] = useState<FormState>(() => initialState(channel))
+  const [saved, setSaved] = useState<FormState>(form)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const refresh = useTriggerRefresh()
@@ -148,9 +168,17 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
   useEffect(() => {
     if (open) {
       setForm(initialState(channel))
+      setSaved(initialState(channel))
       setError(null)
     }
-  }, [open, channel])
+    // 只看 id：平铺在详情页时 channel 每 30 秒随轮询换新对象，不能冲掉正在填写的内容
+  }, [open, channel?.id])
+
+  const dirty = JSON.stringify(form) !== JSON.stringify(saved)
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
 
   const [detectHint, setDetectHint] = useState<{ text: string; warn?: boolean } | null>(null)
   const lastDetected = useRef("")
@@ -159,7 +187,7 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
       setDetectHint(null)
       lastDetected.current = channel?.site_url ?? ""
     }
-  }, [open, channel])
+  }, [open, channel?.id])
 
   /** 站点地址失焦时识别类型 + 是否开启 Turnstile，自动填好对应开关（仅新建时改类型）。 */
   async function autoDetect() {
@@ -347,6 +375,20 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
           }),
         })
       }
+      if (embedded) {
+        // 密钥类字段只写不读，保存后清空，避免下次保存重复提交
+        const next = {
+          ...form,
+          password: "",
+          newapi_cookie: "",
+          newapi_access_token: "",
+          sub2api_access_token: "",
+          sub2api_refresh_token: "",
+        }
+        setForm(next)
+        setSaved(next)
+        toast.success("渠道配置已保存")
+      }
       onOpenChange(false)
       refresh()
     } catch (e) {
@@ -358,16 +400,17 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{isEdit ? "编辑渠道" : "新增渠道"}</DialogTitle>
-          <DialogDescription>
+    <Surface embedded={embedded} open={open} onOpenChange={onOpenChange}>
+      <SurfaceContent className="sm:max-w-md">
+        <SurfaceHeader>
+          <SurfaceTitle>{isEdit ? "编辑渠道" : "新增渠道"}</SurfaceTitle>
+          <SurfaceDescription>
             {isEdit ? "修改后会清空已缓存的登录会话。" : "添加上游账号，开启监控后将按计划自动登录。"}
-          </DialogDescription>
-        </DialogHeader>
+          </SurfaceDescription>
+        </SurfaceHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} className={embedded ? "divide-y divide-border" : "space-y-3"}>
+          <FormSection embedded={embedded} title="基本信息" hint="名称、排序与站点地址">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_120px]">
             <div className="space-y-1.5">
               <Label htmlFor="name">渠道名</Label>
@@ -408,7 +451,7 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
               </SelectContent>
             </Select>
             {isEdit ? (
-              <p className="text-[11px] text-muted-foreground">类型创建后不可修改</p>
+              <p className="text-xs text-muted-foreground">类型创建后不可修改</p>
             ) : null}
           </div>
 
@@ -424,25 +467,27 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
               disabled={submitting}
             />
             {detectHint ? (
-              <p className={cn("text-[11px]", detectHint.warn ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
+              <p className={cn("text-xs", detectHint.warn ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
                 {detectHint.text}
               </p>
             ) : null}
           </div>
 
+          </FormSection>
+          <FormSection embedded={embedded} title="登录凭据" hint="保存后会清空已缓存的登录会话">
           {/* 凭据类型 toggle */}
           <div className="space-y-1.5">
             <Label>凭据类型</Label>
-            <div className="grid grid-cols-1 gap-2 rounded-lg border border-border p-1 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-1 rounded-lg bg-muted p-1 sm:grid-cols-2">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => setForm({ ...form, credential_mode: "password" })}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                   !isTokenMode
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:bg-muted",
+                    ? "bg-card text-foreground shadow-card"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 账号密码
@@ -452,16 +497,16 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
                 disabled={submitting}
                 onClick={() => setForm({ ...form, credential_mode: "token" })}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                   isTokenMode
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:bg-muted",
+                    ? "bg-card text-foreground shadow-card"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 Token (跳过登录)
               </button>
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {isTokenMode
                 ? "粘贴浏览器里已登录后的 Token / Cookie。失效时需要手动重新粘贴。"
                 : "提供账号密码，系统自动登录并续期。可能需要配打码 provider。"}
@@ -511,7 +556,7 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
                   onChange={(e) => setForm({ ...form, username: e.target.value })}
                   disabled={submitting}
                 />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   仅作展示，不参与鉴权
                 </p>
               </div>
@@ -520,16 +565,16 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
                 <>
                   <div className="space-y-1.5">
                     <Label>鉴权方式</Label>
-                    <div className="grid grid-cols-1 gap-2 rounded-lg border border-border p-1 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-1 rounded-lg bg-muted p-1 sm:grid-cols-2">
                       <button
                         type="button"
                         disabled={submitting}
                         onClick={() => setForm({ ...form, newapi_token_kind: "cookie" })}
                         className={cn(
-                          "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                          "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                           form.newapi_token_kind === "cookie"
-                            ? "bg-foreground text-background"
-                            : "text-muted-foreground hover:bg-muted",
+                            ? "bg-card text-foreground shadow-card"
+                            : "text-muted-foreground hover:text-foreground",
                         )}
                       >
                         Cookie (session)
@@ -539,16 +584,16 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
                         disabled={submitting}
                         onClick={() => setForm({ ...form, newapi_token_kind: "access_token" })}
                         className={cn(
-                          "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                          "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                           form.newapi_token_kind === "access_token"
-                            ? "bg-foreground text-background"
-                            : "text-muted-foreground hover:bg-muted",
+                            ? "bg-card text-foreground shadow-card"
+                            : "text-muted-foreground hover:text-foreground",
                         )}
                       >
                         系统访问令牌
                       </button>
                     </div>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {form.newapi_token_kind === "access_token"
                         ? "对应 NewAPI 个人设置页生成的「系统访问令牌」(user.access_token)，请求走 Authorization 头。"
                         : "浏览器登录后的整段 Cookie，典型形如 session=MTc4...; ..."}
@@ -674,12 +719,14 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
                 className="field-sizing-fixed text-xs font-mono"
                 disabled={submitting}
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 用于非标准 Sub2API / NewAPI 魔改版增加的登录参数字段。
               </p>
             </div>
           ) : null}
 
+          </FormSection>
+          <FormSection embedded={embedded} title="余额与充值" hint="低余额提醒和充值换算">
           <div className="space-y-1.5">
             <Label htmlFor="threshold">余额阈值（低于此值发告警，0 = 不告警）</Label>
             <Input
@@ -691,7 +738,7 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
               onChange={(e) => setForm({ ...form, balance_threshold: e.target.value })}
               disabled={submitting}
             />
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               在用渠道还会按消耗速度自动估算「预计可用时长」分级提醒，阈值可留 0。
             </p>
           </div>
@@ -741,6 +788,8 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
             </div>
           </div>
 
+          </FormSection>
+          <FormSection embedded={embedded} title="监控与网络" hint="扫描范围、代理与人机校验">
           <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
             <div>
               <p className="text-sm font-medium">启用监控</p>
@@ -832,7 +881,7 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
                     disabled={submitting}
                     onCreated={() => captchas.refetch()}
                   />
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {"siteKey 会自动从上游公开接口拉取，无需在此填写。"}
                   </p>
                 </div>
@@ -840,23 +889,39 @@ export function ChannelFormDialog({ open, onOpenChange, channel }: ChannelFormDi
             </>
           ) : null}
 
-          {error ? (
+          </FormSection>
+
+          {error && !embedded ? (
             <p className="text-sm text-destructive" role="alert">
               {error}
             </p>
           ) : null}
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-              取消
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? "保存中…" : "保存"}
-            </Button>
-          </DialogFooter>
+          {embedded ? (
+            <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 rounded-b-xl border-t border-border bg-card/95 px-5 py-4 backdrop-blur-sm">
+              <p className={cn("mr-auto text-sm", error ? "text-danger" : "text-muted-foreground")} role={error ? "alert" : "status"}>
+                {error ?? (dirty ? "有未保存的修改" : "所有修改已保存")}
+              </p>
+              <Button type="button" variant="ghost" onClick={() => { setForm(saved); setError(null) }} disabled={submitting || !dirty}>
+                还原
+              </Button>
+              <Button type="submit" disabled={submitting || !dirty}>
+                {submitting ? "保存中…" : "保存配置"}
+              </Button>
+            </div>
+          ) : (
+            <SurfaceFooter>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+                取消
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "保存中…" : "保存"}
+              </Button>
+            </SurfaceFooter>
+          )}
         </form>
-      </DialogContent>
-    </Dialog>
+      </SurfaceContent>
+    </Surface>
   )
 }
 
@@ -866,7 +931,7 @@ function NewAPITokenHelp({ kind = "cookie" }: { kind?: "cookie" | "access_token"
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
         >
           <HelpCircle className="size-3" />
           如何获取？
@@ -911,7 +976,7 @@ function Sub2APITokenHelp() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
         >
           <HelpCircle className="size-3" />
           如何获取？
@@ -930,7 +995,7 @@ function Sub2APITokenHelp() {
         <p className="mt-1 text-muted-foreground">
           标准 Sub2API 登录接口是 <span className="font-mono">/api/v1/auth/login</span>，成功后返回 <span className="font-mono">access_token</span>、<span className="font-mono">refresh_token</span> 和 <span className="font-mono">expires_in</span>，前端会把 access token 保存为 <span className="font-mono">auth_token</span>。
         </p>
-        <p className="mt-2 text-[11px] text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           也可以在 Network 标签里找任意已登录接口的 <span className="font-mono">Authorization</span> 头，去掉 <span className="font-mono">Bearer </span> 前缀。
         </p>
       </PopoverContent>

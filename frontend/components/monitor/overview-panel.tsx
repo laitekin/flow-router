@@ -1,122 +1,119 @@
 "use client"
 
-import { Activity } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { lazy, Suspense } from "react"
-import { LoadBoundary, LoadingPanel } from "@/components/load-boundary"
-import { MultiplierChanges } from "@/components/monitor/multiplier-changes"
-import { useDashboardSummary, useGatewayUsageStatsToday, useRateChanges } from "@/lib/queries"
+import { lazy, Suspense, useMemo, type ReactNode } from "react"
+import { Link } from "react-router-dom"
+import { Receipt, Server, Wallet, Zap, type LucideIcon } from "lucide-react"
+import { LoadBoundary } from "@/components/load-boundary"
+import { Amount } from "@/components/ui/amount"
+import { Panel } from "@/components/ui/panel"
 import { formatTokens, money } from "@/lib/format"
+import { useBalanceTrend, useCostTrend, useDashboardSummary, useGatewayUsageStatsToday } from "@/lib/queries"
 import { cn } from "@/lib/utils"
-import type { ReactNode } from "react"
+import type { TrendPoint } from "./balance-trend-chart"
 
-const BalanceOverview = lazy(() => import("@/components/monitor/balance-overview").then((m) => ({ default: m.BalanceOverview })))
+const BalanceArea = lazy(() => import("./balance-trend-chart").then((m) => ({ default: m.BalanceArea })))
+const CostBars = lazy(() => import("./balance-trend-chart").then((m) => ({ default: m.CostBars })))
 
-/**
- * OverviewPanel 把原来独立的三块（KpiRow 六张大卡 + 余额概览 + 最近倍率变动）
- * 合并成一个栏目。KPI 去掉了大图标方块，改成紧凑数值瓦片，纵向占用从约 610px
- * 压到约 250px；趋势图和倍率变动沿用原组件的 bare 模式，逻辑不复制一份。
- */
-
-function countTodayChanges(changes: { changed_at: string }[]) {
-  const startOfDay = new Date()
-  startOfDay.setHours(0, 0, 0, 0)
-  return changes.filter((change) => new Date(change.changed_at) >= startOfDay).length
+function dayLabel(day: string) {
+  const date = new Date(day)
+  return Number.isNaN(date.getTime()) ? day : `${date.getMonth() + 1}/${date.getDate()}`
 }
 
-function Tile({ label, value, hint, tone }: { label: string; value: ReactNode; hint: ReactNode; tone?: string }) {
+const TONES = {
+  blue: "bg-blue-100 text-blue-600 dark:bg-blue-400/15 dark:text-blue-300",
+  emerald: "bg-emerald-100 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300",
+  violet: "bg-violet-100 text-violet-600 dark:bg-violet-400/15 dark:text-violet-300",
+  amber: "bg-amber-100 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300",
+}
+
+/** sub2api 式统计卡：左侧彩底图标，右侧标签 / 数值 / 补充说明。 */
+function StatCard({ icon: Icon, tone, label, value, note, to }: {
+  icon: LucideIcon
+  tone: keyof typeof TONES
+  label: string
+  value: ReactNode
+  note: ReactNode
+  to: string
+}) {
   return (
-    <div className="flex min-w-0 flex-col justify-between rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5">
-      <div className="truncate text-[11px] text-muted-foreground">{label}</div>
-      <div className={cn("truncate text-xl font-semibold tabular-nums leading-tight tracking-tight", tone)}>{value}</div>
-      <div className="truncate text-[10px] text-muted-foreground">{hint}</div>
-    </div>
+    <Link
+      to={to}
+      className="flex min-w-0 items-center gap-4 rounded-2xl border border-border bg-card p-4 shadow-card outline-none transition-colors hover:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring max-sm:flex-col max-sm:items-start max-sm:gap-3 sm:p-5"
+    >
+      <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", TONES[tone])}>
+        <Icon className="size-5" strokeWidth={2} />
+      </span>
+      <span className="min-w-0 max-sm:w-full">
+        <span className="block text-xs font-medium text-muted-foreground">{label}</span>
+        <span className="mt-0.5 block truncate text-2xl leading-8 font-bold tracking-tight tabular-nums">{value}</span>
+        <span className="block truncate text-xs text-muted-foreground tabular-nums">{note}</span>
+      </span>
+    </Link>
   )
 }
 
+/** 仪表盘首屏：四张统计卡 + 余额走势与每日消费。 */
 export function OverviewPanel() {
-  const summary = useDashboardSummary()
-  const recentChanges = useRateChanges(1, 100)
-  const gatewayToday = useGatewayUsageStatsToday()
+  const { data } = useDashboardSummary()
+  const today = useGatewayUsageStatsToday().data
+  const balanceTrend = useBalanceTrend(7)
+  const costTrend = useCostTrend(7)
 
-  const data = summary.data
-  const total = data?.total_channels ?? 0
-  const active = data?.active_channels ?? 0
+  const balance = useMemo<TrendPoint[]>(() => (balanceTrend.data ?? []).map((p) => ({ label: dayLabel(p.day), value: p.balance })), [balanceTrend.data])
+  const cost = useMemo<TrendPoint[]>(() => (costTrend.data ?? []).map((p) => ({ label: dayLabel(p.day), value: p.cost })), [costTrend.data])
+
   const failed = data?.failed_channels ?? 0
-  const lowest = data?.lowest_balance ?? null
-  const todayTokens = gatewayToday.data?.total_tokens ?? 0
-  const todayInput = gatewayToday.data?.total_input_tokens ?? 0
-  const todayOutput = gatewayToday.data?.total_output_tokens ?? 0
-  const todayChangeCount = countTodayChanges(recentChanges.data?.items ?? [])
+  const lowest = data?.lowest_balance
+  const tokens = today?.total_tokens ?? 0
 
   return (
-    <Card className="overflow-hidden border border-border py-2 shadow-none sm:py-3">
-      <CardHeader className="gap-2 px-3 pb-2 sm:flex sm:flex-row sm:items-center sm:justify-between sm:px-4">
-        <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
-          <Activity className="size-3.5 text-brand" />
-          {"总览"}
-        </CardTitle>
-        <span className="text-[10px] text-muted-foreground">{"余额与消费为最近 7 天"}</span>
-      </CardHeader>
-      <CardContent className="px-3 pb-2 sm:px-4">
-        <div className="grid gap-4 lg:grid-cols-12">
-          <section className="min-w-0 lg:col-span-4">
-            <div className="mb-1.5 flex h-6 items-center justify-between">
-              <h3 className="text-xs font-semibold">{"关键指标"}</h3>
-              <span className="text-[10px] text-muted-foreground">{`${total} 个渠道`}</span>
-            </div>
-            <div className="grid h-52 grid-cols-2 grid-rows-3 gap-1.5">
-              <Tile
-                label="总余额"
-                value={money(data?.total_balance ?? 0)}
-                hint={lowest ? <>{"最低 "}<span className="text-warning">{money(lowest.balance)}</span>{` · ${lowest.name}`}</> : "—"}
-              />
-              <Tile
-                label="今日总消费"
-                value={money(data?.today_total_cost ?? 0)}
-                hint={(data?.today_total_cost ?? 0) > 0 ? "按实际扣费统计" : "今日暂无消费"}
-              />
-              <Tile
-                label="累计消费"
-                value={money(data?.total_cost ?? 0)}
-                hint={(data?.total_cost ?? 0) > 0 ? "全渠道累计实际扣费" : "暂无累计消费"}
-              />
-              <Tile
-                label="今日 Token"
-                value={formatTokens(todayTokens)}
-                hint={todayTokens > 0 ? `入 ${formatTokens(todayInput)} / 出 ${formatTokens(todayOutput)}` : "网关今日暂无调用"}
-              />
-              <Tile
-                label="渠道状态"
-                value={<>{active}<span className="text-xs font-normal text-muted-foreground">{` / ${total}`}</span></>}
-                hint={<><span className="text-success">{`${active} 健康`}</span>{failed > 0 ? <>{" · "}<span className="text-danger">{`${failed} 失败`}</span></> : null}</>}
-              />
-              <Tile
-                label="今日倍率变动"
-                value={todayChangeCount}
-                tone={todayChangeCount > 0 ? "text-danger" : undefined}
-                hint={todayChangeCount > 0 ? `检测到 ${todayChangeCount} 次变动` : "今日无变动"}
-              />
-            </div>
-          </section>
+    <>
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <StatCard
+          icon={Wallet}
+          tone="blue"
+          label="总余额"
+          value={<Amount value={data?.total_balance ?? (data ? 0 : null)} />}
+          note={lowest ? `最低 ${money(lowest.balance)} · ${lowest.name}` : "等待首次采集"}
+          to="/channels?sort=balance_asc"
+        />
+        <StatCard icon={Receipt} tone="emerald" label="今日消费" value={<Amount value={data?.today_total_cost ?? 0} />} note={`累计 ${money(data?.total_cost ?? 0)}`} to="/channels?sort=today_cost_desc" />
+        <StatCard
+          icon={Zap}
+          tone="violet"
+          label="今日 Token"
+          value={formatTokens(tokens)}
+          note={tokens > 0 ? `入 ${formatTokens(today?.total_input_tokens)} · 出 ${formatTokens(today?.total_output_tokens)}` : "网关今日暂无调用"}
+          to="/gateway/usage"
+        />
+        <StatCard
+          icon={Server}
+          tone="amber"
+          label="在线渠道"
+          value={<>{data?.active_channels ?? 0}<span className="text-base font-medium text-muted-foreground"> / {data?.total_channels ?? 0}</span></>}
+          note={failed > 0 ? <span className="text-danger">{failed} 个登录失败</span> : "全部登录正常"}
+          to="/channels"
+        />
+      </div>
 
-          <section className="min-w-0 border-t border-border pt-3 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
-            <div className="mb-1.5 flex h-6 items-center justify-between">
-              <h3 className="text-xs font-semibold">{"余额与消费趋势"}</h3>
-              <span className="text-[10px] text-muted-foreground">{"最近 7 天"}</span>
-            </div>
-            <div className="h-52">
-              <LoadBoundary><Suspense fallback={<LoadingPanel label="余额趋势加载中…" />}><BalanceOverview bare /></Suspense></LoadBoundary>
-            </div>
-          </section>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <TrendPanel title="余额走势" empty={balance.length === 0} loading={balanceTrend.loading}><BalanceArea data={balance} gradientID="overview-balance" fromZero /></TrendPanel>
+        <TrendPanel title="每日消费" empty={cost.length === 0} loading={costTrend.loading}><CostBars data={cost} /></TrendPanel>
+      </div>
+    </>
+  )
+}
 
-          <section className="min-w-0 border-t border-border pt-3 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
-            <div className="h-[15.5rem]">
-              <MultiplierChanges bare />
-            </div>
-          </section>
-        </div>
-      </CardContent>
-    </Card>
+function TrendPanel({ title, empty, loading, children }: { title: string; empty: boolean; loading: boolean; children: ReactNode }) {
+  return (
+    <Panel title={title} hint="近 7 天">
+      <div className="h-72 px-5 py-4">
+        {empty ? (
+          <p className="flex h-full items-center justify-center text-sm text-muted-foreground">{loading ? "加载中…" : "完成首次采集后显示"}</p>
+        ) : (
+          <LoadBoundary><Suspense fallback={null}>{children}</Suspense></LoadBoundary>
+        )}
+      </div>
+    </Panel>
   )
 }
