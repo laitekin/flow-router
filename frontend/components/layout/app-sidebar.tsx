@@ -14,7 +14,7 @@ import { NAV_GROUPS, resolveRouteMeta, type NavIcon } from "@/lib/navigation"
 import { useAppVersion } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
-const ICONS: Record<NavIcon, LucideIcon> = {
+export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
   dispatch: Waypoints,
   channels: Server,
@@ -43,7 +43,7 @@ export function AppSidebar({ collapsed, mobileOpen, attentionCount, onToggleColl
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-30 hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out lg:block",
-          collapsed ? "w-16" : "w-60",
+          collapsed ? "w-18" : "w-64",
         )}
       >
         <SidebarBody collapsed={collapsed} attentionCount={attentionCount} onToggleCollapsed={onToggleCollapsed} />
@@ -92,13 +92,13 @@ function SidebarBody({
     <div className="flex h-full flex-col">
       <Brand collapsed={collapsed} />
 
-      <nav className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pt-2 pb-4" aria-label="主导航">
+      <nav className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pt-4 pb-4" aria-label="主导航">
         {NAV_GROUPS.map((group, index) => (
           <div key={group.label} className={cn(index > 0 && (collapsed ? "mt-2 border-t border-sidebar-border pt-2" : "mt-5"))}>
-            {collapsed ? null : <p className="px-2.5 pb-1.5 text-xs text-muted-foreground/80">{group.label}</p>}
+            {collapsed ? null : <p className="px-3 pb-1.5 text-xs text-muted-foreground">{group.label}</p>}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
-                const Icon = ICONS[item.icon]
+                const Icon = NAV_ICONS[item.icon]
                 const isActive = active === item.to
                 const badge = item.badge === "channelAlerts" ? attentionCount : 0
                 const link = (
@@ -108,17 +108,17 @@ function SidebarBody({
                     aria-current={isActive ? "page" : undefined}
                     aria-label={collapsed ? item.label : undefined}
                     className={cn(
-                      "relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                      "relative flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
                       isActive
-                        ? "bg-card font-medium text-foreground shadow-card ring-1 ring-sidebar-border dark:bg-sidebar-accent"
+                        ? "bg-primary/8 text-brand dark:bg-primary/18"
                         : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                     )}
                   >
-                    <Icon className={cn("size-4 shrink-0", isActive ? "text-brand" : "opacity-70")} strokeWidth={1.75} />
+                    <Icon className={cn("size-[18px] shrink-0", !isActive && "opacity-75")} strokeWidth={1.75} />
                     {collapsed ? null : <span className="truncate">{item.label}</span>}
                     {badge > 0 ? (
                       collapsed ? (
-                        <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-danger" />
+                        <span className="absolute top-2 right-2 size-1.5 rounded-full bg-danger" />
                       ) : (
                         <span
                           className="ml-auto min-w-5 rounded-full bg-danger/10 px-1.5 text-center text-xs font-medium leading-5 tabular-nums text-danger"
@@ -226,17 +226,17 @@ function Brand({ collapsed }: { collapsed: boolean }) {
   }
 
   return (
-    <div className={cn("flex h-16 shrink-0 items-center gap-3", collapsed ? "justify-center" : "px-5")}>
+    <div className={cn("flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border", collapsed ? "justify-center" : "px-5")}>
       <Link
         to="/"
         aria-label={title}
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
-        <Activity className="size-4" strokeWidth={2.25} />
+        <Activity className="size-[18px]" strokeWidth={2.25} />
       </Link>
       {collapsed ? null : (
         <div className="min-w-0 leading-tight">
-          <p className="truncate text-[15px] font-semibold tracking-tight">{title}</p>
+          <p className="truncate text-base font-bold tracking-tight">{title}</p>
           {version ? (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <button type="button" className="tabular-nums hover:text-foreground" onClick={check} disabled={checking} title="点击检测更新">

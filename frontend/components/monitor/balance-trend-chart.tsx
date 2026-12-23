@@ -55,7 +55,7 @@ export function BalanceArea({ data, gradientID, fromZero = false }: { data: Tren
           type="monotone"
           dataKey="value"
           stroke="var(--brand)"
-          strokeWidth={1.75}
+          strokeWidth={2}
           fill={`url(#${gradientID})`}
           dot={false}
           activeDot={{ r: 4, fill: "var(--brand)", stroke: "var(--card)", strokeWidth: 2 }}
@@ -69,11 +69,12 @@ export function BalanceArea({ data, gradientID, fromZero = false }: { data: Tren
 export function CostBars({ data }: { data: TrendPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
+      <BarChart data={data} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+        <CartesianGrid stroke="var(--border)" vertical={false} />
         <XAxis dataKey="label" tickLine={false} axisLine={false} tick={AXIS} dy={6} minTickGap={24} />
-        <YAxis orientation="right" tickLine={false} axisLine={false} width={52} tick={AXIS} tickCount={2} tickFormatter={compactUSD} />
+        <YAxis orientation="right" tickLine={false} axisLine={false} width={52} tick={AXIS} tickCount={5} tickFormatter={compactUSD} />
         <Tooltip content={<ChartTooltip name="消费" />} cursor={{ fill: "var(--muted)" }} />
-        <Bar dataKey="value" fill="var(--foreground)" fillOpacity={0.22} radius={[3, 3, 0, 0]} maxBarSize={44} isAnimationActive={false} />
+        <Bar dataKey="value" fill="var(--brand)" fillOpacity={0.75} radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   )

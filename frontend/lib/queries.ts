@@ -305,6 +305,10 @@ export function useChannelBalanceHistory(channelID: number, limit = 700) {
   return useApi<BalanceSnapshot[]>(`/channels/${channelID}/balance-history?limit=${limit}`)
 }
 
+export function useGatewayGroups(enabled = true) {
+  return useApi<{ items: GatewayGroup[] | null }>(enabled ? "/gateway/groups" : null)
+}
+
 export function useGatewayUsageSummary() {
   return useApi<GatewayUsageSummary>("/gateway/stats/summary?window=24h")
 }

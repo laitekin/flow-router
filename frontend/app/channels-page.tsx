@@ -142,8 +142,8 @@ export default function ChannelsPage() {
               aria-pressed={status === tab.key}
               onClick={() => setFilter("status", tab.key, "all")}
               className={cn(
-                "flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                status === tab.key ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                "flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                status === tab.key ? "bg-primary/8 text-brand dark:bg-primary/18" : "text-muted-foreground hover:text-foreground",
               )}
             >
               {tab.label}

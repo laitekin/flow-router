@@ -4,6 +4,8 @@ import assert from "node:assert/strict"
 import type { BalanceAlertStatus, Channel, GatewayGroup, GatewayRoute } from "@/lib/api-types"
 import {
   buildChannelRouteRefs,
+  channelHost,
+  channelInitial,
   channelStatusOf,
   countByStatus,
   filterAndSortChannels,
@@ -71,4 +73,12 @@ test("runway segments show one lit cell until truly empty", () => {
   assert.equal(runwaySegments(0.3), 1)
   assert.equal(runwaySegments(50), 2)
   assert.equal(runwaySegments(9999), 7)
+})
+
+test("host and initial handle odd names and addresses", () => {
+  assert.equal(channelHost("https://a.example.com:8443/x"), "a.example.com:8443")
+  assert.equal(channelHost("not a url"), "not a url")
+  assert.equal(channelInitial(" orbit"), "O")
+  assert.equal(channelInitial("星云"), "星")
+  assert.equal(channelInitial(""), "?")
 })

@@ -38,13 +38,13 @@ export function AttentionPanel() {
             const alert = alerts[`channel:${channel.id}`]
             const failed = !!channel.last_error
             return (
-              <li key={channel.id} className="grid min-h-15 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-2.5 sm:grid-cols-[minmax(0,1fr)_8rem_5rem_7rem]">
+              <li key={channel.id} className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-2.5 sm:grid-cols-[minmax(0,1fr)_8rem_5rem_7rem]">
                 <div className="min-w-0">
-                  <Link to={`/channels/${channel.id}${failed ? "?tab=config" : ""}`} className="text-sm font-medium hover:text-brand">{channel.name}</Link>
+                  <Link to={`/channels/${channel.id}${failed ? "?tab=config" : ""}`} className="block truncate text-sm font-semibold hover:text-brand">{channel.name}</Link>
                   {failed ? <p className="truncate text-xs text-muted-foreground" title={channel.last_error}>{channel.last_error}</p> : null}
                 </div>
                 {failed ? <ChannelStatusLabel channel={channel} alert={alert} /> : <RunwayMeter alert={alert} />}
-                <span className="text-right max-sm:row-start-1 max-sm:col-start-2 text-sm font-medium"><Amount value={channel.last_balance} /></span>
+                <span className="text-right max-sm:row-start-1 max-sm:col-start-2 text-sm font-semibold"><Amount value={channel.last_balance} /></span>
                 <div className="flex justify-end">
                   {failed ? (
                     <Button asChild size="sm" variant="outline" className="h-7 text-xs"><Link to={`/channels/${channel.id}?tab=config`}>检查凭据</Link></Button>

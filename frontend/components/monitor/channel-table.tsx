@@ -8,8 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Channel } from "@/lib/api-types"
 import { money, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { ChannelMenu, ChannelStatusLabel, RateSummary, RouteRefsSummary, RunwayMeter, TypeLabel } from "./channel-bits"
-import type { AlertIndex, ChannelRouteRef } from "./channel-list-utils"
+import { ChannelAvatar, ChannelMenu, ChannelStatusLabel, RateSummary, RouteRefsSummary, RunwayMeter, TypeLabel } from "./channel-bits"
+import { channelHost, type AlertIndex, type ChannelRouteRef } from "./channel-list-utils"
 import { SyncProgressStrip, type ChannelActions } from "./use-channel-actions"
 
 export interface ChannelListProps {
@@ -34,7 +34,7 @@ export function ChannelTable({
   }
 
   return (
-    <Table className="min-w-[70rem]">
+    <Table className="min-w-[62rem]">
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead className="w-10 pl-5">
@@ -51,7 +51,7 @@ export function ChannelTable({
           <TableHead className="text-right">今日消费</TableHead>
           <TableHead className="pl-8">最低倍率</TableHead>
           <TableHead>网关引用</TableHead>
-          <TableHead>采集</TableHead>
+          <TableHead className="hidden 2xl:table-cell">采集</TableHead>
           <TableHead className="w-24 pr-4"><span className="sr-only">操作</span></TableHead>
         </TableRow>
       </TableHeader>
@@ -62,7 +62,7 @@ export function ChannelTable({
           const showSync = !!sync && (sync.running || sync.latest != null)
           return (
             <Fragment key={channel.id}>
-              <TableRow data-state={selected.has(channel.id) ? "selected" : undefined} className={cn("group h-15", showSync && "border-b-0")}>
+              <TableRow data-state={selected.has(channel.id) ? "selected" : undefined} className={cn("group h-16", showSync && "border-b-0")}>
                 <TableCell className="pl-5">
                   <Checkbox
                     aria-label={`选择 ${channel.name}`}
@@ -70,9 +70,12 @@ export function ChannelTable({
                     onCheckedChange={(value) => toggle([channel.id], value === true)}
                   />
                 </TableCell>
-                <TableCell className={cn("max-w-72", !channel.monitor_enabled && "opacity-60")}>
-                  <div className="flex items-baseline gap-2">
-                    <Link to={`/channels/${channel.id}`} className="truncate font-medium outline-none hover:text-brand focus-visible:underline">
+                <TableCell className={cn("max-w-68", !channel.monitor_enabled && "opacity-60")}>
+                  <div className="flex items-center gap-3">
+                  <ChannelAvatar name={channel.name} />
+                  <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Link to={`/channels/${channel.id}`} className="truncate font-semibold outline-none hover:text-brand focus-visible:underline">
                       {channel.name}
                     </Link>
                     <TypeLabel type={channel.type} />
@@ -87,16 +90,20 @@ export function ChannelTable({
                     </a>
                   </div>
                   {channel.last_error ? (
-                    <p className="truncate text-xs text-danger" title={channel.last_error}>{channel.last_error}</p>
-                  ) : null}
+                    <p className="mt-0.5 truncate text-xs text-danger" title={channel.last_error}>{channel.last_error}</p>
+                  ) : (
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{channelHost(channel.site_url)}</p>
+                  )}
+                  </div>
+                  </div>
                 </TableCell>
                 <TableCell><ChannelStatusLabel channel={channel} alert={alert} /></TableCell>
-                <TableCell className="text-right text-[15px] font-medium"><Amount value={channel.last_balance} /></TableCell>
+                <TableCell className="text-right text-[15px] font-semibold" title={`${relativeTime(channel.last_balance_at)}采集`}><Amount value={channel.last_balance} /></TableCell>
                 <TableCell className="pl-8"><RunwayMeter alert={alert} /></TableCell>
                 <TableCell className="text-right" title={`累计 ${money(channel.total_cost)}`}><Amount value={channel.today_cost} /></TableCell>
                 <TableCell className="pl-8"><RateSummary channel={channel} /></TableCell>
                 <TableCell><RouteRefsSummary channel={channel} refs={refs} /></TableCell>
-                <TableCell className="text-sm text-muted-foreground">{relativeTime(channel.last_balance_at)}</TableCell>
+                <TableCell className="hidden text-sm text-muted-foreground 2xl:table-cell">{relativeTime(channel.last_balance_at)}</TableCell>
                 <TableCell className="pr-4">
                   <div className="flex justify-end">
                     <Button

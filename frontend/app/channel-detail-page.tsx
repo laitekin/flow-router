@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { LoadingPanel } from "@/components/load-boundary"
 import { BalanceAlertActions, indexBalanceAlerts } from "@/components/monitor/balance-runway"
 import { ChannelAPIKeysDialog, type ChannelAPIKeyInitialAction } from "@/components/monitor/channel-api-keys-dialog"
-import { ChannelMenu, ChannelStatusLabel, RunwayMeter, TypeLabel } from "@/components/monitor/channel-bits"
+import { ChannelAvatar, ChannelMenu, ChannelStatusLabel, RunwayMeter, TypeLabel } from "@/components/monitor/channel-bits"
 import { ChannelCatalogTab } from "@/components/monitor/channel-catalog-tab"
 import { ChannelFormDialog } from "@/components/monitor/channel-form-dialog"
 import { parseChannelDetailTab, type AlertIndex, type ChannelDetailTab } from "@/components/monitor/channel-list-utils"
@@ -107,7 +107,8 @@ function ChannelWorkspace({ channel, channels }: { channel: Channel; channels: C
       {leaveDialog}
 
       <Panel>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-3 px-5 py-4">
+          <ChannelAvatar name={channel.name} className="size-11 rounded-xl text-base" />
           <h1 className="min-w-0"><ChannelSwitcher channel={channel} channels={channels} alerts={alerts} tab={tab} /></h1>
           <TypeLabel type={channel.type} />
           <ChannelStatusLabel channel={channel} alert={alert} />
@@ -201,7 +202,7 @@ function ChannelWorkspace({ channel, channels }: { channel: Channel; channels: C
           ) : null}
 
           {tab === "config" ? (
-            <div className="rounded-xl border border-border bg-card shadow-card">
+            <div className="rounded-2xl border border-border bg-card shadow-card">
               <ChannelFormDialog embedded open onOpenChange={noop} channel={channel} onDirtyChange={setDirty} />
             </div>
           ) : null}
@@ -221,7 +222,7 @@ function Fact({ label, note, action, children }: { label: string; note: ReactNod
   return (
     <div className="flex min-w-0 flex-col bg-card px-5 py-4">
       <dt className="flex min-h-6 flex-wrap items-center justify-between gap-1 text-sm text-muted-foreground">{label}{action}</dt>
-      <dd className="mt-1.5 flex h-8 items-center text-2xl font-medium tracking-tight">{children}</dd>
+      <dd className="mt-1.5 flex h-8 items-center text-2xl font-semibold tracking-tight">{children}</dd>
       <dd className="mt-1 text-xs text-muted-foreground tabular-nums">{note}</dd>
     </div>
   )

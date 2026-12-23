@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react"
 import { Outlet, useLocation } from "react-router-dom"
 import { AppHeader } from "@/components/layout/app-header"
 import { AppSidebar } from "@/components/layout/app-sidebar"
+import { CommandPalette } from "@/components/layout/command-palette"
 import { LoadBoundary, LoadingPanel } from "@/components/load-boundary"
 import { indexBalanceAlerts } from "@/components/monitor/balance-runway"
 import { needsAttention } from "@/components/monitor/channel-list-utils"
@@ -17,6 +18,7 @@ export function AppShell() {
   const { pathname } = useLocation()
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "1")
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const channels = useChannels().data ?? []
   const alerts = indexBalanceAlerts(useBalanceAlerts().data?.items)
   const attentionCount = channels.filter((channel) => needsAttention(channel, alerts)).length
@@ -41,12 +43,13 @@ export function AppShell() {
           onToggleCollapsed={toggleCollapsed}
           onCloseMobile={() => setMobileOpen(false)}
         />
-        <div className={cn("transition-[padding] duration-200 ease-out", collapsed ? "lg:pl-16" : "lg:pl-60")}>
+        <div className={cn("transition-[padding] duration-200 ease-out", collapsed ? "lg:pl-18" : "lg:pl-64")}>
           <AppHeader
             channels={channels}
             attentionCount={attentionCount}
             mobileOpen={mobileOpen}
             onOpenMobile={() => setMobileOpen(true)}
+            onOpenSearch={() => setSearchOpen(true)}
           />
           <main className="mx-auto max-w-[100rem] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
             <LoadBoundary key={pathname}>
@@ -56,6 +59,7 @@ export function AppShell() {
             </LoadBoundary>
           </main>
         </div>
+        <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} channels={channels} alerts={alerts} />
       </div>
     </AddChannelProvider>
   )

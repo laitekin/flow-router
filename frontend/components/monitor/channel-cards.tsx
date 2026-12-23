@@ -4,7 +4,7 @@ import { Amount } from "@/components/ui/amount"
 import { Button } from "@/components/ui/button"
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { ChannelMenu, ChannelStatusLabel, RateSummary, RouteRefsSummary, RunwayMeter, TypeLabel } from "./channel-bits"
+import { ChannelAvatar, ChannelMenu, ChannelStatusLabel, RateSummary, RouteRefsSummary, RunwayMeter, TypeLabel } from "./channel-bits"
 import type { ChannelListProps } from "./channel-table"
 import { ChannelSubscriptionUsageSummary } from "./channel-subscription-usage-dialog"
 import { SyncProgressStrip } from "./use-channel-actions"
@@ -16,14 +16,15 @@ export function ChannelCards({ channels, alerts, refs, actions }: ChannelListPro
         const alert = alerts[`channel:${channel.id}`]
         const sync = actions.syncState[channel.id]
         return (
-          <article key={channel.id} className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-5 shadow-card transition-[border-color] hover:border-input">
-            <div className="flex items-start gap-2">
+          <article key={channel.id} className="flex min-w-0 flex-col rounded-2xl border border-border bg-card p-5 shadow-card transition-[border-color] hover:border-input">
+            <div className="flex items-start gap-3">
+              <ChannelAvatar name={channel.name} className="size-10" />
               <div className={cn("min-w-0 flex-1", !channel.monitor_enabled && "opacity-60")}>
-                <div className="flex items-baseline gap-2">
-                  <Link to={`/channels/${channel.id}`} className="truncate font-medium hover:text-brand">{channel.name}</Link>
+                <div className="flex items-center gap-2">
+                  <Link to={`/channels/${channel.id}`} className="truncate font-semibold hover:text-brand">{channel.name}</Link>
                   <TypeLabel type={channel.type} />
                 </div>
-                <ChannelStatusLabel channel={channel} alert={alert} className="mt-0.5" />
+                <ChannelStatusLabel channel={channel} alert={alert} className="mt-1" />
               </div>
               <div className="-mt-1 -mr-2 flex">
                 <Button
@@ -41,7 +42,7 @@ export function ChannelCards({ channels, alerts, refs, actions }: ChannelListPro
               </div>
             </div>
 
-            <p className="mt-5 text-3xl font-medium tracking-tight"><Amount value={channel.last_balance} /></p>
+            <p className="mt-5 text-3xl font-semibold tracking-tight"><Amount value={channel.last_balance} /></p>
             <RunwayMeter alert={alert} className="mt-2" />
 
             {channel.last_error ? (

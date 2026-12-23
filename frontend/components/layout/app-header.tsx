@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link, useLocation } from "react-router-dom"
-import { Bell, ChevronLeft, Menu, Plus, RefreshCw } from "lucide-react"
+import { Bell, ChevronLeft, Menu, Plus, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAddChannel } from "@/lib/add-channel-context"
@@ -10,6 +10,8 @@ import { resolveRouteMeta } from "@/lib/navigation"
 import { useAppVersion } from "@/lib/queries"
 import { useTriggerRefresh } from "@/lib/refresh-context"
 import { cn } from "@/lib/utils"
+
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.userAgent)
 
 function latestSample(channels: Channel[]): string | null {
   let best: string | null = null
@@ -24,11 +26,13 @@ export function AppHeader({
   attentionCount,
   mobileOpen,
   onOpenMobile,
+  onOpenSearch,
 }: {
   channels: Channel[]
   attentionCount: number
   mobileOpen: boolean
   onOpenMobile: () => void
+  onOpenSearch: () => void
 }) {
   const meta = resolveRouteMeta(useLocation().pathname)
   const channelName = meta.channelID ? channels.find((c) => c.id === meta.channelID)?.name : undefined
@@ -44,7 +48,7 @@ export function AppHeader({
   }, [title, appTitle])
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur-md">
+    <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[100rem] items-center gap-3 px-4 sm:px-6 lg:px-8">
         <Button
           variant="ghost"
@@ -58,21 +62,32 @@ export function AppHeader({
           <Menu className="size-5" />
         </Button>
 
-        <div className="flex min-w-0 flex-1 items-baseline gap-3">
+        <div className="flex min-w-0 flex-1 items-center">
           {meta.activeNavPath === "/channels" && meta.title === "渠道详情" ? (
             <Link to="/channels" className="-ml-1 flex items-center gap-1 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground">
               <ChevronLeft className="size-4" />
               上游渠道
             </Link>
           ) : (
-            <>
-              <h1 className="shrink-0 text-lg font-semibold tracking-tight">{title}</h1>
-              <p className="hidden truncate text-sm text-muted-foreground md:block">{meta.description}</p>
-            </>
+            <div className="min-w-0">
+              <h1 className="truncate text-lg leading-6 font-semibold">{title}</h1>
+              <p className="hidden truncate text-xs text-muted-foreground md:block">{meta.description}</p>
+            </div>
           )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label="搜索渠道、网关组或页面"
+            aria-keyshortcuts="Meta+K Control+K"
+            className="mr-1 flex size-9 items-center justify-center gap-2 rounded-xl text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:w-60 md:justify-start md:bg-muted md:px-3"
+          >
+            <Search className="size-4 shrink-0" strokeWidth={1.75} />
+            <span className="hidden flex-1 text-left md:inline">搜索</span>
+            <kbd className="hidden font-sans text-xs opacity-70 md:inline">{IS_MAC ? "⌘K" : "Ctrl K"}</kbd>
+          </button>
           <Tooltip delayDuration={200}>
             <TooltipTrigger asChild>
               <Button
@@ -97,7 +112,7 @@ export function AppHeader({
           <Button asChild variant="ghost" size="icon-sm" className="relative text-muted-foreground">
             <Link to="/alerts" aria-label={attentionCount > 0 ? `告警与公告，${attentionCount} 个渠道需要处理` : "告警与公告"}>
               <Bell className="size-4" strokeWidth={1.75} />
-              {attentionCount > 0 ? <span className="absolute top-1.5 right-1.5 size-2 rounded-full border-2 border-background bg-danger" /> : null}
+              {attentionCount > 0 ? <span className="absolute top-1.5 right-1.5 size-2 rounded-full border-2 border-card bg-danger" /> : null}
             </Link>
           </Button>
           <Button size="sm" className="ml-2" onClick={openAdd} aria-label="导入渠道">

@@ -127,3 +127,17 @@ export function runwaySegments(hours: number | null | undefined): number {
   if (hours == null || !Number.isFinite(hours) || hours <= 0) return 0
   return Math.min(RUNWAY_SEGMENTS, Math.max(1, Math.floor(hours / 24)))
 }
+
+/** 站点地址只留主机名；解析不了就原样返回。 */
+export function channelHost(siteURL: string): string {
+  try {
+    return new URL(siteURL).host
+  } catch {
+    return siteURL
+  }
+}
+
+/** 渠道首字：英文取首字母，中文取首个汉字。 */
+export function channelInitial(name: string): string {
+  return ([...name.trim()][0] ?? "?").toUpperCase()
+}

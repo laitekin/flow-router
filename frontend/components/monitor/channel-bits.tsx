@@ -13,35 +13,49 @@ import { channelTypeLabel, formatRatio } from "@/lib/format"
 import { useChannelRates } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 import { formatRunway, runwayTooltip } from "./balance-runway"
-import { RUNWAY_SEGMENTS, channelStatusOf, runwaySegments, type ChannelRouteRef } from "./channel-list-utils"
+import { RUNWAY_SEGMENTS, channelInitial, channelStatusOf, runwaySegments, type ChannelRouteRef } from "./channel-list-utils"
 import type { ChannelActions } from "./use-channel-actions"
 
-export function TypeLabel({ type }: { type: string }) {
-  return <span className="shrink-0 text-xs text-muted-foreground">{channelTypeLabel(type)}</span>
-}
-
-/** 圆点 + 文字。状态色只出现在这里和可用时长条上。 */
-export function ChannelStatusLabel({ channel, alert, className }: { channel: Channel; alert?: BalanceAlertStatus; className?: string }) {
-  const status = channelStatusOf(channel, alert?.level)
-  const [label, dot, text] = !channel.monitor_enabled
-    ? ["已暂停", "bg-muted-foreground/40", "text-muted-foreground"]
-    : status === "failed"
-      ? ["登录失败", "bg-danger", "text-danger"]
-      : status === "low"
-        ? alert?.level === "exhausted"
-          ? ["已耗尽", "bg-danger", "text-danger"]
-          : alert?.level === "critical"
-            ? ["余额紧急", "bg-danger", "text-danger"]
-            : ["余额偏低", "bg-warning", "text-warning"]
-        : status === "idle"
-          ? ["未采集", "bg-muted-foreground/40", "text-muted-foreground"]
-          : ["健康", "bg-success", "text-foreground"]
+/** 首字标识。全部用同一种品牌浅底：帮助定位行首，又不和状态色抢注意力。 */
+export function ChannelAvatar({ name, className }: { name: string; className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-2 whitespace-nowrap text-sm", text, className)}>
-      <span className={cn("size-1.5 rounded-full", dot)} />
-      {label}
+    <span
+      aria-hidden
+      className={cn("flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary/8 text-sm font-semibold text-brand dark:bg-primary/20", className)}
+    >
+      {channelInitial(name)}
     </span>
   )
+}
+
+export function TypeLabel({ type }: { type: string }) {
+  return (
+    <span className={cn("shrink-0 rounded-[5px] px-1.5 py-px text-xs font-medium", type === "newapi" ? "bg-violet-500/10 text-violet-700 dark:text-violet-300" : "bg-sky-500/10 text-sky-700 dark:text-sky-300")}>
+      {channelTypeLabel(type)}
+    </span>
+  )
+}
+
+const NEUTRAL = "bg-muted text-muted-foreground"
+const DANGER = "bg-red-100 text-red-700 dark:bg-red-400/15 dark:text-red-300"
+
+/** 状态标签，配色与 sub2api 的 badge 一致。 */
+export function ChannelStatusLabel({ channel, alert, className }: { channel: Channel; alert?: BalanceAlertStatus; className?: string }) {
+  const status = channelStatusOf(channel, alert?.level)
+  const [label, tone] = !channel.monitor_enabled
+    ? ["已暂停", NEUTRAL]
+    : status === "failed"
+      ? ["登录失败", DANGER]
+      : status === "low"
+        ? alert?.level === "exhausted"
+          ? ["已耗尽", DANGER]
+          : alert?.level === "critical"
+            ? ["余额紧急", DANGER]
+            : ["余额偏低", "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300"]
+        : status === "idle"
+          ? ["未采集", NEUTRAL]
+          : ["健康", "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-300"]
+  return <span className={cn("inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap", tone, className)}>{label}</span>
 }
 
 /** 可用时长条：7 格，一格一天。余额能撑多久一眼可见，比单看金额更有用。 */
@@ -49,7 +63,7 @@ export function RunwayMeter({ alert, className }: { alert?: BalanceAlertStatus; 
   if (!alert) return <span className="text-sm text-muted-foreground">待评估</span>
   const exhausted = alert.level === "exhausted"
   const lit = exhausted ? 0 : runwaySegments(alert.runway_hours)
-  const tone = alert.level === "ok" ? "bg-success/70" : alert.level === "warn" ? "bg-warning" : "bg-danger"
+  const tone = alert.level === "ok" ? "bg-emerald-500" : alert.level === "warn" ? "bg-warning" : "bg-danger"
   const text = alert.level === "ok" ? "text-foreground" : alert.level === "warn" ? "text-warning" : "text-danger"
   const idle = !exhausted && alert.runway_hours == null
   return (
@@ -58,7 +72,7 @@ export function RunwayMeter({ alert, className }: { alert?: BalanceAlertStatus; 
         <span className={cn("inline-flex items-center gap-2.5", className)}>
           <span className="flex gap-[3px]" aria-hidden>
             {Array.from({ length: RUNWAY_SEGMENTS }, (_, i) => (
-              <span key={i} className={cn("h-3.5 w-1 rounded-[1.5px]", i < lit ? tone : exhausted ? "bg-danger/20" : "bg-foreground/10")} />
+              <span key={i} className={cn("h-3.5 w-[5px] rounded-full", i < lit ? tone : exhausted ? "bg-danger/20" : "bg-foreground/10")} />
             ))}
           </span>
           <span className={cn("whitespace-nowrap text-sm tabular-nums", idle ? "text-muted-foreground" : text)}>

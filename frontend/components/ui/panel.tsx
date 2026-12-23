@@ -12,10 +12,10 @@ export function Panel({
   children: ReactNode
 }) {
   return (
-    <section className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-card", className)}>
+    <section className={cn("min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-card", className)}>
       {title ? (
-        <header className="flex min-h-13 items-center gap-3 border-b border-border px-5 py-2.5">
-          <h2 className="text-sm font-semibold">{title}</h2>
+        <header className="flex min-h-14 items-center gap-3 border-b border-border px-5 py-3">
+          <h2 className="text-[15px] font-semibold">{title}</h2>
           {hint ? <p className="truncate text-sm text-muted-foreground">{hint}</p> : null}
           {action ? <div className="ml-auto flex shrink-0 items-center gap-1">{action}</div> : null}
         </header>
