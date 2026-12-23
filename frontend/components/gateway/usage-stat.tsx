@@ -50,13 +50,13 @@ export function StatLine({
   const ratio = successRatio(stat)
   if (!stat || stat.requests <= 0) {
     return (
-      <span className={cn("text-[11px] text-muted-foreground/70", className)}>
+      <span className={cn("text-xs text-muted-foreground/70", className)}>
         {SUMMARY_WINDOW_LABEL} 无请求
       </span>
     )
   }
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground", className)}>
+    <span className={cn("inline-flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground", className)}>
       <span>
         <span className="font-medium text-foreground">{compactCount(stat.requests)}</span> {unit}
       </span>
@@ -102,12 +102,12 @@ export function StatTiles({ stat }: { stat?: GatewayUsageStat | null }) {
     { label: "平均耗时", value: stat && stat.requests > 0 ? formatDurationMS(stat.avg_duration_ms) : "—" },
   ]
   return (
-    <div className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border bg-card sm:grid-cols-6">
+    <div className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-xl border bg-card shadow-card sm:grid-cols-6">
       {tiles.map((t) => (
-        <div key={t.label} className="min-w-0 px-3 py-2">
-          <div className="truncate text-[11px] text-muted-foreground">{t.label}</div>
-          <div className={cn("truncate text-base font-semibold tabular-nums", t.valueClass)}>{t.value}</div>
-          {t.hint ? <div className="truncate text-[10px] text-muted-foreground">{t.hint}</div> : null}
+        <div key={t.label} className="min-w-0 px-4 py-3">
+          <div className="truncate text-xs text-muted-foreground">{t.label}</div>
+          <div className={cn("mt-0.5 truncate text-lg font-medium tracking-tight tabular-nums", t.valueClass)}>{t.value}</div>
+          {t.hint ? <div className="truncate text-[11px] text-muted-foreground">{t.hint}</div> : null}
         </div>
       ))}
     </div>

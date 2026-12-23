@@ -1,39 +1,62 @@
 "use client"
 
-import { Suspense } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { Outlet, useLocation } from "react-router-dom"
-import { AddChannelProvider } from "@/lib/add-channel-context"
+import { AppHeader } from "@/components/layout/app-header"
+import { AppSidebar } from "@/components/layout/app-sidebar"
 import { LoadBoundary, LoadingPanel } from "@/components/load-boundary"
-import { MonitorHeader } from "@/components/monitor/monitor-header"
-import { DockBar } from "@/components/monitor/dock-bar"
+import { indexBalanceAlerts } from "@/components/monitor/balance-runway"
+import { needsAttention } from "@/components/monitor/channel-list-utils"
+import { AddChannelProvider } from "@/lib/add-channel-context"
+import { SIDEBAR_COLLAPSED_STORAGE_KEY } from "@/lib/navigation"
+import { useBalanceAlerts, useChannels } from "@/lib/queries"
+import { cn } from "@/lib/utils"
 
-/**
- * AppShell 是所有路由共享的外壳：顶部 header + 中间 Outlet（+ 可选底部 dock）。
- *
- * 当前 Dock 暂时隐藏 —— 单用户 / 少量数据下单页布局比拆页好。
- * 把 SHOW_DOCK 改成 true 即可恢复底部导航 + 路由跳转。
- */
-const SHOW_DOCK = false
-
+/** 所有路由共享的外壳：可折叠侧边栏 + 顶部标题栏 + 内容区。 */
 export function AppShell() {
-  const location = useLocation()
+  const { pathname } = useLocation()
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "1")
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const channels = useChannels().data ?? []
+  const alerts = indexBalanceAlerts(useBalanceAlerts().data?.items)
+  const attentionCount = channels.filter((channel) => needsAttention(channel, alerts)).length
+
+  useEffect(() => {
+    setMobileOpen(false)
+    window.scrollTo(0, 0)
+  }, [pathname])
+
+  function toggleCollapsed() {
+    setCollapsed(!collapsed)
+    localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed ? "0" : "1")
+  }
+
   return (
     <AddChannelProvider>
-    <div className="min-h-screen bg-background">
-      <MonitorHeader />
-      <main
-        className={
-          SHOW_DOCK
-            ? "mx-auto max-w-[120rem] space-y-4 px-3 py-3 pb-24 sm:space-y-5 sm:px-6 sm:py-5 lg:px-8"
-            : "mx-auto max-w-[120rem] space-y-4 px-3 py-3 sm:space-y-5 sm:px-6 sm:py-5 lg:px-8"
-        }
-      >
-        <LoadBoundary key={location.pathname}>
-          <Suspense fallback={<LoadingPanel />}><Outlet /></Suspense>
-        </LoadBoundary>
-      </main>
-      {SHOW_DOCK ? <DockBar /> : null}
-    </div>
+      <div className="min-h-screen bg-background">
+        <AppSidebar
+          collapsed={collapsed}
+          mobileOpen={mobileOpen}
+          attentionCount={attentionCount}
+          onToggleCollapsed={toggleCollapsed}
+          onCloseMobile={() => setMobileOpen(false)}
+        />
+        <div className={cn("transition-[padding] duration-200 ease-out", collapsed ? "lg:pl-16" : "lg:pl-60")}>
+          <AppHeader
+            channels={channels}
+            attentionCount={attentionCount}
+            mobileOpen={mobileOpen}
+            onOpenMobile={() => setMobileOpen(true)}
+          />
+          <main className="mx-auto max-w-[100rem] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+            <LoadBoundary key={pathname}>
+              <Suspense fallback={<LoadingPanel />}>
+                <Outlet />
+              </Suspense>
+            </LoadBoundary>
+          </main>
+        </div>
+      </div>
     </AddChannelProvider>
   )
 }

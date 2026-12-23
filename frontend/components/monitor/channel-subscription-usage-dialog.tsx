@@ -146,9 +146,9 @@ export function ChannelSubscriptionUsageSummary({ channel }: { channel: Channel 
     <div className="mt-3 rounded-lg border border-border bg-muted/20 px-3 py-2">
       <div className="flex min-h-7 items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[11px] font-medium leading-none text-foreground">订阅用量</p>
+          <p className="text-xs font-medium leading-none text-foreground">订阅用量</p>
           {!loading && items.length ? (
-            <p className="mt-1 text-[10px] leading-none text-muted-foreground">{items.length} 个订阅</p>
+            <p className="mt-1 text-[11px] leading-none text-muted-foreground">{items.length} 个订阅</p>
           ) : null}
         </div>
         {loading ? (
@@ -156,7 +156,7 @@ export function ChannelSubscriptionUsageSummary({ channel }: { channel: Channel 
         ) : stats.length ? (
           <div className="flex shrink-0 items-center gap-1.5">
             {stats.map((item) => (
-              <span key={item.label} className="rounded-md bg-background px-1.5 py-1 text-[10px] font-medium text-foreground">
+              <span key={item.label} className="rounded-md bg-card px-1.5 py-1 text-[11px] font-medium text-foreground">
                 {item.label.replace("剩余", "")} {decimal(item.value.remaining_percent, 0)}%
               </span>
             ))}
@@ -164,13 +164,13 @@ export function ChannelSubscriptionUsageSummary({ channel }: { channel: Channel 
         ) : null}
       </div>
       {error ? (
-        <p className="mt-1 truncate text-[11px] text-danger" title={error}>{error}</p>
+        <p className="mt-1 truncate text-xs text-danger" title={error}>{error}</p>
       ) : loading && !usage ? (
-        <p className="mt-1 text-[11px] text-muted-foreground">加载中…</p>
+        <p className="mt-1 text-xs text-muted-foreground">加载中…</p>
       ) : !items.length ? (
-        <p className="mt-1 text-[11px] text-muted-foreground">暂无生效订阅</p>
+        <p className="mt-1 text-xs text-muted-foreground">暂无生效订阅</p>
       ) : !stats.length ? (
-        <p className="mt-1 text-[11px] text-muted-foreground">当前订阅不限用量</p>
+        <p className="mt-1 text-xs text-muted-foreground">当前订阅不限用量</p>
       ) : null}
     </div>
   )
@@ -220,7 +220,7 @@ export function ChannelSubscriptionUsageMetricTiles({ channel }: { channel: Chan
     <>
       <div className="col-span-2 flex h-16 min-w-0 flex-col justify-between rounded-md border border-border bg-muted/20 px-2.5 py-2">
         <div className="flex items-center">
-          <span className="text-[10px] leading-none text-muted-foreground">订阅 / {subscriptionText}</span>
+          <span className="text-[11px] leading-none text-muted-foreground">订阅 / {subscriptionText}</span>
         </div>
         <div className="grid grid-cols-4 gap-1.5">
           {stats.length ? (
@@ -228,7 +228,7 @@ export function ChannelSubscriptionUsageMetricTiles({ channel }: { channel: Chan
               {stats.map((item) => (
                 <Tooltip key={item.label} delayDuration={150}>
                   <TooltipTrigger asChild>
-                    <span className="truncate rounded bg-background px-1.5 py-1 text-center text-[10px] font-medium text-foreground">
+                    <span className="truncate rounded bg-card px-1.5 py-1 text-center text-[11px] font-medium text-foreground">
                       {item.label} {decimal(item.value.remaining_percent, 0)}%
                     </span>
                   </TooltipTrigger>
@@ -241,7 +241,7 @@ export function ChannelSubscriptionUsageMetricTiles({ channel }: { channel: Chan
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-auto min-w-0 px-1 text-[10px]"
+                className="h-auto min-w-0 px-1 text-[11px]"
                 disabled={!enabled}
                 onClick={() => setDialogOpen(true)}
               >
@@ -250,14 +250,14 @@ export function ChannelSubscriptionUsageMetricTiles({ channel }: { channel: Chan
             </>
           ) : (
             <>
-              <span className="col-span-3 truncate text-[10px] text-muted-foreground">
+              <span className="col-span-3 truncate text-[11px] text-muted-foreground">
                 {enabled && !loading && !hasSubscriptions ? "未订阅" : enabled ? `订阅用量 ${usageText}` : "订阅用量未启用"}
               </span>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-auto min-w-0 px-1 text-[10px]"
+                className="h-auto min-w-0 px-1 text-[11px]"
                 disabled={!enabled}
                 onClick={() => setDialogOpen(true)}
               >
@@ -360,7 +360,7 @@ export function ChannelSubscriptionUsageDialog({
                       </p>
                     </div>
                     {item.expires_in_days > 0 ? (
-                      <span className="shrink-0 rounded-md bg-background px-2 py-1 text-xs text-muted-foreground">
+                      <span className="shrink-0 rounded-md bg-card px-2 py-1 text-xs text-muted-foreground">
                         剩 {item.expires_in_days} 天
                       </span>
                     ) : null}
@@ -369,7 +369,7 @@ export function ChannelSubscriptionUsageDialog({
                   {windows.length ? (
                     <div className="mt-3 grid gap-3 md:grid-cols-3">
                       {windows.map(({ key, label, value }) => (
-                        <div key={key} className="rounded-md bg-background px-3 py-2.5">
+                        <div key={key} className="rounded-md bg-card px-3 py-2.5">
                           <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
                             <span className="font-medium text-foreground">{label}</span>
                             <span className="text-muted-foreground">
@@ -377,7 +377,7 @@ export function ChannelSubscriptionUsageDialog({
                             </span>
                           </div>
                           <Progress value={value.used_percent} className="h-1.5" />
-                          <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
+                          <div className="mt-2 space-y-1 text-xs text-muted-foreground">
                             <p>
                               已用 ${decimal(value.used_usd, 2)} / 限制 ${decimal(value.limit_usd, 2)}
                             </p>

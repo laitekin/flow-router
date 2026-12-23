@@ -29,7 +29,7 @@ test("dispatch ranges stay in the supported order and resolve to minutes", () =>
 })
 
 test("builds gateway deep links with encoded ids", () => {
-  assert.equal(dispatchRoutePath(5, 90), "/gateway?group=5&route=90")
+  assert.equal(dispatchRoutePath(5, 90), "/gateway/groups?group=5&route=90&tab=routes")
 })
 
 test("flow shares never divide by zero", () => {
@@ -47,11 +47,11 @@ test("formats durations by magnitude and marks missing samples", () => {
   assert.equal(formatDuration(25_800), "25.8s")
 })
 
-test("usage deep links carry the tab, gateway scope, result mode and local-time range", () => {
+test("usage deep links carry the gateway scope, result mode and local-time range", () => {
   const from = new Date(2026, 7, 24, 9, 5)
   const to = new Date(2026, 7, 24, 10, 5)
+  assert.ok(dispatchUsagePath({ result: "fail", from, to }).startsWith("/gateway/usage?"))
   const all = new URLSearchParams(dispatchUsagePath({ result: "fail", from, to }).split("?")[1])
-  assert.equal(all.get("tab"), "usage")
   assert.equal(all.get("usage_result"), "fail")
   // 没指定网关时要显式给 all，否则使用记录会沿用上次的筛选
   assert.equal(all.get("usage_group"), "all")

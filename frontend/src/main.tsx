@@ -1,22 +1,68 @@
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import {
+  Link, Navigate, Route, RouterProvider, createBrowserRouter, createRoutesFromElements, useLocation,
+} from 'react-router-dom'
 import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
 import { ThemeProvider } from '@/components/theme-provider'
 import { AuthProvider } from '@/lib/auth-context'
 import { RefreshProvider } from '@/lib/refresh-context'
 import { AuthGate } from '@/components/auth/auth-gate'
-import { LoadBoundary, LoadingPanel } from '@/components/load-boundary'
+import { LoadFailed, LoadingPanel } from '@/components/load-boundary'
+import { resolveLegacyGatewayRedirect } from '@/lib/navigation'
 import { Toaster } from '@/components/ui/sonner'
 import '@/app/globals.css'
 
 const AppShell = lazy(() => import('@/components/app-shell').then((m) => ({ default: m.AppShell })))
 const DashboardPage = lazy(() => import('@/app/page'))
-const CaptchaPage = lazy(() => import('@/app/captcha-page'))
-const NotificationsPage = lazy(() => import('@/app/notifications-page'))
+const ChannelsPage = lazy(() => import('@/app/channels-page'))
+const ChannelRatesPage = lazy(() => import('@/app/channel-rates-page'))
+const ChannelDetailPage = lazy(() => import('@/app/channel-detail-page'))
 const SettingsPage = lazy(() => import('@/app/settings-page'))
-const GatewayPage = lazy(() => import('@/app/gateway-page'))
+const GatewayPage = lazy(() => import('@/components/gateway/gateway-page').then((m) => ({ default: m.GatewayPage })))
+const DispatchHealthPanel = lazy(() => import('@/components/monitor/dispatch-health-panel').then((m) => ({ default: m.DispatchHealthPanel })))
+const BottomPanels = lazy(() => import('@/components/monitor/bottom-panels').then((m) => ({ default: m.BottomPanels })))
+
+function LegacyGatewayRedirect() {
+  return <Navigate to={resolveLegacyGatewayRedirect(useLocation().search)} replace />
+}
+
+function NotFound() {
+  return (
+    <div className="py-24 text-center">
+      <h2 className="text-lg font-semibold">页面不存在</h2>
+      <Link to="/" className="mt-3 inline-block text-sm text-brand hover:underline">回到仪表盘</Link>
+    </div>
+  )
+}
+
+// 用 data router 而不是 <BrowserRouter>：渠道配置页要靠 useBlocker 拦截未保存离开
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <Route
+      element={<Suspense fallback={<LoadingPanel fullPage />}><AppShell /></Suspense>}
+      errorElement={<LoadFailed />}
+    >
+      <Route index element={<DashboardPage />} />
+      <Route path="dispatch" element={<DispatchHealthPanel />} />
+      <Route path="channels" element={<ChannelsPage />} />
+      <Route path="channels/rates" element={<ChannelRatesPage />} />
+      <Route path="channels/:id" element={<ChannelDetailPage />} />
+      <Route path="providers" element={<GatewayPage section="providers" />} />
+      <Route path="gateway/groups" element={<GatewayPage section="groups" />} />
+      <Route path="gateway/usage" element={<GatewayPage section="usage" />} />
+      <Route path="gateway/prices" element={<GatewayPage section="prices" />} />
+      <Route path="alerts" element={<BottomPanels full />} />
+      <Route path="settings" element={<SettingsPage />} />
+      {/* 旧地址 */}
+      <Route path="gateway" element={<LegacyGatewayRedirect />} />
+      <Route path="captcha" element={<Navigate to="/settings?tab=captcha" replace />} />
+      <Route path="notifications" element={<Navigate to="/settings?tab=notifications" replace />} />
+      <Route path="*" element={<NotFound />} />
+    </Route>,
+  ),
+)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -24,21 +70,7 @@ createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <AuthGate>
           <RefreshProvider>
-            <BrowserRouter>
-              <LoadBoundary>
-                <Suspense fallback={<LoadingPanel fullPage />}>
-                <Routes>
-                  <Route element={<AppShell />}>
-                    <Route index element={<DashboardPage />} />
-                    <Route path="captcha" element={<CaptchaPage />} />
-                    <Route path="notifications" element={<NotificationsPage />} />
-                    <Route path="gateway" element={<GatewayPage />} />
-                    <Route path="settings" element={<SettingsPage />} />
-                  </Route>
-                </Routes>
-                </Suspense>
-              </LoadBoundary>
-            </BrowserRouter>
+            <RouterProvider router={router} />
           </RefreshProvider>
           <Toaster richColors closeButton position="top-right" />
         </AuthGate>

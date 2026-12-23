@@ -42,7 +42,7 @@ export function TierBadge({ tier, inactiveLabel = "停用", bare, className, tit
     <span
       title={title}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 text-[11px] leading-none font-medium whitespace-nowrap",
+        "inline-flex shrink-0 items-center gap-1 text-xs leading-none font-medium whitespace-nowrap",
         color ? SOFT[color].text : "text-muted-foreground",
         !bare && "h-5 rounded-md border px-1.5",
         !bare && (color ? SOFT[color].badge : "border-dashed border-border bg-muted/40"),

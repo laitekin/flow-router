@@ -125,7 +125,7 @@ function SelectItem({
       <span className={cn("flex min-w-0 flex-1 flex-col gap-0.5", description && "pr-1")}>
         <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
         {description != null && description !== "" ? (
-          <span className="text-[11px] leading-snug font-normal text-muted-foreground">
+          <span className="text-xs leading-snug font-normal text-muted-foreground">
             {description}
           </span>
         ) : null}

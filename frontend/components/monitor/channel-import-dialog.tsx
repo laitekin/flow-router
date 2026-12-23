@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 import {
   AlertTriangle,
@@ -204,7 +205,7 @@ export function ChannelImportDialog({ open, onOpenChange, onOpenAdvanced }: Chan
                 className={cn(
                   "rounded-md px-3 py-1 text-xs font-medium transition-all",
                   tab === key
-                    ? "bg-background text-foreground shadow-xs ring-1 ring-border/60"
+                    ? "bg-card text-foreground shadow-xs ring-1 ring-border/60"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -215,7 +216,7 @@ export function ChannelImportDialog({ open, onOpenChange, onOpenAdvanced }: Chan
           {onOpenAdvanced ? (
             <button
               type="button"
-              className="text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
               onClick={() => {
                 onOpenChange(false)
                 onOpenAdvanced()
@@ -244,10 +245,10 @@ function Step({ n, title, done, children }: { n: number; title: string; done?: b
       <div className="flex items-center gap-2">
         <span
           className={cn(
-            "flex size-5 items-center justify-center rounded-full border text-[10px] font-medium tabular-nums",
+            "flex size-5 items-center justify-center rounded-full border text-[11px] font-medium tabular-nums",
             done
               ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-              : "border-border bg-background text-muted-foreground",
+              : "border-border bg-card text-muted-foreground",
           )}
         >
           {done ? <Check className="size-3" /> : n}
@@ -260,6 +261,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done?: b
 }
 
 function SingleImport({ active, onDone }: { active: boolean; onDone: () => void }) {
+  const navigate = useNavigate()
   const refresh = useTriggerRefresh()
   const captchas = useCaptchaConfigs(active)
 
@@ -359,7 +361,9 @@ function SingleImport({ active, onDone }: { active: boolean; onDone: () => void 
         name.trim() || site?.site_name || hostOf(siteURL),
         preview.ticket,
       )
-      toast.success(`已导入「${created.name}」，正在同步余额与分组倍率`)
+      toast.success(`已导入「${created.name}」，正在同步余额与分组倍率`, {
+        action: { label: "查看详情", onClick: () => navigate(`/channels/${created.id}`) },
+      })
       refresh()
       onDone()
     } catch (e) {
@@ -409,7 +413,7 @@ function SingleImport({ active, onDone }: { active: boolean; onDone: () => void 
         </div>
 
         {detect ? (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
             {site ? (
               <>
                 <span className={cn("rounded-md border px-1.5 py-0.5 font-medium", site.type === "newapi" ? SOFT.violet.badge : SOFT.blue.badge)}>
@@ -469,7 +473,7 @@ function SingleImport({ active, onDone }: { active: boolean; onDone: () => void 
               className={cn(
                 "flex flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-xs transition-all sm:flex-row sm:justify-center sm:gap-1.5",
                 method === key
-                  ? "bg-background text-foreground shadow-xs ring-1 ring-border/60"
+                  ? "bg-card text-foreground shadow-xs ring-1 ring-border/60"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -477,7 +481,7 @@ function SingleImport({ active, onDone }: { active: boolean; onDone: () => void 
               <span className="font-medium">{label}</span>
               <span
                 className={cn(
-                  "text-[10px]",
+                  "text-[11px]",
                   key === "browser" ? SOFT.emerald.text : key === "password" && site?.turnstile_enabled ? SOFT.amber.text : "text-muted-foreground",
                 )}
               >
@@ -521,12 +525,12 @@ function SingleImport({ active, onDone }: { active: boolean; onDone: () => void 
                 </div>
               </div>
               {site && !site.password_login_enabled ? (
-                <p className="text-[11px] text-amber-700 dark:text-amber-300">该站点关闭了密码登录，请用「浏览器导入」。</p>
+                <p className="text-xs text-amber-700 dark:text-amber-300">该站点关闭了密码登录，请用「浏览器导入」。</p>
               ) : null}
               <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
                 <div>
                   <p className="text-sm font-medium">Turnstile 人机验证</p>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {site ? (site.turnstile_enabled ? "已自动识别：站点开启了人机验证" : "已自动识别：站点未开启") : "识别站点后自动设置"}
                   </p>
                 </div>
@@ -543,7 +547,7 @@ function SingleImport({ active, onDone }: { active: boolean; onDone: () => void 
                     loading={captchas.loading}
                     onCreated={() => captchas.refetch()}
                   />
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     每次登录都会消耗一次打码。不想配打码？
                     <button type="button" className="text-foreground underline underline-offset-2" onClick={() => setMethod("browser")}>
                       改用浏览器导入
@@ -566,7 +570,7 @@ function SingleImport({ active, onDone }: { active: boolean; onDone: () => void 
             <Switch checked={proxy} onCheckedChange={setProxy} className="scale-90" />
             走代理 IP
           </label>
-          {missing && siteURL && !previewing ? <span className="text-[11px] text-muted-foreground">{missing}</span> : null}
+          {missing && siteURL && !previewing ? <span className="text-xs text-muted-foreground">{missing}</span> : null}
         </div>
       </Step>
 
@@ -599,7 +603,7 @@ function SingleImport({ active, onDone }: { active: boolean; onDone: () => void 
               保存渠道
             </Button>
           </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">直接复用刚才的登录会话，不会再登录 / 打码第二次；保存后自动同步余额与倍率。</p>
+          <p className="mt-1 text-xs text-muted-foreground">直接复用刚才的登录会话，不会再登录 / 打码第二次；保存后自动同步余额与倍率。</p>
         </Step>
       ) : null}
     </div>
@@ -609,7 +613,7 @@ function SingleImport({ active, onDone }: { active: boolean; onDone: () => void 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-lg border border-border px-3 py-2" title={hint}>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
       <p className={cn("font-mono text-sm font-semibold tabular-nums", hint && "text-amber-700 dark:text-amber-300")}>{hint ? "获取失败" : value}</p>
     </div>
   )
@@ -664,16 +668,16 @@ function BrowserImportPanel({
               <code className="mx-0.5 rounded bg-muted px-1">allow pasting</code>）
             </p>
             <div className="relative">
-              <pre className="max-h-24 max-w-full overflow-auto rounded-md border border-border bg-muted/50 p-2 pr-24 font-mono text-[10px] leading-snug whitespace-pre-wrap break-all text-muted-foreground">
+              <pre className="max-h-24 max-w-full overflow-auto rounded-md border border-border bg-muted/50 p-2 pr-24 font-mono text-[11px] leading-snug whitespace-pre-wrap break-all text-muted-foreground">
                 {BROWSER_IMPORT_SNIPPET}
               </pre>
-              <Button type="button" size="sm" variant="secondary" className="absolute top-1.5 right-1.5 h-7 gap-1 text-[11px]" onClick={() => void copySnippet()}>
+              <Button type="button" size="sm" variant="secondary" className="absolute top-1.5 right-1.5 h-7 gap-1 text-xs" onClick={() => void copySnippet()}>
                 {copied ? <Check className="size-3" /> : <ClipboardCopy className="size-3" />}
                 {copied ? "已复制" : "复制脚本"}
               </Button>
             </div>
             {type === "newapi" ? (
-              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+              <p className="text-xs text-amber-700 dark:text-amber-300">
                 NewAPI 会重新生成「系统访问令牌」，旧的系统访问令牌（如有）会失效；API 密钥不受影响。
               </p>
             ) : null}
@@ -688,16 +692,16 @@ function BrowserImportPanel({
               onChange={(e) => onPasteText(e.target.value)}
               placeholder='{"flow_router_import":1, ...}'
               rows={2}
-              className="field-sizing-fixed font-mono text-[11px] break-all"
+              className="field-sizing-fixed font-mono text-xs break-all"
             />
             {parsed ? (
-              <p className="inline-flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-300">
+              <p className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300">
                 <Check className="size-3" />
                 已识别 {parsed.type ? TYPE_LABEL[parsed.type] : ""} 凭据{parsed.username ? ` · ${parsed.username}` : ""}
                 {parsed.refresh_token ? " · 含 refresh_token（可自动续期）" : ""}
               </p>
             ) : pasteText.trim() ? (
-              <p className="text-[11px] text-destructive">这段内容不是导入串，请重新运行脚本复制</p>
+              <p className="text-xs text-destructive">这段内容不是导入串，请重新运行脚本复制</p>
             ) : null}
           </div>
         </li>
@@ -726,11 +730,11 @@ function TokenFields({ type, draft, onChange }: { type?: ChannelType; draft: Imp
     <div className="space-y-2">
       <div className="space-y-1">
         <Label htmlFor="imp-at">Access Token</Label>
-        <Textarea id="imp-at" rows={2} className="field-sizing-fixed font-mono text-[11px] break-all" value={draft.access_token} onChange={(e) => onChange({ ...draft, access_token: e.target.value })} placeholder="localStorage.auth_token" />
+        <Textarea id="imp-at" rows={2} className="field-sizing-fixed font-mono text-xs break-all" value={draft.access_token} onChange={(e) => onChange({ ...draft, access_token: e.target.value })} placeholder="localStorage.auth_token" />
       </div>
       <div className="space-y-1">
         <Label htmlFor="imp-rt">Refresh Token（建议填，用于自动续期）</Label>
-        <Textarea id="imp-rt" rows={2} className="field-sizing-fixed font-mono text-[11px] break-all" value={draft.refresh_token} onChange={(e) => onChange({ ...draft, refresh_token: e.target.value })} placeholder="localStorage.refresh_token" />
+        <Textarea id="imp-rt" rows={2} className="field-sizing-fixed font-mono text-xs break-all" value={draft.refresh_token} onChange={(e) => onChange({ ...draft, refresh_token: e.target.value })} placeholder="localStorage.refresh_token" />
       </div>
     </div>
   )
@@ -893,11 +897,11 @@ function BatchImport({ active }: { active: boolean }) {
                 <li key={r.key} className="flex items-center gap-2 px-3 py-2 text-xs">
                   <span className="w-14 shrink-0">
                     {r.type ? (
-                      <span className={cn("rounded border px-1 py-0.5 text-[10px] font-medium", r.type === "newapi" ? SOFT.violet.badge : SOFT.blue.badge)}>
+                      <span className={cn("rounded border px-1 py-0.5 text-[11px] font-medium", r.type === "newapi" ? SOFT.violet.badge : SOFT.blue.badge)}>
                         {TYPE_LABEL[r.type]}
                       </span>
                     ) : (
-                      <span className="text-[10px] text-muted-foreground">待识别</span>
+                      <span className="text-[11px] text-muted-foreground">待识别</span>
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -905,16 +909,16 @@ function BatchImport({ active }: { active: boolean }) {
                       {r.siteName || hostOf(r.draft.site_url)}
                       {r.turnstile ? <ShieldCheck className={cn("ml-1 inline size-3", SOFT.amber.text)} aria-label="Turnstile" /> : null}
                     </p>
-                    <p className="truncate text-[11px] text-muted-foreground">
+                    <p className="truncate text-xs text-muted-foreground">
                       {r.draft.credential_mode === "token" ? "Token" : r.draft.username || "（无账号）"}
                     </p>
                   </div>
-                  <p className={cn("min-w-0 flex-[1.4] truncate text-[11px]", statusTone[r.status])} title={r.message}>
+                  <p className={cn("min-w-0 flex-[1.4] truncate text-xs", statusTone[r.status])} title={r.message}>
                     {r.status === "working" ? <Loader2 className="mr-1 inline size-3 animate-spin" /> : null}
                     {r.message ?? "待检测"}
                   </p>
                   {r.preview ? (
-                    <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-[11px]" onClick={() => setOpenRow(openRow === r.key ? null : r.key)}>
+                    <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setOpenRow(openRow === r.key ? null : r.key)}>
                       {openRow === r.key ? "收起" : "看分组"}
                     </Button>
                   ) : null}
@@ -948,7 +952,7 @@ function BatchImport({ active }: { active: boolean }) {
           ) : null}
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
-            <span className="mr-auto text-[11px] text-muted-foreground">逐个识别 + 登录预览，确认无误后再导入；导入时复用预览的登录会话。</span>
+            <span className="mr-auto text-xs text-muted-foreground">逐个识别 + 登录预览，确认无误后再导入；导入时复用预览的登录会话。</span>
             <Button type="button" variant="outline" onClick={() => void checkAll()} disabled={running}>
               {running ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
               检测全部

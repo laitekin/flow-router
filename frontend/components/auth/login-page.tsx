@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
+import { Activity } from "lucide-react"
 import { useAuth } from "@/lib/auth-context"
 import { useAppVersion } from "@/lib/queries"
 import type { ApiError } from "@/lib/api"
@@ -42,10 +43,13 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-sm py-6">
-        <CardHeader className="space-y-1.5">
-          <CardTitle className="text-2xl">{appTitle}</CardTitle>
-          <CardDescription>登录后台，监控渠道余额和倍率。</CardDescription>
+      <Card className="w-full max-w-sm gap-7 py-8">
+        <CardHeader>
+          <span className="mb-4 flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground" aria-hidden>
+            <Activity className="size-5" strokeWidth={2.25} />
+          </span>
+          <CardTitle className="text-2xl tracking-tight">登录 {appTitle}</CardTitle>
+          <CardDescription>查看渠道余额、倍率与网关调度</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">

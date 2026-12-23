@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { ChevronDown, ChevronRight, Search } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { CatalogModel, GroupCatalog } from "@/lib/api-types"
@@ -24,7 +25,7 @@ const PLATFORM_COLOR: Record<string, SoftColor> = {
 function PlatformTag({ platform }: { platform: string }) {
   const color = PLATFORM_COLOR[platform.toLowerCase()] ?? "slate"
   return (
-    <span className={cn("inline-flex h-[18px] items-center rounded border px-1.5 text-[10px] font-medium", SOFT[color].badge)}>
+    <span className={cn("inline-flex h-[18px] items-center rounded border px-1.5 text-[11px] font-medium", SOFT[color].badge)}>
       {platform}
     </span>
   )
@@ -66,7 +67,7 @@ function modelSortPrice(m: CatalogModel, ratio: number): number {
 /** 倍率：最便宜一档绿色、贵于 1 倍的琥珀色，其余中性。 */
 function RatioText({ ratio, min, max, className }: { ratio: number; min: number; max: number; className?: string }) {
   const cheapest = max > min && ratio === min
-  const tone = cheapest ? SOFT.emerald.badge : ratio > 1 ? SOFT.amber.badge : "border-border bg-background text-foreground/80"
+  const tone = cheapest ? SOFT.emerald.badge : ratio > 1 ? SOFT.amber.badge : "border-border bg-card text-foreground/80"
   return (
     <span
       className={cn(
@@ -76,7 +77,7 @@ function RatioText({ ratio, min, max, className }: { ratio: number; min: number;
       )}
       title="分组倍率：实际价 = 模型基础价 × 分组倍率"
     >
-      {cheapest ? <span className="font-sans text-[10px] font-normal opacity-80">最低</span> : null}
+      {cheapest ? <span className="font-sans text-[11px] font-normal opacity-80">最低</span> : null}
       {formatRatio(ratio)}
     </span>
   )
@@ -87,9 +88,11 @@ interface GroupCatalogViewProps {
   className?: string
   /** 列表最大高度（超出滚动），默认 22rem */
   maxHeightClass?: string
+  /** 传入后每个分组显示「建密钥」 */
+  onCreateKey?: (group: GroupCatalog) => void
 }
 
-export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[22rem]" }: GroupCatalogViewProps) {
+export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[22rem]", onCreateKey }: GroupCatalogViewProps) {
   const [query, setQuery] = useState("")
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
@@ -135,7 +138,7 @@ export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[2
             className="h-8 pl-8 text-xs"
           />
         </div>
-        <p className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+        <p className="shrink-0 text-xs text-muted-foreground tabular-nums">
           {groups.length} 个分组{anyModelsKnown ? ` · ${totalModels} 个模型` : ""}
         </p>
       </div>
@@ -152,7 +155,7 @@ export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[2
                   <li key={`${group.name}-${model.name}`} className="flex items-center gap-2 px-3 py-2 text-xs">
                     <span
                       className={cn(
-                        "w-9 shrink-0 text-center text-[10px] tabular-nums",
+                        "w-9 shrink-0 text-center text-[11px] tabular-nums",
                         i === 0 ? cn("font-medium", SOFT.emerald.text) : "text-muted-foreground",
                       )}
                     >
@@ -161,7 +164,7 @@ export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[2
                     <code className="min-w-0 flex-1 truncate font-mono" title={model.name}>{model.name}</code>
                     <span className="max-w-[9rem] shrink-0 truncate text-muted-foreground" title={group.name}>{group.name}</span>
                     <RatioText ratio={group.ratio} min={minRatio} max={maxRatio} className="min-w-12" />
-                    <span className="w-[9.5rem] shrink-0 text-right font-mono text-[11px] tabular-nums text-foreground/80">{price ?? "—"}</span>
+                    <span className="w-[9.5rem] shrink-0 text-right font-mono text-xs tabular-nums text-foreground/80">{price ?? "—"}</span>
                   </li>
                 )
               })}
@@ -176,9 +179,10 @@ export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[2
               const open = isOpen(key)
               return (
                 <li key={key}>
+                  <div className="flex items-center">
                   <button
                     type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-muted/40"
+                    className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-muted/40"
                     onClick={() => setExpanded((prev) => ({ ...prev, [key]: !open }))}
                     aria-expanded={open}
                   >
@@ -192,26 +196,32 @@ export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[2
                         <span className="truncate text-[13px] font-medium text-foreground">{g.name}</span>
                         {g.platform ? <PlatformTag platform={g.platform} /> : null}
                         {g.subscription_type === "subscription" ? (
-                          <span className={cn("inline-flex h-[18px] items-center rounded border px-1.5 text-[10px] font-medium", SOFT.violet.badge)}>订阅</span>
+                          <span className={cn("inline-flex h-[18px] items-center rounded border px-1.5 text-[11px] font-medium", SOFT.violet.badge)}>订阅</span>
                         ) : null}
                       </div>
                       {g.description ? (
-                        <p className="truncate text-[11px] text-muted-foreground" title={g.description}>{g.description}</p>
+                        <p className="truncate text-xs text-muted-foreground" title={g.description}>{g.description}</p>
                       ) : null}
                     </div>
-                    <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                       {g.models_known ? `${g.models.length} 个模型` : "模型未公开"}
                     </span>
                     <RatioText ratio={g.ratio} min={minRatio} max={maxRatio} className="min-w-16" />
                   </button>
+                    {onCreateKey ? (
+                      <Button type="button" variant="ghost" size="sm" className="mr-2 h-7 px-2 text-xs text-muted-foreground" onClick={() => onCreateKey(g)}>
+                        建密钥
+                      </Button>
+                    ) : null}
+                  </div>
                   {open ? (
                     <div className="border-t border-border/60 bg-muted/20 px-3 pt-2 pb-2.5 pl-8">
                       {!g.models_known ? (
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           上游没有公开该分组的模型清单（Sub2API 需站点开启「可用渠道」）。保存后为该分组创建密钥，网关「从渠道同步」即可拉到模型。
                         </p>
                       ) : g.models.length === 0 ? (
-                        <p className="text-[11px] text-muted-foreground">该分组下没有模型</p>
+                        <p className="text-xs text-muted-foreground">该分组下没有模型</p>
                       ) : (
                         <div className="flex flex-wrap gap-1">
                           {g.models.map((m) => {
@@ -219,9 +229,9 @@ export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[2
                             return (
                               <Tooltip key={m.name}>
                                 <TooltipTrigger asChild>
-                                  <span className="inline-flex h-6 max-w-full cursor-default items-center gap-1.5 rounded-md border border-border bg-background px-2 text-[11px] text-foreground/85">
+                                  <span className="inline-flex h-6 max-w-full cursor-default items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs text-foreground/85">
                                     <span className="truncate font-mono">{m.name}</span>
-                                    {price ? <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">{price.replace(" /1M", "")}</span> : null}
+                                    {price ? <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">{price.replace(" /1M", "")}</span> : null}
                                   </span>
                                 </TooltipTrigger>
                                 <TooltipContent side="top" className="text-xs">

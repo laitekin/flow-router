@@ -1,14 +1,14 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowRightLeft, ChevronDown, Layers, Loader2, Plus, Search } from "lucide-react"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  Surface,
+  SurfaceContent,
+  SurfaceDescription,
+  SurfaceHeader,
+  SurfaceTitle,
+} from "@/components/ui/surface"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Channel, RateSnapshot } from "@/lib/api-types"
@@ -35,24 +35,22 @@ type TypeFilter = "all" | "sub2api" | "newapi"
 
 /** 倍率配色：便宜绿、偏贵琥珀、很贵玫红，其余中性（与卡片内倍率 chip 同一套阈值）。 */
 function ratioBadge(r: number) {
-  if (r <= 0.8) return SOFT.emerald.badge
-  if (r > 2) return SOFT.rose.badge
-  if (r > 1.2) return SOFT.amber.badge
-  return "border-border bg-background text-foreground/80"
+  if (r > 2) return "border-transparent bg-danger/8 text-danger"
+  if (r > 1.2) return "border-transparent bg-warning/10 text-warning"
+  return "border-transparent bg-muted text-foreground"
 }
 
 function ratioBar(r: number) {
-  if (r <= 0.8) return SOFT.emerald.dot
-  if (r > 2) return SOFT.rose.dot
-  if (r > 1.2) return SOFT.amber.dot
-  return "bg-slate-400 dark:bg-slate-500"
+  if (r > 2) return "bg-danger/70"
+  if (r > 1.2) return "bg-warning/70"
+  return "bg-brand/60"
 }
 
 function TypeTag({ type }: { type: Channel["type"] }) {
   return (
     <span
       className={cn(
-        "inline-flex h-[18px] shrink-0 items-center rounded border px-1.5 text-[10px] font-medium",
+        "inline-flex h-[18px] shrink-0 items-center rounded border px-1.5 text-[11px] font-medium",
         type === "newapi" ? SOFT.violet.badge : SOFT.blue.badge,
       )}
     >
@@ -68,7 +66,9 @@ interface ChannelGroupsDialogProps {
   onAPIKeyAction: (channel: Channel, rate: RateSnapshot, type: "create" | "migrate") => void
   /** 打开某渠道的「分组与模型」 */
   onOpenCatalog?: (channel: Channel) => void
-  nestedDialogOpen: boolean
+  nestedDialogOpen?: boolean
+  /** 平铺在页面里而不是弹窗；open 应恒为 true */
+  embedded?: boolean
 }
 
 export function ChannelGroupsDialog({
@@ -77,20 +77,23 @@ export function ChannelGroupsDialog({
   channels,
   onAPIKeyAction,
   onOpenCatalog,
-  nestedDialogOpen,
+  nestedDialogOpen = false,
+  embedded,
 }: ChannelGroupsDialogProps) {
   const [query, setQuery] = useState("")
-  const [view, setView] = useState<View>("channel")
+  const [view, setView] = useState<View>(embedded ? "compare" : "channel")
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all")
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Record<number, boolean>>({})
 
+  // 只有第一次加载才显示占位；后台刷新时保留现有列表，避免整页闪烁
+  const hasRows = useRef(false)
   useEffect(() => {
     if (!open) return
     let cancelled = false
-    setLoading(true)
+    setLoading(!hasRows.current)
     setError(null)
     Promise.all(
       channels.map(async (channel) => {
@@ -102,6 +105,7 @@ export function ChannelGroupsDialog({
     )
       .then((result) => {
         if (cancelled) return
+        hasRows.current = true
         setRows(
           result.flatMap(({ channel, rates }) =>
             rates.map((rate) => ({ key: `${channel.id}-${rate.id}`, channel, rate })),
@@ -155,36 +159,36 @@ export function ChannelGroupsDialog({
 
   function renderActions(row: Row) {
     return (
-      <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+      <div className={cn("flex shrink-0 items-center gap-0.5", !embedded && "transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100")}>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+          className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
           onClick={() => onAPIKeyAction(row.channel, row.rate, "create")}
           title="在此分组新建 API Key"
         >
           <Plus className="size-3" />
-          建密钥
+          <span className="max-sm:sr-only">建密钥</span>
         </Button>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+          className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
           onClick={() => onAPIKeyAction(row.channel, row.rate, "migrate")}
           title="把现有 API Key 移到此分组"
         >
           <ArrowRightLeft className="size-3" />
-          迁入
+          <span className="max-sm:sr-only">迁入</span>
         </Button>
       </div>
     )
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+    <Surface embedded={embedded} open={open} onOpenChange={onOpenChange}>
+      <SurfaceContent
         className="grid-cols-1 sm:max-w-3xl [&>*]:min-w-0"
         onInteractOutside={(event) => {
           if (nestedDialogOpen) event.preventDefault()
@@ -193,24 +197,24 @@ export function ChannelGroupsDialog({
           if (nestedDialogOpen) event.preventDefault()
         }}
       >
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base">
+        <SurfaceHeader>
+          <SurfaceTitle className="flex items-center gap-2 text-base">
             <span className={cn("flex size-6 items-center justify-center rounded-md border", SOFT.violet.badge)}>
               <Layers className="size-3.5" />
             </span>
             分组与倍率
-          </DialogTitle>
-          <DialogDescription className="text-xs">
+          </SurfaceTitle>
+          <SurfaceDescription className="text-xs">
             {loading
               ? "正在读取全部渠道分组…"
               : `${channelCount} 个渠道 · ${rows.length} 个分组${rows.length ? ` · 最低 ${formatRatio(minAll)}` : ""}`}
-          </DialogDescription>
-        </DialogHeader>
+          </SurfaceDescription>
+        </SurfaceHeader>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative min-w-0 flex-1">
+          <div className="relative min-w-0 flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜渠道、分组、描述或倍率" className="h-9 pl-8 text-xs" />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜渠道、分组、描述或倍率" className="h-9 bg-card pl-8" />
           </div>
           <div className="inline-flex shrink-0 rounded-lg bg-muted p-0.5" role="tablist" aria-label="视图">
             {(
@@ -226,8 +230,8 @@ export function ChannelGroupsDialog({
                 aria-selected={view === key}
                 onClick={() => setView(key)}
                 className={cn(
-                  "rounded-md px-3 py-1 text-xs font-medium transition-all",
-                  view === key ? "bg-background text-foreground shadow-xs ring-1 ring-border/60" : "text-muted-foreground hover:text-foreground",
+                  "rounded-md px-3 py-1 text-xs font-medium transition-colors",
+                  view === key ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {label}
@@ -265,7 +269,7 @@ export function ChannelGroupsDialog({
           ))}
         </div>
 
-        <div className="max-h-[58vh] min-h-48 overflow-y-auto pr-0.5">
+        <div className={embedded ? "min-h-48" : "max-h-[58vh] min-h-48 overflow-y-auto pr-0.5"}>
           {loading ? (
             <p className="py-16 text-center text-xs text-muted-foreground">
               <Loader2 className="mr-1.5 inline size-3.5 animate-spin" />
@@ -283,8 +287,8 @@ export function ChannelGroupsDialog({
                 const isCollapsed = collapsed[channel.id]
                 const lowest = list[0]?.rate.ratio
                 return (
-                  <section key={channel.id} className="overflow-hidden rounded-xl border border-border bg-background">
-                    <header className="flex items-center gap-2 px-3.5 py-2.5">
+                  <section key={channel.id} className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
+                    <header className="flex items-center gap-2 px-5 py-3">
                       <button
                         type="button"
                         className="flex min-w-0 flex-1 items-center gap-2 text-left"
@@ -294,15 +298,15 @@ export function ChannelGroupsDialog({
                         <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", isCollapsed && "-rotate-90")} />
                         <span className="truncate text-sm font-medium">{channel.name}</span>
                         <TypeTag type={channel.type} />
-                        <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{list.length} 个分组</span>
+                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{list.length} 个分组</span>
                       </button>
                       {lowest != null ? (
-                        <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:inline">
+                        <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
                           最低 <span className="font-mono text-foreground/80">{formatRatio(lowest)}</span>
                         </span>
                       ) : null}
                       {onOpenCatalog ? (
-                        <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-[11px]" onClick={() => onOpenCatalog(channel)}>
+                        <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs" onClick={() => onOpenCatalog(channel)}>
                           模型与价格
                         </Button>
                       ) : null}
@@ -310,7 +314,7 @@ export function ChannelGroupsDialog({
                     {!isCollapsed ? (
                       <ul className="border-t border-border/70">
                         {list.map((row) => (
-                          <li key={row.key} className="group flex items-center gap-3 px-3.5 py-2 transition-colors hover:bg-muted/30">
+                          <li key={row.key} className="group flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/30">
                             <span
                               className={cn(
                                 "inline-flex h-6 min-w-14 shrink-0 items-center justify-center rounded-md border px-1.5 font-mono text-xs font-medium tabular-nums",
@@ -320,14 +324,14 @@ export function ChannelGroupsDialog({
                               {formatRatio(row.rate.ratio)}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-[13px] text-foreground">{row.rate.model_name}</p>
+                              <p className="truncate text-sm font-medium text-foreground">{row.rate.model_name}</p>
                               {row.rate.description ? (
-                                <p className="truncate text-[11px] text-muted-foreground" title={row.rate.description}>
+                                <p className="truncate text-xs text-muted-foreground" title={row.rate.description}>
                                   {row.rate.description}
                                 </p>
                               ) : null}
                             </div>
-                            <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:inline">{relativeTime(row.rate.last_seen_at)}</span>
+                            <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{relativeTime(row.rate.last_seen_at)}</span>
                             {renderActions(row)}
                           </li>
                         ))}
@@ -338,20 +342,20 @@ export function ChannelGroupsDialog({
               })}
             </div>
           ) : (
-            <ul className="overflow-hidden rounded-xl border border-border bg-background">
+            <ul className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
               {compare.map((row, i) => (
-                <li key={row.key} className="group flex items-center gap-3 border-b border-border/70 px-3.5 py-2 last:border-b-0 transition-colors hover:bg-muted/30">
-                  <span className={cn("w-6 shrink-0 text-right font-mono text-[11px] tabular-nums", i === 0 ? SOFT.emerald.text : "text-muted-foreground")}>
+                <li key={row.key} className="group flex items-center gap-3 border-b border-border/70 px-5 py-3 last:border-b-0 transition-colors hover:bg-muted/30">
+                  <span className={cn("w-6 shrink-0 text-right font-mono text-xs tabular-nums", i === 0 ? SOFT.emerald.text : "text-muted-foreground")}>
                     {i + 1}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-[13px] text-foreground">{row.rate.model_name}</span>
-                      <TypeTag type={row.channel.type} />
+                      <span className="truncate text-sm font-medium text-foreground">{row.rate.model_name}</span>
+                      <span className="max-sm:hidden"><TypeTag type={row.channel.type} /></span>
                     </div>
-                    <p className="truncate text-[11px] text-muted-foreground">{row.channel.name}{row.rate.description ? ` · ${row.rate.description}` : ""}</p>
+                    <p className="truncate text-xs text-muted-foreground">{row.channel.name}{row.rate.description ? ` · ${row.rate.description}` : ""}</p>
                   </div>
-                  <div className="hidden w-28 shrink-0 sm:block" aria-hidden>
+                  <div className="hidden w-48 shrink-0 lg:block" aria-hidden>
                     <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                       <div className={cn("h-full rounded-full", ratioBar(row.rate.ratio))} style={{ width: `${Math.max(4, (row.rate.ratio / maxRatio) * 100)}%` }} />
                     </div>
@@ -370,7 +374,7 @@ export function ChannelGroupsDialog({
             </ul>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+      </SurfaceContent>
+    </Surface>
   )
 }

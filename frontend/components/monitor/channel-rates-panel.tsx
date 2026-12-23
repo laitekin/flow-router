@@ -38,7 +38,7 @@ function ChannelRateRow({ channel }: { channel: Channel }) {
           <span className="text-sm font-semibold text-foreground">{channel.name}</span>
           <span
             className={cn(
-              "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset",
+              "inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset",
               channel.type === "newapi"
                 ? "bg-brand/10 text-brand ring-brand/20"
                 : "bg-foreground/5 text-foreground ring-border",
@@ -47,7 +47,7 @@ function ChannelRateRow({ channel }: { channel: Channel }) {
             {channelTypeLabel(channel.type)}
           </span>
         </div>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {rates.length > 0
             ? `${rates.length} 个分组 · ${relativeTime(latest)}`
             : "暂无数据"}

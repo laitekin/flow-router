@@ -65,7 +65,7 @@ import { ProbeResultView, ProbeVerdictBadge } from "./probe-result-view"
 import { MAX_CONCURRENCY, type ModelTests } from "./use-model-tests"
 
 const AVAILABILITY = "availability"
-const selectCls = "h-8 w-full rounded-md border bg-background px-2 text-xs"
+const selectCls = "h-8 w-full rounded-md border bg-card px-2 text-xs"
 
 const IMAGE_SIZES: [string, string][] = [
   ["", "1024x1024（默认）"],
@@ -89,7 +89,7 @@ function ImageSizeField({ value, onChange }: { value?: string; onChange: (v: str
   const invalid = text.trim() !== "" && !IMAGE_SIZE_PATTERN.test(text.trim())
   return (
     <div className="space-y-1">
-      <Label htmlFor="pt-size" className="text-[11px] text-muted-foreground">尺寸（宽x高，可自填；下拉有常用尺寸）</Label>
+      <Label htmlFor="pt-size" className="text-xs text-muted-foreground">尺寸（宽x高，可自填；下拉有常用尺寸）</Label>
       <Input
         id="pt-size"
         list="pt-size-options"
@@ -106,7 +106,7 @@ function ImageSizeField({ value, onChange }: { value?: string; onChange: (v: str
       <datalist id="pt-size-options">
         {IMAGE_SIZES.filter(([v]) => v).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
       </datalist>
-      {invalid ? <p className="text-[10px] text-destructive">格式应为 1536x864 或 auto</p> : hint ? <p className="text-[10px] text-amber-600 dark:text-amber-400">{hint}</p> : null}
+      {invalid ? <p className="text-[11px] text-destructive">格式应为 1536x864 或 auto</p> : hint ? <p className="text-[11px] text-amber-600 dark:text-amber-400">{hint}</p> : null}
     </div>
   )
 }
@@ -121,7 +121,7 @@ function ImageOptionsFields({ size, onSizeChange, value, onChange }: {
   const fmt = value.output_format
   const sel = (id: string, label: string, v: string | undefined, opts: [string, string][], apply: (v: string) => void) => (
     <div className="space-y-1">
-      <Label htmlFor={id} className="text-[11px] text-muted-foreground">{label}</Label>
+      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
       <select id={id} className={selectCls} value={v ?? ""} onChange={(e) => apply(e.target.value)}>
         {opts.map(([o, l]) => <option key={o} value={o}>{l}</option>)}
       </select>
@@ -129,7 +129,7 @@ function ImageOptionsFields({ size, onSizeChange, value, onChange }: {
   )
   const num = (id: string, label: string, v: number | undefined, lo: number, hi: number, apply: (n: number | undefined) => void, placeholder: string) => (
     <div className="space-y-1">
-      <Label htmlFor={id} className="text-[11px] text-muted-foreground">{label}</Label>
+      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
       <Input
         id={id}
         type="number"
@@ -151,7 +151,7 @@ function ImageOptionsFields({ size, onSizeChange, value, onChange }: {
     <div className="space-y-2 border-t pt-3">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs font-medium">生图参数</span>
-        <span className="text-[10px] text-muted-foreground">留空 = 用上游默认</span>
+        <span className="text-[11px] text-muted-foreground">留空 = 用上游默认</span>
       </div>
       <ImageSizeField value={size} onChange={onSizeChange} />
       <div className="grid grid-cols-2 gap-2">
@@ -182,7 +182,7 @@ function NumberField({ id, label, value, onChange, range, step, hint }: {
   useEffect(() => setText(String(value)), [value])
   return (
     <div className="space-y-1">
-      <Label htmlFor={id} className="text-[11px] text-muted-foreground">{label}</Label>
+      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
       <Input
         id={id}
         type="number"
@@ -227,30 +227,30 @@ function TemplateEditor({ draft, onChange }: { draft: ProbeTemplate; onChange: (
 
       {draft.kind !== "cache" ? (
         <div className="space-y-1">
-          <Label htmlFor="pt-prompt" className="text-[11px] text-muted-foreground">{draft.kind === "needle" ? "提问（附在长文本之后）" : "用户提示词"}</Label>
+          <Label htmlFor="pt-prompt" className="text-xs text-muted-foreground">{draft.kind === "needle" ? "提问（附在长文本之后）" : "用户提示词"}</Label>
           <Textarea id="pt-prompt" className="min-h-20 text-xs" value={draft.prompt} onChange={(e) => onChange({ prompt: e.target.value })} />
         </div>
       ) : null}
       <div className="space-y-1">
-        <Label htmlFor="pt-system" className="text-[11px] text-muted-foreground">{isImage ? "风格前缀（可选，拼在提示词前）" : "系统提示词（可选）"}</Label>
+        <Label htmlFor="pt-system" className="text-xs text-muted-foreground">{isImage ? "风格前缀（可选，拼在提示词前）" : "系统提示词（可选）"}</Label>
         <Textarea id="pt-system" className="min-h-12 text-xs" value={draft.system} placeholder="留空则不发送" onChange={(e) => onChange({ system: e.target.value })} />
       </div>
 
       {isPrompt && !isImage ? (
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1">
-            <Label htmlFor="pt-view" className="text-[11px] text-muted-foreground">呈现方式</Label>
+            <Label htmlFor="pt-view" className="text-xs text-muted-foreground">呈现方式</Label>
             <select id="pt-view" className={selectCls} value={draft.view} onChange={(e) => onChange({ view: e.target.value as ProbeView })}>
               {(["text", "svg", "html", "json", "speed", "image"] as const).map((v) => <option key={v} value={v}>{VIEW_LABELS[v]}</option>)}
             </select>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="pt-expect" className="text-[11px] text-muted-foreground">答案校验（包含 或 /正则/）</Label>
+            <Label htmlFor="pt-expect" className="text-xs text-muted-foreground">答案校验（包含 或 /正则/）</Label>
             <Input id="pt-expect" className="h-8 text-xs" value={draft.expect} placeholder="可选" onChange={(e) => onChange({ expect: e.target.value })} />
           </div>
           {draft.view === "json" ? (
             <div className="col-span-2 space-y-1">
-              <Label htmlFor="pt-keys" className="text-[11px] text-muted-foreground">JSON 必需字段（逗号分隔）</Label>
+              <Label htmlFor="pt-keys" className="text-xs text-muted-foreground">JSON 必需字段（逗号分隔）</Label>
               <Input id="pt-keys" className="h-8 text-xs" value={draft.jsonKeys} onChange={(e) => onChange({ jsonKeys: e.target.value })} />
             </div>
           ) : null}
@@ -259,7 +259,7 @@ function TemplateEditor({ draft, onChange }: { draft: ProbeTemplate; onChange: (
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className="space-y-1">
-          <Label htmlFor="pt-proto" className="text-[11px] text-muted-foreground">协议</Label>
+          <Label htmlFor="pt-proto" className="text-xs text-muted-foreground">协议</Label>
           <select id="pt-proto" className={selectCls} value={draft.protocol} onChange={(e) => onChange({ protocol: e.target.value as ProbeTemplate["protocol"] })}>
             <option value="auto">跟随渠道</option>
             <option value="chat">Chat Completions</option>
@@ -270,13 +270,13 @@ function TemplateEditor({ draft, onChange }: { draft: ProbeTemplate; onChange: (
         {isImage ? null : (
           <>
             <div className="space-y-1">
-              <Label htmlFor="pt-reason" className="text-[11px] text-muted-foreground">推理强度</Label>
+              <Label htmlFor="pt-reason" className="text-xs text-muted-foreground">推理强度</Label>
               <select id="pt-reason" className={selectCls} value={draft.reasoning} onChange={(e) => onChange({ reasoning: e.target.value as ProbeTemplate["reasoning"] })}>
                 {(Object.keys(REASONING_LABELS) as ProbeTemplate["reasoning"][]).map((r) => <option key={r} value={r}>{REASONING_LABELS[r]}</option>)}
               </select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="pt-temp" className="text-[11px] text-muted-foreground">温度</Label>
+              <Label htmlFor="pt-temp" className="text-xs text-muted-foreground">温度</Label>
               <Input
                 id="pt-temp"
                 className="h-8 text-xs"
@@ -317,13 +317,13 @@ function TemplateEditor({ draft, onChange }: { draft: ProbeTemplate; onChange: (
 }
 
 function AvailabilityLine({ tr }: { tr?: GatewayModelTestResult }) {
-  if (!tr) return <span className="text-[11px] text-muted-foreground">可用性未测试</span>
+  if (!tr) return <span className="text-xs text-muted-foreground">可用性未测试</span>
   return tr.ok ? (
-    <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+    <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
       <CheckCircle2 className="size-3" /> 可用 · 首字 {tr.latency_ms}ms
     </span>
   ) : (
-    <span className="inline-flex min-w-0 items-start gap-1 break-all text-[11px] text-destructive" title={tr.error}>
+    <span className="inline-flex min-w-0 items-start gap-1 break-all text-xs text-destructive" title={tr.error}>
       <XCircle className="mt-0.5 size-3 shrink-0" /> 失败{tr.status_code ? ` · ${tr.status_code}` : ""}{tr.error ? ` · ${tr.error.slice(0, 160)}` : ""}
     </span>
   )
@@ -535,10 +535,10 @@ export function ModelTestDialog({
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-1 pt-0.5">
-                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => fileRef.current?.click()}>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => fileRef.current?.click()}>
                     <Upload className="size-3" /> 导入模板
                   </Button>
-                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={!userTemplates.length} onClick={() => downloadJSON("flow-router-probe-templates.json", exportTemplates(userTemplates))}>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={!userTemplates.length} onClick={() => downloadJSON("flow-router-probe-templates.json", exportTemplates(userTemplates))}>
                     <Download className="size-3" /> 导出我的模板
                   </Button>
                   <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onImport(e.target.files?.[0])} />
@@ -562,7 +562,7 @@ export function ModelTestDialog({
                     <ChevronDown className={cn("size-3.5 transition-transform", showParams && "rotate-180")} />
                   </button>
                   {showParams ? <TemplateEditor key={draft.id} draft={draft} onChange={patchDraft} /> : null}
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {draft.protocol === "image"
                       ? `每个渠道生成 ${(draft.imageOptions?.output_format === "svg" ? 1 : draft.imageOptions?.n ?? 1) * buildProbePlan(draft, "x").rounds.length} 张图${draft.imageSize ? `（${draft.imageSize}）` : ""}，质量 ${draft.imageOptions?.quality ?? "low"}，会消耗上游额度。`
                       : `每个渠道约 ${estimate.toLocaleString()} 输入 token · 最多 ${draft.maxTokens.toLocaleString()} × ${buildProbePlan(draft, "x").rounds.length} 输出 token，会消耗上游额度。`}
@@ -576,18 +576,18 @@ export function ModelTestDialog({
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {!draft.builtin ? (
-                        <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={!dirty} onClick={() => saveTemplate()}>
+                        <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!dirty} onClick={() => saveTemplate()}>
                           <Save className="size-3" /> 保存修改
                         </Button>
                       ) : null}
-                      <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => setSaveName(draft.builtin ? `${draft.name}（我的）` : `${draft.name} 副本`)}>
+                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setSaveName(draft.builtin ? `${draft.name}（我的）` : `${draft.name} 副本`)}>
                         <Save className="size-3" /> 另存为模板
                       </Button>
-                      <Button size="sm" variant="ghost" className="h-7 text-[11px]" disabled={!dirty} onClick={resetDraft}>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={!dirty} onClick={resetDraft}>
                         <RotateCcw className="size-3" /> 还原
                       </Button>
                       {!draft.builtin ? (
-                        <Button size="sm" variant="ghost" className="h-7 text-[11px] text-destructive" onClick={deleteTemplate}>
+                        <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive" onClick={deleteTemplate}>
                           <Trash2 className="size-3" /> 删除
                         </Button>
                       ) : null}
@@ -609,14 +609,14 @@ export function ModelTestDialog({
                   已选 {checked.length}/{runnable.length} 个渠道
                 </label>
                 {availResults.length ? (
-                  <Badge variant="outline" className="text-[11px] font-normal">
+                  <Badge variant="outline" className="text-xs font-normal">
                     可用 {availResults.filter((t) => t.ok).length}/{availResults.length}
                   </Badge>
                 ) : null}
                 <div className="ml-auto flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-1 text-[11px] text-muted-foreground" title="同时运行的测试数（所有模型共享），其余排队">
+                  <label className="flex items-center gap-1 text-xs text-muted-foreground" title="同时运行的测试数（所有模型共享），其余排队">
                     并发
-                    <select className="h-7 rounded border bg-background px-1 text-xs" value={tests.concurrency} onChange={(e) => tests.setConcurrency(Number(e.target.value))}>
+                    <select className="h-7 rounded border bg-card px-1 text-xs" value={tests.concurrency} onChange={(e) => tests.setConcurrency(Number(e.target.value))}>
                       {Array.from({ length: MAX_CONCURRENCY }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
                   </label>

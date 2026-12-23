@@ -50,15 +50,15 @@ export function GroupsSidebar({
   }
 
   return (
-    <Card className="h-fit overflow-hidden border-border shadow-none">
-      <CardContent className="space-y-3 p-3 sm:p-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-sm font-medium">网关组</div>
+    <Card className="h-fit overflow-hidden py-0">
+      <CardContent className="space-y-2 p-3">
+        <div className="flex items-center justify-between gap-2 pl-2.5">
+          <div className="text-sm font-semibold">网关组</div>
           <Button size="sm" variant="outline" className="h-7 px-2" onClick={onCreate} disabled={busy}>
             <Plus className="size-3.5" /> 新建
           </Button>
         </div>
-        <div className="max-h-[min(70vh,560px)] space-y-2 overflow-auto">
+        <div className="max-h-[min(70vh,560px)] space-y-1 overflow-auto">
           {groups.map((g) => {
             const selected = selectedGroupID === g.id
             const isDragging = draggingID === g.id
@@ -95,11 +95,11 @@ export function GroupsSidebar({
                   if (from > 0) moveGroup(from, g.id)
                 }}
                 className={cn(
-                  "group cursor-pointer space-y-1 rounded-lg border px-2.5 py-2 text-left outline-none transition-all duration-150",
+                  "group cursor-pointer space-y-1 rounded-lg border px-2.5 py-2.5 text-left outline-none transition-colors duration-150",
                   "focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-1",
                   selected
-                    ? "border-primary/70 bg-primary/8 shadow-sm ring-1 ring-primary/20"
-                    : "border-border/70 bg-background hover:border-border hover:bg-muted/35 hover:shadow-sm",
+                    ? "border-brand/25 bg-brand/6"
+                    : "border-transparent hover:bg-muted/60",
                   isDragging && "opacity-50",
                   isOver && "border-primary/50 ring-1 ring-primary/30",
                 )}
@@ -125,7 +125,7 @@ export function GroupsSidebar({
                   {selected && groupLoading ? (
                     <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
                   ) : g.status !== "active" ? (
-                    <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-[10px]">
+                    <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-[11px]">
                       禁用
                     </Badge>
                   ) : null}

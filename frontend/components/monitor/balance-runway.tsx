@@ -75,7 +75,7 @@ export function RunwayValue({ status }: { status?: BalanceAlertStatus }) {
             {status.level === "exhausted" ? "已耗尽" : formatRunway(status.runway_hours)}
           </span>
           {status.level !== "ok" ? (
-            <span className={cn("inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset", meta.cls)}>
+            <span className={cn("inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset", meta.cls)}>
               {meta.label}
             </span>
           ) : null}
@@ -121,7 +121,7 @@ export function BalanceAlertActions({
   return (
     <div className="flex items-center gap-1">
       {safeURL ? (
-        <Button asChild size="sm" variant={status && status.level !== "ok" ? "default" : "outline"} className="h-6 gap-1 px-2 text-[11px]">
+        <Button asChild size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs">
           <a href={safeURL} target="_blank" rel="noopener noreferrer">
             去充值 <ExternalLink className="size-3" />
           </a>
@@ -129,7 +129,7 @@ export function BalanceAlertActions({
       ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px]" disabled={busy} title="静默余额提醒">
+          <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" disabled={busy} title="静默余额提醒">
             {busy ? <Loader2 className="size-3 animate-spin" /> : <BellOff className="size-3" />}
           </Button>
         </DropdownMenuTrigger>

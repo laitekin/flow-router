@@ -360,13 +360,13 @@ export function QuickSetupDialog({
                           <span className="truncate text-[13px] font-medium">{sec.title}</span>
                           <span
                             className={cn(
-                              "rounded border px-1 text-[10px] leading-4 font-medium",
+                              "rounded border px-1 text-[11px] leading-4 font-medium",
                               sec.type === "NewAPI" ? SOFT.violet.badge : sec.type === "直连" ? SOFT.orange.badge : SOFT.blue.badge,
                             )}
                           >
                             {sec.type}
                           </span>
-                          <span className="text-[11px] text-muted-foreground">{sec.items.length} 个分组</span>
+                          <span className="text-xs text-muted-foreground">{sec.items.length} 个分组</span>
                           <ChevronDown className={cn("ml-auto size-3.5 text-muted-foreground transition-transform", isCollapsed && "-rotate-90")} />
                         </button>
                       </header>
@@ -391,10 +391,10 @@ export function QuickSetupDialog({
                                     <Checkbox checked={on || added} disabled={added} onCheckedChange={() => toggle(it.key)} />
                                     <div className="min-w-0 flex-1">
                                       <p className="truncate text-[13px]">{it.label}</p>
-                                      {it.sub ? <p className="truncate text-[11px] text-muted-foreground">{it.sub}</p> : null}
+                                      {it.sub ? <p className="truncate text-xs text-muted-foreground">{it.sub}</p> : null}
                                     </div>
                                     {added ? (
-                                      <span className="text-[11px] text-muted-foreground">已在路由中</span>
+                                      <span className="text-xs text-muted-foreground">已在路由中</span>
                                     ) : on && tier ? (
                                       <TierBadge tier={tier.tier} />
                                     ) : null}
@@ -421,13 +421,13 @@ export function QuickSetupDialog({
 
             {selectedList.length > 0 ? (
               <div className="rounded-lg border border-border bg-muted/20 px-3 py-2">
-                <p className="mb-1.5 text-[11px] text-muted-foreground">将新增 {selectedList.length} 条路由 · 主备预览</p>
+                <p className="mb-1.5 text-xs text-muted-foreground">将新增 {selectedList.length} 条路由 · 主备预览</p>
                 <div className="flex flex-wrap gap-1">
                   {selectedList
                     .map((c) => ({ c, t: tierByKey.get(c.key)?.tier ?? 99 }))
                     .sort((a, b) => a.t - b.t || a.c.rate - b.c.rate)
                     .map(({ c, t }) => (
-                      <span key={c.key} className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border bg-background pr-1 pl-1.5 text-[11px]">
+                      <span key={c.key} className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border bg-card pr-1 pl-1.5 text-xs">
                         <TierBadge tier={t} bare />
                         <span className="max-w-[12rem] truncate">{c.channel ? `${c.channel.name} · ${c.label}` : c.label}</span>
                         <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => toggle(c.key)} aria-label="移除">

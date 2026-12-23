@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Bell,
@@ -95,6 +96,10 @@ interface ProxyTestResult {
   error?: string;
 }
 
+const SETTINGS_TAB =
+  "h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 pt-1 pb-3 text-sm font-normal text-muted-foreground shadow-none hover:text-foreground data-[state=active]:border-brand data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-brand dark:data-[state=active]:bg-transparent";
+const SETTINGS_TABS = ["system", "notifications", "captcha"];
+
 export default function SettingsPage() {
   const query = useSystemConfig();
   const notifications = useNotificationChannels();
@@ -124,7 +129,10 @@ export default function SettingsPage() {
     null,
   );
   const [busyCaptchaID, setBusyCaptchaID] = useState<number | null>(null);
-  const [activeTab, setActiveTab] = useState("system");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab") ?? "";
+  const activeTab = SETTINGS_TABS.includes(requestedTab) ? requestedTab : "system";
+  const setActiveTab = (tab: string) => setSearchParams({ tab }, { replace: true });
   const [versionInfo, setVersionInfo] = useState<AppVersion | null>(null);
 
   useEffect(() => {
@@ -324,15 +332,6 @@ export default function SettingsPage() {
   return (
     <section className="space-y-4">
       <header className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-lg font-semibold text-foreground">系统设置</h1>
-          <Badge
-            variant="outline"
-            className="border-border bg-muted/40 text-muted-foreground"
-          >
-            动态配置中心
-          </Badge>
-        </div>
         <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
           这里集中管理鉴权、调度、通知策略、通知渠道和验证码服务。保存只写入配置文件，应用会让鉴权、调度和通知策略立即生效；通知渠道和验证码服务本身是实时写库生效。
         </p>
@@ -342,28 +341,28 @@ export default function SettingsPage() {
       </header>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="h-auto w-full justify-start rounded-2xl border border-border bg-muted/40 p-1">
-          <TabsTrigger value="system" className="px-4 py-2">
+        <TabsList className="h-auto w-full justify-start gap-6 rounded-none border-b border-border bg-transparent p-0">
+          <TabsTrigger value="system" className={SETTINGS_TAB}>
             系统设置
           </TabsTrigger>
-          <TabsTrigger value="notifications" className="px-4 py-2">
+          <TabsTrigger value="notifications" className={SETTINGS_TAB}>
             通知渠道
           </TabsTrigger>
-          <TabsTrigger value="captcha" className="px-4 py-2">
+          <TabsTrigger value="captcha" className={SETTINGS_TAB}>
             验证码服务
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="system">
-          <Card className="overflow-hidden border-border shadow-none">
-            <CardContent className="space-y-8 p-4 sm:p-6">
+          <Card className="gap-0 border-0 bg-transparent py-0 shadow-none">
+            <CardContent className="space-y-6 p-0">
               <SectionCard
-                icon={<MonitorCog className="size-4 text-violet-600" />}
+                icon={<MonitorCog className="size-4 text-muted-foreground" />}
                 title="应用信息"
                 description="控制页面标题和通知标题前缀。"
               >
                 <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
-                  <Badge variant="outline" className="border-border bg-background">
+                  <Badge variant="outline" className="border-border bg-card">
                     当前版本 {versionInfo?.version || "加载中"}
                   </Badge>
                   {versionInfo?.latest_version ? (
@@ -384,7 +383,7 @@ export default function SettingsPage() {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="h-7 border-border bg-background px-2 text-xs"
+                    className="h-7 border-border bg-card px-2 text-xs"
                     onClick={handleCheckVersion}
                     disabled={checkingVersion}
                   >
@@ -442,7 +441,7 @@ export default function SettingsPage() {
 
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.05fr_1fr]">
             <SectionCard
-              icon={<ShieldCheck className="size-4 text-emerald-600" />}
+              icon={<ShieldCheck className="size-4 text-muted-foreground" />}
               title="登录鉴权"
               description="控制后台是否需要登录，以及登录令牌的签发方式。"
             >
@@ -548,7 +547,7 @@ export default function SettingsPage() {
             </SectionCard>
 
             <SectionCard
-              icon={<Clock3 className="size-4 text-sky-600" />}
+              icon={<Clock3 className="size-4 text-muted-foreground" />}
               title="调度与保留策略"
               description="管理余额采集、倍率采集和历史清理任务。"
             >
@@ -727,7 +726,7 @@ export default function SettingsPage() {
           </div>
 
           <SectionCard
-            icon={<Bell className="size-4 text-amber-600" />}
+            icon={<Bell className="size-4 text-muted-foreground" />}
             title="通知策略"
             description="这些项决定系统如何过滤和重试通知。"
           >
@@ -894,7 +893,7 @@ export default function SettingsPage() {
             <div className="mt-6 space-y-3 border-t border-border pt-5">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">余额分级提醒</h3>
-                <p className="text-[11px] leading-5 text-muted-foreground">
+                <p className="text-xs leading-5 text-muted-foreground">
                   按「余额 ÷ 消耗速度」估算预计可用时长：等级升高立即提醒，同级按间隔重复，降级不打扰，回到正常发恢复通知。
                   网关真实请求返回余额 / 额度不足时实时发「已耗尽」。渠道上手填的余额阈值始终生效。
                 </p>
@@ -946,7 +945,7 @@ export default function SettingsPage() {
           </SectionCard>
 
           <SectionCard
-            icon={<Server className="size-4 text-indigo-600" />}
+            icon={<Server className="size-4 text-muted-foreground" />}
             title="上游请求"
             description="配置渠道访问上游站点时使用的超时时间和 User-Agent。"
           >
@@ -994,7 +993,7 @@ export default function SettingsPage() {
           </SectionCard>
 
           <SectionCard
-            icon={<Workflow className="size-4 text-violet-600" />}
+            icon={<Workflow className="size-4 text-muted-foreground" />}
             title="网关运行时"
             description="AI 网关转发、批量运维与用量错误落库截断。保存后点「应用配置」立即生效。"
           >
@@ -1191,14 +1190,14 @@ export default function SettingsPage() {
           </SectionCard>
 
           <SectionCard
-            icon={<Network className="size-4 text-cyan-600" />}
+            icon={<Network className="size-4 text-muted-foreground" />}
             title="代理 IP"
             description="配置渠道上游请求使用的全局代理。只有渠道里开启代理 IP 的账号会使用这里的配置。"
             action={
               <Button
                 size="sm"
                 variant="outline"
-                className="border-border bg-background"
+                className="border-border bg-card"
                 onClick={handleTestProxy}
                 disabled={testingProxy}
               >
@@ -1369,14 +1368,14 @@ export default function SettingsPage() {
 
         <TabsContent value="notifications">
           <SectionCard
-            icon={<Send className="size-4 text-violet-600" />}
+            icon={<Send className="size-4 text-muted-foreground" />}
             title="通知渠道"
             description="管理 Telegram、Webhook、邮件、企业微信、钉钉、飞书等通知出口。"
             action={
               <Button
                 size="sm"
                 variant="outline"
-                className="border-border bg-background"
+                className="border-border bg-card"
                 onClick={() => {
                   setEditingNotification(null);
                   setNotificationOpen(true);
@@ -1417,7 +1416,7 @@ export default function SettingsPage() {
                   return (
                     <div
                       key={channel.id}
-                      className="rounded-2xl border border-border bg-background/80 p-4"
+                      className="rounded-lg border border-border bg-card/80 p-4"
                     >
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="flex min-w-0 items-start gap-3">
@@ -1509,14 +1508,14 @@ export default function SettingsPage() {
 
         <TabsContent value="captcha">
           <SectionCard
-            icon={<KeyRound className="size-4 text-rose-600" />}
+            icon={<KeyRound className="size-4 text-muted-foreground" />}
             title="验证码服务"
             description="管理用于处理 Turnstile 的打码平台，供渠道登录时自动调用。"
             action={
               <Button
                 size="sm"
                 variant="outline"
-                className="border-border bg-background"
+                className="border-border bg-card"
                 onClick={() => {
                   setEditingCaptcha(null);
                   setCaptchaOpen(true);
@@ -1550,7 +1549,7 @@ export default function SettingsPage() {
                 {captchas.data.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-2xl border border-border bg-background/80 p-4"
+                    className="rounded-lg border border-border bg-card/80 p-4"
                   >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="space-y-1">
@@ -1686,7 +1685,7 @@ function Field({
       <div className="space-y-1">
         <Label className="text-xs font-medium text-foreground">{label}</Label>
         {description ? (
-          <p className="text-[11px] leading-5 text-muted-foreground">
+          <p className="text-xs leading-5 text-muted-foreground">
             {description}
           </p>
         ) : null}
@@ -1710,7 +1709,7 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-3xl border border-border/80 bg-muted/20 p-5">
+    <section className="rounded-xl border border-border bg-card p-5 shadow-card sm:p-6">
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -1742,12 +1741,12 @@ function InlineSwitch({
   onCheckedChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 rounded-2xl border border-border bg-background/90 px-4 py-3">
+    <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-card/90 px-4 py-3">
       <div className="space-y-1">
         <Label htmlFor={id} className="text-sm font-medium text-foreground">
           {label}
         </Label>
-        <p className="text-[11px] leading-5 text-muted-foreground">
+        <p className="text-xs leading-5 text-muted-foreground">
           {description}
         </p>
       </div>
@@ -1764,7 +1763,7 @@ function NoteBox({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-900">
+    <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-900">
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">
         {title}
       </p>
@@ -1785,8 +1784,8 @@ function MiniMetric({
   danger?: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-border bg-background/80 px-4 py-3">
-      <p className="text-[11px] text-muted-foreground">{title}</p>
+    <div className="rounded-lg border border-border bg-card/80 px-4 py-3">
+      <p className="text-xs text-muted-foreground">{title}</p>
       <p
         className={cn(
           "mt-1 text-sm font-semibold",
@@ -1796,7 +1795,7 @@ function MiniMetric({
         {value}
       </p>
       {hint ? (
-        <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
       ) : null}
     </div>
   );
@@ -1810,7 +1809,7 @@ function EmptyPanel({
   description: string;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-border bg-background/70 px-4 py-6">
+    <div className="rounded-lg border border-dashed border-border bg-card/70 px-4 py-6">
       <p className="text-sm font-medium text-foreground">{title}</p>
       <p className="mt-1 text-xs leading-5 text-muted-foreground">
         {description}

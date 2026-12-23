@@ -5,7 +5,6 @@ import { balancePolicySchema } from "./balance-policy-form"
 import {
   Check,
   Copy,
-  DollarSign,
   Gauge,
   Link2,
   Layers,
@@ -13,7 +12,6 @@ import {
   Pencil,
   RefreshCw,
   Route,
-  ScrollText,
   KeyRound,
   MessageSquareText,
   SlidersHorizontal,
@@ -105,24 +103,45 @@ import {
   type ConfigTab,
   type GroupFormState,
   type KeyFormState,
-  type MainTab,
   type PriceFormState,
   describeProbeFailure,
 } from "./gateway-utils"
 import { QuickSetupDialog, type QuickSetupOptions, type QuickSetupStep, type QuickSetupStepState } from "./quick-setup-dialog"
 
-export function GatewayPage() {
+export type GatewaySection = "groups" | "providers" | "usage" | "prices"
+
+const USAGE_LINK_PARAMS = ["usage_group", "usage_result", "usage_from", "usage_to"]
+const CONFIG_TABS: ConfigTab[] = ["keys", "routes", "scheduler", "models", "service-tier", "prompt"]
+
+/** 网关的四个独立页面共用这一份状态与请求逻辑；每个页面只加载自己需要的数据。 */
+export function GatewayPage({ section }: { section: GatewaySection }) {
   const { confirm, dialog: confirmDialog } = useConfirm()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const channels = useChannels()
   const [quickSetupOpen, setQuickSetupOpen] = useState(false)
   const channelList = channels.data ?? []
 
   const [groups, setGroups] = useState<GatewayGroup[]>([])
-  const [selectedGroupID, setSelectedGroupID] = useState<number | null>(null)
+  // 当前组和子标签都以 URL 为准，刷新、分享和前进后退都能回到同一位置
+  const requestedGroupID = Number(searchParams.get("group"))
+  const selectedGroupID =
+    section !== "groups" ? null : (groups.find((g) => g.id === requestedGroupID) ?? groups[0])?.id ?? null
   const [highlightedRouteID, setHighlightedRouteID] = useState<number | null>(null)
-  const [mainTab, setMainTab] = useState<MainTab>("gateway")
-  const [configTab, setConfigTab] = useState<ConfigTab>("keys")
+  const configTab: ConfigTab =
+    CONFIG_TABS.find((tab) => tab === searchParams.get("tab")) ?? (searchParams.has("route") ? "routes" : "keys")
+  /** 手动切换后去掉 route，高亮只属于最初那次跳转 */
+  function updateLocation(patch: { group?: number; tab?: ConfigTab }) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (patch.group != null) next.set("group", String(patch.group))
+        next.set("tab", patch.tab ?? configTab)
+        next.delete("route")
+        return next
+      },
+      { replace: true },
+    )
+  }
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   /** 切换网关组时右侧配置区 loading */
@@ -236,18 +255,22 @@ export function GatewayPage() {
   }, [searchParams])
   /**
    * 调度面板点结局节点跳过来的使用记录深链接：
-   * ?tab=usage&usage_group=<id|all>&usage_result=<mode>&usage_from=&usage_to=
+   * /gateway/usage?usage_group=<id|all>&usage_result=<mode>&usage_from=&usage_to=
    * 时间是 datetime-local 的本地格式，直接塞给那两个输入框。
    */
   const usageDeepLink = useMemo(() => {
-    if (searchParams.get("tab") !== "usage") return null
+    if (section !== "usage" || !USAGE_LINK_PARAMS.some((key) => searchParams.has(key))) return null
+    // 链接没带时间就用默认范围，避免对大表做全量统计
+    const fallback = usageRangeFor(DEFAULT_USAGE_RANGE)
+    const hasRange = searchParams.has("usage_from") || searchParams.has("usage_to")
     return {
       group: searchParams.get("usage_group") ?? "all",
       result: searchParams.get("usage_result") ?? "all",
-      from: searchParams.get("usage_from") ?? "",
-      to: searchParams.get("usage_to") ?? "",
+      from: hasRange ? (searchParams.get("usage_from") ?? "") : fallback.from,
+      to: hasRange ? (searchParams.get("usage_to") ?? "") : fallback.to,
+      hasRange,
     }
-  }, [searchParams])
+  }, [searchParams, section])
 
   const channelNameByID = useMemo(() => {
     const m = new Map<number, string>()
@@ -274,10 +297,6 @@ export function GatewayPage() {
     try {
       const items = await fetchGroups()
       setGroups(items)
-      setSelectedGroupID((prev) => {
-        if (prev && items.some((g) => g.id === prev)) return prev
-        return items[0]?.id ?? null
-      })
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "加载网关组失败")
     } finally {
@@ -575,25 +594,26 @@ export function GatewayPage() {
 
   // 列表里的 24h 用量每分钟自动更新一次（后端有 10s 结果缓存）
   useEffect(() => {
+    if (section !== "groups" && section !== "providers") return
     void loadUsageSummary()
     const timer = window.setInterval(() => {
       if (!document.hidden) void loadUsageSummary()
     }, 60_000)
     return () => window.clearInterval(timer)
-  }, [loadUsageSummary])
+  }, [loadUsageSummary, section])
 
   useEffect(() => {
-    void loadGroups()
-    void loadPrices()
-    void loadProviderOptions()
+    if (section === "groups" || section === "usage") void loadGroups()
+    if (section === "prices") void loadPrices()
+    if (section === "groups") void loadProviderOptions()
     // 使用记录默认加载全部网关组，与左侧选中组无关。
     // 但带着深链接进来时要跳过：这个 effect 的依赖是几个 useCallback，identity 一变就重跑，
     // 每重跑一次就会用「全部/不筛选」把深链接刚拉到的结果盖掉（实测能盖 5 次以上）。
-    if (!usageDeepLink) {
+    if (section === "usage" && !usageDeepLink) {
       const range = usageRangeFor(DEFAULT_USAGE_RANGE)
       void loadUsage({ groupID: "all", ...range, page: 1, pageSize: 50 })
     }
-  }, [loadGroups, loadPrices, loadProviderOptions, loadUsage, usageDeepLink])
+  }, [section, loadGroups, loadPrices, loadProviderOptions, loadUsage, usageDeepLink])
 
   const usageQueryOpts = useCallback(
     (page = usagePage, pageSize = usagePageSize) => ({
@@ -684,65 +704,22 @@ export function GatewayPage() {
     [loadUsage, refreshUsageKeys, usagePage, usageQueryOpts],
   )
 
-  /** 顶部刷新：组列表 + 当前组密钥/路由/配置 + 直连选项 + 价格 + 使用记录 */
+  /** 页头刷新：组列表 + 直连选项 + 用量 + 当前组的密钥 / 路由 / 配置 */
   const refreshAll = useCallback(async () => {
     setLoading(true)
     try {
-      const [items] = await Promise.all([
-        fetchGroups(),
-        loadProviderOptions(),
-        loadPrices(),
-        loadUsageSummary(),
-      ])
+      const [items] = await Promise.all([fetchGroups(), loadProviderOptions(), loadUsageSummary()])
       setGroups(items)
-
-      const prevID = selectedGroupID
-      const nextID =
-        prevID && items.some((g) => g.id === prevID)
-          ? prevID
-          : (items[0]?.id ?? null)
-      setSelectedGroupID(nextID)
-
-      if (nextID) {
-        const g = items.find((x) => x.id === nextID)
-        if (g) {
-          // 同组 id 时切换组 useEffect 不会触发，必须主动重拉密钥/路由
-          await reloadGroupDetail(g)
-        }
-      } else {
-        loadSeqRef.current += 1
-        setGroupLoading(false)
-        setKeys([])
-        setKeySecrets({})
-        setRouteDrafts([])
-        setMappingRows([])
-        setModelItems([])
-        setSystemPromptRules([])
-      }
-
-      const opts = usageQueryOpts(usagePage, usagePageSize)
-      void loadUsage({ ...opts, withModels: true })
-      void refreshUsageKeys(String(opts.groupID ?? "all"), items)
-
+      // 组 id 不变时切换组的 effect 不会触发，必须主动重拉；组被删掉时由 effect 处理
+      const current = items.find((g) => g.id === selectedGroupID)
+      if (current) await reloadGroupDetail(current)
       toast.success("已刷新")
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "刷新失败")
     } finally {
       setLoading(false)
     }
-  }, [
-    fetchGroups,
-    loadPrices,
-    loadProviderOptions,
-    loadUsage,
-    loadUsageSummary,
-    refreshUsageKeys,
-    reloadGroupDetail,
-    selectedGroupID,
-    usagePage,
-    usagePageSize,
-    usageQueryOpts,
-  ])
+  }, [fetchGroups, loadProviderOptions, loadUsageSummary, reloadGroupDetail, selectedGroupID])
 
   function goUsagePage(p: number) {
     const pages = Math.max(1, usage?.pages ?? 1)
@@ -753,8 +730,8 @@ export function GatewayPage() {
 
   // 使用记录：网关组变更时刷新密钥选项（选组=排除非本组；全部=全部密钥可选）
   useEffect(() => {
-    void refreshUsageKeys(usageGroupFilter, groups)
-  }, [usageGroupFilter, groups, refreshUsageKeys])
+    if (section === "usage") void refreshUsageKeys(usageGroupFilter, groups)
+  }, [section, usageGroupFilter, groups, refreshUsageKeys])
 
   // 调度面板结局节点深链接：切到使用记录标签，把筛选一次性落好再让它自己去拉数据。
   const usageDeepLinkKeyRef = useRef<string | null>(null)
@@ -764,12 +741,11 @@ export function GatewayPage() {
     // 只在链接本身变化时应用一次，之后用户手动改筛选不该被拽回去
     if (usageDeepLinkKeyRef.current === key) return
     usageDeepLinkKeyRef.current = key
-    setMainTab("usage")
     setUsageGroupFilter(usageDeepLink.group)
     setUsageSuccessFilter(usageDeepLink.result)
     setUsageFrom(usageDeepLink.from)
     setUsageTo(usageDeepLink.to)
-    setUsageRange("")
+    setUsageRange(usageDeepLink.hasRange ? "" : DEFAULT_USAGE_RANGE)
     // 其余筛选清回默认，否则深链接会跟上一次遗留的密钥/模型筛选叠在一起
     setUsageKeyFilter("all")
     setUsageModelFilter("all")
@@ -790,13 +766,6 @@ export function GatewayPage() {
     })
   }, [usageDeepLink, loadUsage, usagePageSize])
 
-  // 调度面板深链接：先切组，再切到渠道路由标签。
-  useEffect(() => {
-    if (!targetGroupID || !groups.some((group) => group.id === targetGroupID)) return
-    if (selectedGroupID !== targetGroupID) setSelectedGroupID(targetGroupID)
-    setConfigTab("routes")
-  }, [groups, selectedGroupID, targetGroupID])
-
   // 路由详情异步加载完成后滚动定位，并短暂保留视觉高亮。
   useEffect(() => {
     if (
@@ -810,7 +779,6 @@ export function GatewayPage() {
     const highlightKey = `${targetGroupID}:${targetRouteID}`
     if (routeHighlightKeyRef.current === highlightKey) return
     routeHighlightKeyRef.current = highlightKey
-    setConfigTab("routes")
     setHighlightedRouteID(targetRouteID)
     if (routeScrollTimerRef.current !== null) window.clearTimeout(routeScrollTimerRef.current)
     if (routeHighlightTimerRef.current !== null) window.clearTimeout(routeHighlightTimerRef.current)
@@ -930,7 +898,9 @@ export function GatewayPage() {
             ...policy,
           }),
         })
-        setSelectedGroupID(g.id)
+        // 先放进列表再选中，否则在重新拉取前会短暂回落到第一个组
+        setGroups((prev) => [...prev, g])
+        updateLocation({ group: g.id, tab: "routes" })
         toast.success("已创建网关组，勾选渠道分组即可完成配置")
         setQuickSetupOpen(true)
       }
@@ -1678,58 +1648,14 @@ export function GatewayPage() {
         onApply={runQuickSetup}
       />
 
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold tracking-tight text-foreground">请求网关</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            按网关组配置密钥、路由与模型映射，统计为近 24 小时。
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <AccessInfoButton />
-          <Button variant="outline" size="sm" onClick={() => void refreshAll()} disabled={loading}>
-            <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
-            刷新
-          </Button>
-        </div>
-      </header>
-
-      <Tabs
-        value={mainTab}
-        onValueChange={(v) => setMainTab(v as MainTab)}
-        className="space-y-4"
-      >
-        <TabsList className={MAIN_TABS_LIST}>
-          <TabsTrigger value="gateway" className={MAIN_TAB}>
-            <Layers className="size-3.5" /> 网关组
-            <TabCount n={groups.length} />
-          </TabsTrigger>
-          <TabsTrigger
-            value="providers"
-            className={MAIN_TAB}
-            onClick={() => void loadProviderOptions()}
-          >
-            <Route className="size-3.5" /> 直连渠道
-            <TabCount n={providerOptions.length} />
-          </TabsTrigger>
-          <TabsTrigger value="usage" className={MAIN_TAB}>
-            <ScrollText className="size-3.5" /> 使用记录
-          </TabsTrigger>
-          <TabsTrigger value="prices" className={MAIN_TAB}>
-            <DollarSign className="size-3.5" /> 价格覆盖
-            <TabCount n={prices.length} />
-          </TabsTrigger>
-        </TabsList>
-
-        {/* ── 网关：左组列表 + 右配置 ── */}
-        <TabsContent value="gateway" className="mt-0">
-          <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
+      {section === "groups" ? (
+          <div className="grid gap-6 xl:grid-cols-[264px_minmax(0,1fr)]">
             <GroupsSidebar
               groups={groups}
               selectedGroupID={selectedGroupID}
               groupLoading={groupLoading}
               busy={busy}
-              onSelect={setSelectedGroupID}
+              onSelect={(id) => updateLocation({ group: id })}
               onCreate={openCreateGroup}
               onEdit={openEditGroup}
               onDelete={(id) => void deleteGroup(id)}
@@ -1748,13 +1674,13 @@ export function GatewayPage() {
                 <div
                   key={selectedGroup.id}
                   className={cn(
-                    "relative space-y-3 transition-opacity duration-200",
+                    "relative space-y-5 transition-opacity duration-200",
                     groupLoading ? "opacity-60" : "opacity-100",
                   )}
                 >
                   {groupLoading ? (
-                    <div className="pointer-events-none absolute inset-0 z-10 flex items-start justify-center rounded-xl bg-background/40 pt-24 backdrop-blur-[1px]">
-                      <div className="flex items-center gap-2 rounded-full border border-border bg-background/95 px-3 py-1.5 text-xs text-muted-foreground shadow-sm">
+                    <div className="pointer-events-none absolute inset-0 z-10 flex items-start justify-center rounded-xl bg-card/40 pt-24 backdrop-blur-[1px]">
+                      <div className="flex items-center gap-2 rounded-full border border-border bg-card/95 px-3 py-1.5 text-xs text-muted-foreground shadow-sm">
                         <Loader2 className="size-3.5 animate-spin text-primary" />
                         加载 {selectedGroup.name}…
                       </div>
@@ -1764,19 +1690,19 @@ export function GatewayPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="truncate text-base font-semibold">{selectedGroup.name}</h2>
+                        <h2 className="truncate text-xl font-semibold tracking-tight">{selectedGroup.name}</h2>
                         {groupLoading ? (
                           <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
                         ) : (
                           <Badge
                             variant={selectedGroup.status === "active" ? "default" : "secondary"}
-                            className="h-5 px-1.5 text-[10px]"
+                            className="h-5 px-1.5 text-[11px]"
                           >
                             {selectedGroup.status === "active" ? "启用" : "禁用"}
                           </Badge>
                         )}
                       </div>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
+                      <p className="mt-1 text-sm text-muted-foreground">
                         {[
                           selectedGroup.description?.trim(),
                           `${keys.length} 个密钥`,
@@ -1789,21 +1715,27 @@ export function GatewayPage() {
                           .join(" · ")}
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={groupLoading}
-                      onClick={() => openEditGroup(selectedGroup)}
-                    >
-                      <Pencil className="size-3.5" /> 编辑组
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button variant="ghost" size="icon-sm" onClick={() => void refreshAll()} disabled={loading} aria-label="刷新网关组" title="刷新">
+                        <RefreshCw className={cn("size-4", loading && "animate-spin")} />
+                      </Button>
+                      <AccessInfoButton />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={groupLoading}
+                        onClick={() => openEditGroup(selectedGroup)}
+                      >
+                        <Pencil className="size-3.5" /> 编辑组
+                      </Button>
+                    </div>
                   </div>
 
                   <StatTiles stat={usageSummary?.groups?.[String(selectedGroup.id)]} />
 
                   <Tabs
                     value={configTab}
-                    onValueChange={(v) => setConfigTab(v as ConfigTab)}
+                    onValueChange={(v) => updateLocation({ tab: v as ConfigTab })}
                     className={cn(
                       "space-y-3 transition-all duration-200",
                       groupLoading
@@ -1938,13 +1870,11 @@ export function GatewayPage() {
               )}
             </div>
           </div>
-        </TabsContent>
+      ) : null}
 
-        <TabsContent value="providers" className="mt-0">
-          <GatewayProvidersPanel stats={usageSummary?.providers} />
-        </TabsContent>
+      {section === "providers" ? <GatewayProvidersPanel stats={usageSummary?.providers} /> : null}
 
-        <TabsContent value="usage" className="mt-0 space-y-4">
+      {section === "usage" ? (
           <UsagePanel
             usage={usage}
             usageStats={usageStats}
@@ -1976,9 +1906,9 @@ export function GatewayPage() {
             refreshUsage={refreshUsage}
             goUsagePage={goUsagePage}
           />
-        </TabsContent>
+      ) : null}
 
-        <TabsContent value="prices" className="mt-0 space-y-4">
+      {section === "prices" ? (
           <PricesPanel
             busy={busy}
             prices={prices}
@@ -1993,8 +1923,7 @@ export function GatewayPage() {
             onEditPrice={openEditPrice}
             onDeletePrice={(p) => void deletePrice(p)}
           />
-        </TabsContent>
-      </Tabs>
+      ) : null}
 
       <ModelTestDialog
         open={modelTestOpen}
@@ -2087,27 +2016,11 @@ export function GatewayPage() {
   )
 }
 
-// 主标签：下划线样式，左对齐，不再撑满整行
-const MAIN_TABS_LIST =
-  "h-auto w-full justify-start gap-1 overflow-x-auto rounded-none border-b border-border bg-transparent p-0"
-const MAIN_TAB =
-  "relative h-9 flex-none gap-1.5 rounded-none border-0 bg-transparent px-3 text-muted-foreground shadow-none " +
-  "after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-transparent " +
-  "hover:text-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground " +
-  "data-[state=active]:shadow-none data-[state=active]:after:bg-primary dark:data-[state=active]:bg-transparent " +
-  "dark:data-[state=active]:border-transparent"
-// 组内子标签：紧凑分段按钮
-const SUB_TABS_LIST = "h-auto w-fit max-w-full flex-wrap justify-start rounded-lg bg-muted/60 p-0.5"
-const SUB_TAB = "h-7 flex-none gap-1.5 px-2.5 text-xs"
-
-function TabCount({ n }: { n: number }) {
-  if (!n) return null
-  return (
-    <span className="rounded-full bg-muted px-1.5 text-[10px] font-medium tabular-nums text-muted-foreground">
-      {n}
-    </span>
-  )
-}
+// 组内子标签：下划线样式，与渠道详情页一致
+const SUB_TABS_LIST = "h-auto w-full justify-start gap-6 rounded-none border-b border-border bg-transparent p-0"
+const SUB_TAB =
+  "h-auto flex-none gap-1.5 rounded-none border-0 border-b-2 border-transparent px-0 pt-1 pb-2.5 text-sm font-normal text-muted-foreground shadow-none hover:text-foreground " +
+  "data-[state=active]:border-brand data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-brand dark:data-[state=active]:bg-transparent"
 
 const COMPAT_ENDPOINTS = [
   { path: "/v1/chat/completions", label: "OpenAI Chat" },
@@ -2139,7 +2052,7 @@ function AccessInfoButton() {
       <PopoverContent align="end" className="w-96 space-y-3 p-3">
         <div>
           <div className="text-xs font-medium">Base URL</div>
-          <p className="text-[11px] text-muted-foreground">客户端填这个地址 + 组内密钥即可</p>
+          <p className="text-xs text-muted-foreground">客户端填这个地址 + 组内密钥即可</p>
         </div>
         {[base + "/v1", ...COMPAT_ENDPOINTS.map((e) => base + e.path)].map((url, i) => (
           <button
@@ -2154,7 +2067,7 @@ function AccessInfoButton() {
             <span className="min-w-0">
               <span className="block truncate font-mono text-xs">{url}</span>
               {i > 0 ? (
-                <span className="text-[10px] text-muted-foreground">{COMPAT_ENDPOINTS[i - 1].label}</span>
+                <span className="text-[11px] text-muted-foreground">{COMPAT_ENDPOINTS[i - 1].label}</span>
               ) : null}
             </span>
             {copied === url ? (

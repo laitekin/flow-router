@@ -509,7 +509,7 @@ function billingModeClass(mode?: string | null) {
     case "video":
       return "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
     default:
-      return "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+      return "bg-muted text-foreground/80"
   }
 }
 
@@ -521,9 +521,9 @@ function requestTypeLabel(u: GatewayUsageLog) {
 
 function requestTypeClass(u: GatewayUsageLog) {
   if (u.stream || u.request_type === 2) {
-    return "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-200"
+    return "bg-muted text-foreground/80"
   }
-  return "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+  return "bg-muted text-muted-foreground"
 }
 
 function mappingSteps(u: GatewayUsageLog): string[] {
@@ -714,7 +714,7 @@ function AttemptBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium tabular-nums",
+        "inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
         kind === "failover"
           ? "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200"
           : kind === "retry"
@@ -743,7 +743,7 @@ function StatusCell({
         <ResultBadge u={u} />
         <AttemptBadge u={u} chainTotal={chainTotal} chainIndex={chainIndex} />
         {u.status_code > 0 ? (
-          <span className="text-[11px] tabular-nums text-muted-foreground">
+          <span className="text-xs tabular-nums text-muted-foreground">
             {u.status_code}
           </span>
         ) : null}
@@ -755,20 +755,20 @@ function StatusCell({
           title="点击复制 Request ID"
           onClick={() => void copyText("Request ID", reqID)}
         >
-          <span className="shrink-0 text-[10px] text-muted-foreground">ID</span>
+          <span className="shrink-0 text-[11px] text-muted-foreground">ID</span>
           <CellText
             text={reqID}
-            className="font-mono text-[10px] text-muted-foreground group-hover/rid:text-foreground"
+            className="font-mono text-[11px] text-muted-foreground group-hover/rid:text-foreground"
           />
         </button>
       ) : null}
       {!u.success && u.error_type && u.error_type !== "client" ? (
-        <div className="text-[10px] text-muted-foreground">
+        <div className="text-[11px] text-muted-foreground">
           {errorTypeLabel(u.error_type)}
         </div>
       ) : null}
       {u.cooldown_until ? (
-        <div className="text-[10px] text-amber-700 dark:text-amber-400">
+        <div className="text-[11px] text-amber-700 dark:text-amber-400">
           冷却至 {fullDateTime(u.cooldown_until)}
         </div>
       ) : null}
@@ -789,7 +789,7 @@ function ChainTimeline({
     <div className="space-y-2 rounded-lg border border-violet-200/70 bg-violet-50/40 p-3 dark:border-violet-900/40 dark:bg-violet-950/20">
       <div className="min-w-0 text-xs font-medium text-violet-900 dark:text-violet-200">
         同请求链路 · {rows.length} 次尝试
-        <span className="ml-2 break-all font-mono text-[10px] font-normal text-muted-foreground">
+        <span className="ml-2 break-all font-mono text-[11px] font-normal text-muted-foreground">
           {rows[0]?.request_id}
         </span>
       </div>
@@ -809,7 +809,7 @@ function ChainTimeline({
           return (
             <li
               key={r.id}
-              className="min-w-0 rounded-md border bg-background/80 px-2.5 py-2 text-xs"
+              className="min-w-0 rounded-md border bg-card/80 px-2.5 py-2 text-xs"
             >
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="w-6 tabular-nums text-muted-foreground">
@@ -834,7 +834,7 @@ function ChainTimeline({
                 {canShowError ? (
                   <button
                     type="button"
-                    className="text-[11px] text-violet-700 underline-offset-2 hover:underline dark:text-violet-300"
+                    className="text-xs text-violet-700 underline-offset-2 hover:underline dark:text-violet-300"
                     onClick={() => onToggleError(r.id)}
                   >
                     {errOpen
@@ -942,19 +942,19 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
         </Button>
       </div>
       {u.error_message ? (
-        <div className="whitespace-pre-wrap break-all rounded-md border border-red-200/70 bg-background/80 px-2 py-1.5 text-red-800 dark:border-red-900/50 dark:text-red-200">
+        <div className="whitespace-pre-wrap break-all rounded-md border border-red-200/70 bg-card/80 px-2 py-1.5 text-red-800 dark:border-red-900/50 dark:text-red-200">
           {u.error_message}
         </div>
       ) : null}
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
-          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
             Request ID（同请求关联键）
           </div>
           <div className="font-mono break-all">{u.request_id || "—"}</div>
         </div>
         <div>
-          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
             尝试
           </div>
           <div>
@@ -964,11 +964,11 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
           </div>
         </div>
         <div>
-          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Upstream URL</div>
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Upstream URL</div>
           <div className="font-mono break-all">{u.upstream_url || "—"}</div>
         </div>
         <div>
-          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Route / Channel</div>
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Route / Channel</div>
           <div className="break-all">
             route #{u.route_id}
             {" · "}
@@ -977,7 +977,7 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
           </div>
         </div>
         <div>
-          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">协议</div>
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">协议</div>
           <div>
             {u.inbound_protocol || "—"} → {u.upstream_protocol || "—"}
             {u.protocol_converted ? "（已转换）" : ""}
@@ -987,16 +987,16 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
       {u.error_detail ? (
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Detail</div>
+            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Detail</div>
             <button
               type="button"
-              className="text-[10px] text-muted-foreground hover:text-foreground"
+              className="text-[11px] text-muted-foreground hover:text-foreground"
               onClick={() => void copyText("Detail", u.error_detail || "")}
             >
               复制
             </button>
           </div>
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-background/80 p-2 font-mono text-[11px] leading-4">
+          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-card/80 p-2 font-mono text-xs leading-4">
             {u.error_detail}
           </pre>
         </div>
@@ -1004,38 +1004,38 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
       {bodyPretty ? (
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
               Upstream Response Body
             </div>
             <button
               type="button"
-              className="text-[10px] text-muted-foreground hover:text-foreground"
+              className="text-[11px] text-muted-foreground hover:text-foreground"
               onClick={() => void copyText("Body", bodyPretty)}
             >
               复制
             </button>
           </div>
-          <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-background/80 p-2 font-mono text-[11px] leading-4">
+          <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-card/80 p-2 font-mono text-xs leading-4">
             {bodyPretty}
           </pre>
         </div>
       ) : null}
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
             Upstream Response Headers（完整）
           </div>
           {headersPretty ? (
             <button
               type="button"
-              className="text-[10px] text-muted-foreground hover:text-foreground"
+              className="text-[11px] text-muted-foreground hover:text-foreground"
               onClick={() => void copyText("Headers", headersPretty)}
             >
               复制
             </button>
           ) : null}
         </div>
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-background/80 p-2 font-mono text-[11px] leading-4 [overflow-wrap:anywhere]">
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-card/80 p-2 font-mono text-xs leading-4 [overflow-wrap:anywhere]">
           {headersPretty || "(none)"}
         </pre>
       </div>
@@ -1087,7 +1087,7 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
               <span className="font-medium tabular-nums text-amber-600 dark:text-amber-400" title="缓存写入">
                 写 {formatTokens(u.cache_creation_tokens)}
                 {(u.cache_creation_1h_tokens ?? 0) > 0 && (
-                  <span className="ml-1 rounded bg-orange-100 px-1 text-[10px] text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400">
+                  <span className="ml-1 rounded bg-orange-100 px-1 text-[11px] text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400">
                     1h
                   </span>
                 )}
@@ -1247,7 +1247,7 @@ function CostCell({ u }: { u: GatewayUsageLog }) {
       </div>
       {/* 副行：标准费用（未乘倍率）+ 实际折扣倍率，一眼看出这单打了几折 */}
       <div
-        className="mt-0.5 text-[11px] tabular-nums text-muted-foreground"
+        className="mt-0.5 text-xs tabular-nums text-muted-foreground"
         title="标准费用 = tokens × 模型单价（未乘倍率）；倍率 = 实收 / 标准"
       >
         标准 {money6(standard)}
@@ -1328,7 +1328,7 @@ function ModelCell({ u }: { u: GatewayUsageLog }) {
       <TooltipTrigger asChild>
         <div className="cursor-default space-y-0.5">
           <CellText text={steps[0]} className="font-medium" />
-          <div className="whitespace-nowrap text-[11px] text-muted-foreground">↳ {steps[steps.length - 1]}</div>
+          <div className="whitespace-nowrap text-xs text-muted-foreground">↳ {steps[steps.length - 1]}</div>
         </div>
       </TooltipTrigger>
       <TooltipContent side="top" className="text-xs">
@@ -1345,7 +1345,7 @@ function AccountCell({ u }: { u: GatewayUsageLog }) {
   return (
     <div className="flex flex-col gap-0.5 leading-tight">
       <span className="whitespace-nowrap font-medium">{accountLabel(u)}</span>
-      {secondary ? <span className="whitespace-nowrap text-[11px] text-muted-foreground">{secondary}</span> : null}
+      {secondary ? <span className="whitespace-nowrap text-xs text-muted-foreground">{secondary}</span> : null}
     </div>
   )
 }
@@ -1363,7 +1363,7 @@ function EndpointCell({ u }: { u: GatewayUsageLog }) {
       </div>
       {u.protocol_converted ? (
         <span
-          className="inline-flex rounded bg-violet-100 px-1.5 py-px text-[10px] font-medium text-violet-800 dark:bg-violet-900/40 dark:text-violet-200"
+          className="inline-flex rounded bg-violet-100 px-1.5 py-px text-[11px] font-medium text-violet-800 dark:bg-violet-900/40 dark:text-violet-200"
           title={`${u.inbound_protocol || "?"} → ${u.upstream_protocol || "?"}`}
         >
           协议转换
@@ -1379,7 +1379,7 @@ function GroupCell({ u }: { u: GatewayUsageLog }) {
   const sg = formatSourceGroupDisplay(u.source_group_name)
   const sourceTip = sg.tip ? sg.tip : sg.label ? `源 ${sg.label}` : undefined
   const tag = (
-    <span className="inline-flex whitespace-nowrap rounded bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200">
+    <span className="inline-flex whitespace-nowrap rounded bg-brand/8 px-2 py-0.5 text-xs font-medium text-brand">
       {groupName}
     </span>
   )
@@ -1400,7 +1400,7 @@ function GroupCell({ u }: { u: GatewayUsageLog }) {
 function DetailItem({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className="text-xs text-muted-foreground">{label}</div>
       <div className={cn("text-sm tabular-nums [overflow-wrap:anywhere]", mono && "font-mono text-xs")}>{children}</div>
     </div>
   )
@@ -1569,7 +1569,7 @@ function UsageDetailSheet({
               </Button>
             </div>
             {rawOpen ? (
-              <pre className="max-h-80 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-[11px] leading-4">{raw}</pre>
+              <pre className="max-h-80 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-xs leading-4">{raw}</pre>
             ) : null}
           </section>
         </div>
@@ -1813,14 +1813,14 @@ export function GatewayUsageTable({
                           {hasChain && !chainExpanded ? (
                             <button
                               type="button"
-                              className="mt-1 text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                              className="mt-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                               onClick={() => setChainOpen((prev) => ({ ...prev, [rid]: true }))}
                             >
                               查看全部 {chainTotal} 次尝试
                             </button>
                           ) : null}
                           {!u.success && !isClientDisconnectResult(u) && u.error_message ? (
-                            <div className="mt-0.5 max-w-[14rem] truncate text-[11px] text-red-700 dark:text-red-300" title={u.error_message}>
+                            <div className="mt-0.5 max-w-[14rem] truncate text-xs text-red-700 dark:text-red-300" title={u.error_message}>
                               {u.error_message}
                             </div>
                           ) : null}

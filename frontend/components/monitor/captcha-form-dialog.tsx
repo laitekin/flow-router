@@ -169,7 +169,7 @@ export function CaptchaFormDialog({ open, onOpenChange, config }: CaptchaFormDia
               required={!isEdit}
               disabled={submitting}
             />
-            <p className="text-[11px] text-muted-foreground">{"从打码平台后台获取，加密存储后不会回显。"}</p>
+            <p className="text-xs text-muted-foreground">{"从打码平台后台获取，加密存储后不会回显。"}</p>
           </div>
 
           <div className="space-y-1.5">

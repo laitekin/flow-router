@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react"
 import { apiFetch } from "@/lib/api"
 import { useRefreshTick } from "@/lib/refresh-context"
+import { buildChannelRouteRefs, type ChannelRouteRef } from "@/components/monitor/channel-list-utils"
 import type {
   AppVersion,
   BalanceAlertStatus,
+  BalanceSnapshot,
   BalanceTrendPoint,
   CaptchaConfig,
   Channel,
@@ -17,7 +19,10 @@ import type {
   GatewayDispatchFlow,
   GatewayDispatchTrends,
   GatewayDispatchWindow,
+  GatewayGroup,
+  GatewayRoute,
   GatewayUsageStats,
+  GatewayUsageSummary,
   NotificationChannel,
   NotificationLogPage,
   RateChangeLogPage,
@@ -208,14 +213,14 @@ export function useChannelsPage(page = 1, pageSize = 9) {
   return useApi<ChannelPage>(`/channels?page=${page}&page_size=${pageSize}`)
 }
 
-export function useChannelRates(channelID: number | null, onlyWithKeys = false) {
+export function useChannelRates(channelID: number | null, onlyWithKeys = false, watchRefresh = true) {
   const path =
     channelID == null
       ? null
       : onlyWithKeys
         ? `/channels/${channelID}/rates?only_with_keys=1`
         : `/channels/${channelID}/rates`
-  return useApi<RateSnapshot[]>(path)
+  return useApi<RateSnapshot[]>(path, watchRefresh)
 }
 
 // useMultiChannelRates 把多个上游渠道的倍率分组拉回来合并去重，
@@ -293,4 +298,49 @@ export function useCaptchaConfigs(enabled = true) {
 
 export function useSystemConfig() {
   return useApi<SystemConfigResponse>("/settings/config")
+}
+
+/** 余额采样默认 15 分钟一次，700 个点约覆盖 7 天。 */
+export function useChannelBalanceHistory(channelID: number, limit = 700) {
+  return useApi<BalanceSnapshot[]>(`/channels/${channelID}/balance-history?limit=${limit}`)
+}
+
+export function useGatewayUsageSummary() {
+  return useApi<GatewayUsageSummary>("/gateway/stats/summary?window=24h")
+}
+
+/**
+ * 反查每个监控渠道被哪些网关路由引用。后端没有聚合接口，只能逐组拉路由，
+ * 而路由配置很少变化，所以每 4 个刷新周期（约 2 分钟）才重拉一次。
+ */
+export function useChannelRouteRefs() {
+  const [refs, setRefs] = useState<Map<number, ChannelRouteRef[]> | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const tick = Math.floor(useRefreshTick() / 4)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      // 注意：这两个接口返回 { items }，apiFetch 只解包 { data }
+      const { items } = await fetchShared<{ items: GatewayGroup[] | null }>("/gateway/groups", cacheKey("refs:/gateway/groups", tick, 0))
+      const entries = await Promise.all(
+        (items ?? []).map(async (group) => {
+          const path = `/gateway/groups/${group.id}/routes`
+          const res = await fetchShared<{ items: GatewayRoute[] | null }>(path, cacheKey(`refs:${path}`, tick, 0))
+          return { group, routes: res.items ?? [] }
+        }),
+      )
+      if (cancelled) return
+      setRefs(buildChannelRouteRefs(entries))
+      setError(null)
+    }
+    load().catch((e: Error) => {
+      if (!cancelled) setError(e.message || "加载网关路由失败")
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [tick])
+
+  return { refs, error }
 }

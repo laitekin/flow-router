@@ -3,23 +3,22 @@
 import { useEffect, useMemo, useState } from "react"
 import { ArrowDownRight, ArrowUpRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Panel } from "@/components/ui/panel"
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { apiFetch } from "@/lib/api"
 import type { RateChangeLog, RateChangeLogPage } from "@/lib/api-types"
-import { channelTypeLabel, formatRatio, ratioDelta, relativeTime, shortTime } from "@/lib/format"
+import { formatRatio, ratioDelta, relativeTime } from "@/lib/format"
 import { useChannels, useDashboardSummary } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 const DIALOG_SIZE = 20
 
-export function MultiplierChanges({ bare = false, title }: { bare?: boolean; title?: string } = {}) {
+export function MultiplierChanges({ limit = 6 }: { limit?: number }) {
   const summary = useDashboardSummary()
   const channels = useChannels()
   const [detailOpen, setDetailOpen] = useState(false)
@@ -81,47 +80,26 @@ export function MultiplierChanges({ bare = false, title }: { bare?: boolean; tit
     setDetailOpen(true)
   }
 
-  const list = summary.loading ? (
-    <p className={cn("text-xs text-muted-foreground", bare ? "px-1 py-3" : "px-6 py-6")}>{"加载中…"}</p>
-  ) : items.length === 0 ? (
-    <p className={cn("text-xs text-muted-foreground", bare ? "px-1 py-3" : "px-6 py-6")}>{"暂无倍率变动记录"}</p>
-  ) : (
-    <ScrollArea type="hover" className={bare ? "h-full" : "max-h-80 lg:h-full lg:max-h-none"}>
-      <ul className="divide-y divide-border">
-        {items.map((item) => (
-          <MultiplierChangeRow key={item.id} item={item} channelMap={channelMap} compact={bare} />
-        ))}
-      </ul>
-    </ScrollArea>
-  )
-
   return (
     <>
-      {bare ? (
-        <div className="flex h-full min-h-0 flex-col">
-          <div className="mb-1.5 flex h-6 shrink-0 items-center justify-between">
-            <h3 className="text-xs font-semibold">{title ?? "最近倍率变动"}</h3>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] text-muted-foreground">{items.length > 0 ? `${items.length} 条` : ""}</span>
-              <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[10px]" onClick={openDetail}>{"查看更多"}</Button>
-            </div>
-          </div>
-          <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-border/70 bg-muted/20">{list}</div>
-        </div>
-      ) : (
-      <Card className="min-h-0 overflow-hidden border border-border py-4 shadow-none lg:h-100 sm:py-6">
-        <CardHeader className="flex shrink-0 flex-row items-center justify-between px-4 pb-2 sm:px-6">
-          <CardTitle className="text-base font-semibold">{"最近倍率变动"}</CardTitle>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-muted-foreground">{items.length > 0 ? `${items.length} 条` : ""}</span>
-            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={openDetail}>
-              {"查看更多"}
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="min-h-0 flex-1 px-0">{list}</CardContent>
-      </Card>
-      )}
+      <Panel
+        title="最近倍率变动"
+        action={
+          <Button size="sm" variant="ghost" className="-mr-2 h-7 px-2 text-xs text-muted-foreground" onClick={openDetail}>
+            查看全部
+          </Button>
+        }
+      >
+        {items.length === 0 ? (
+          <p className="px-5 py-10 text-center text-sm text-muted-foreground">{summary.loading ? "加载中…" : "暂无倍率变动记录"}</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {items.slice(0, limit).map((item) => (
+              <MultiplierChangeRow key={item.id} item={item} channelMap={channelMap} />
+            ))}
+          </ul>
+        )}
+      </Panel>
 
       <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
         <DialogContent className="max-h-[85vh] overflow-hidden sm:max-w-3xl">
@@ -139,7 +117,7 @@ export function MultiplierChanges({ bare = false, title }: { bare?: boolean; tit
           >
             <ul className="divide-y divide-border">
               {feed.map((item) => (
-                <MultiplierChangeRow key={item.id} item={item} channelMap={channelMap} compact />
+                <MultiplierChangeRow key={item.id} item={item} channelMap={channelMap} />
               ))}
               {feedLoading && feed.length === 0 ? (
                 <li className="px-4 py-6 text-sm text-muted-foreground">{"加载中…"}</li>
@@ -172,72 +150,36 @@ export function MultiplierChanges({ bare = false, title }: { bare?: boolean; tit
   )
 }
 
-function MultiplierChangeRow({
+export function MultiplierChangeRow({
   item,
   channelMap,
-  compact = false,
 }: {
   item: RateChangeLog
-  channelMap: Map<number, { name: string; type: string }>
-  compact?: boolean
+  /** 不传则不显示渠道名（用于单渠道页面） */
+  channelMap?: Map<number, { name: string; type: string }>
 }) {
-  const ch = channelMap.get(item.channel_id)
   const delta = ratioDelta(item.old_ratio, item.new_ratio)
   const isUp = delta.direction === "up"
-  const chType = ch?.type ?? ""
+  const Icon = isUp ? ArrowUpRight : ArrowDownRight
 
   return (
-    <li className={cn("flex items-start gap-2.5 sm:gap-3", compact ? "px-4 py-3" : "px-4 py-3.5 sm:px-6")}>
-      <div className="flex flex-col items-center gap-0.5 pt-1">
-        <span className={cn("size-2 rounded-full", isUp ? "bg-danger" : "bg-success")} />
-      </div>
-      <div className="shrink-0 text-[11px] leading-relaxed text-muted-foreground sm:text-xs">
-        <p>{relativeTime(item.changed_at)}</p>
-        <p>{shortTime(item.changed_at)}</p>
-      </div>
-
+    <li className="flex items-center gap-4 px-5 py-3">
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="truncate text-sm font-semibold text-foreground">{item.model_name}</span>
-          <span
-            className={cn(
-              "inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset",
-              chType === "newapi"
-                ? "bg-brand/10 text-brand ring-brand/20"
-                : "bg-foreground/5 text-foreground ring-border",
-            )}
-          >
-            {ch?.name ?? `#${item.channel_id}`}
-            {chType ? <span className="ml-1 opacity-60">{channelTypeLabel(chType)}</span> : null}
-          </span>
-        </div>
-        <div className="mt-1.5 flex items-center text-xs">
-          <div>
-            <span className="text-muted-foreground">{"倍率"}</span>
-            <p className="mt-0.5 tabular-nums">
-              <span className="text-muted-foreground">
-                {formatRatio(item.old_ratio)}
-              </span>
-              <span className="mx-1 text-muted-foreground">{"→"}</span>
-              <span className={cn("font-medium", isUp ? "text-danger" : "text-success")}>
-                {formatRatio(item.new_ratio)}
-              </span>
-            </p>
-          </div>
-        </div>
+        <p className="truncate text-sm font-medium">{item.model_name}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {channelMap ? `${channelMap.get(item.channel_id)?.name ?? `渠道 #${item.channel_id}`} · ` : ""}
+          {relativeTime(item.changed_at)}
+        </p>
       </div>
-
-      <div className="shrink-0 pt-0.5">
-        <span
-          className={cn(
-            "inline-flex items-center gap-0.5 rounded-md px-2 py-1 text-xs font-semibold",
-            isUp ? "bg-danger/10 text-danger" : "bg-success/10 text-success",
-          )}
-        >
-          {isUp ? <ArrowUpRight className="size-3" /> : <ArrowDownRight className="size-3" />}
-          {delta.pct}
-        </span>
-      </div>
+      <p className="shrink-0 text-sm tabular-nums">
+        <span className="text-muted-foreground">{formatRatio(item.old_ratio)} → </span>
+        <span className="font-medium">{formatRatio(item.new_ratio)}</span>
+      </p>
+      {/* 倍率上涨 = 成本变高，用红色；下降用绿色 */}
+      <span className={cn("inline-flex w-18 shrink-0 items-center justify-end gap-0.5 text-sm font-medium tabular-nums", isUp ? "text-danger" : "text-success")}>
+        <Icon className="size-3.5" />
+        {delta.pct}
+      </span>
     </li>
   )
 }

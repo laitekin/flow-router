@@ -162,7 +162,7 @@ function UsageKeyCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="h-9 w-full justify-between bg-background px-3 font-normal"
+          className="h-9 w-full justify-between bg-card px-3 font-normal"
         >
           <span className="min-w-0 truncate text-left">{label}</span>
           <ChevronsUpDown className="ml-2 size-3.5 shrink-0 opacity-50" />
@@ -217,13 +217,13 @@ function UsageKeyCombobox({
                           {k.name}
                         </span>
                         {groupLabel ? (
-                          <span className="shrink-0 text-[11px] leading-tight text-muted-foreground">
+                          <span className="shrink-0 text-xs leading-tight text-muted-foreground">
                             {groupLabel}
                           </span>
                         ) : null}
                       </div>
                       {k.key_prefix ? (
-                        <div className="truncate font-mono text-[11px] leading-tight text-muted-foreground">
+                        <div className="truncate font-mono text-xs leading-tight text-muted-foreground">
                           {k.key_prefix}
                         </div>
                       ) : null}
@@ -242,7 +242,7 @@ function UsageKeyCombobox({
                     <div className="truncate text-sm leading-tight">
                       使用自定义
                     </div>
-                    <div className="truncate font-mono text-[11px] leading-tight text-muted-foreground">
+                    <div className="truncate font-mono text-xs leading-tight text-muted-foreground">
                       {customResolved.label}
                     </div>
                   </div>
@@ -445,7 +445,7 @@ export function UsagePanel({
         {tile.hint ? (
           <div
             className={cn(
-              "truncate text-[11px] tabular-nums text-muted-foreground",
+              "truncate text-xs tabular-nums text-muted-foreground",
               tile.hintClass,
             )}
             title={tile.hint}
@@ -479,7 +479,7 @@ export function UsagePanel({
               runQuery({ groupID: v, keyID: "all" })
             }}
           >
-            <SelectTrigger className="h-9 w-full bg-background">
+            <SelectTrigger className="h-9 w-full bg-card">
               <SelectValue placeholder="全部网关组" />
             </SelectTrigger>
             <SelectContent>
@@ -517,7 +517,7 @@ export function UsagePanel({
               runQuery({ model: v })
             }}
           >
-            <SelectTrigger className="h-9 w-full bg-background">
+            <SelectTrigger className="h-9 w-full bg-card">
               <SelectValue placeholder="全部模型" />
             </SelectTrigger>
             <SelectContent>
@@ -526,7 +526,7 @@ export function UsagePanel({
                 <SelectItem key={m.model} value={m.model}>
                   <span className="flex w-full items-center justify-between gap-3">
                     <span className="truncate font-mono text-xs">{m.model}</span>
-                    <span className="text-[10px] tabular-nums text-muted-foreground">
+                    <span className="text-[11px] tabular-nums text-muted-foreground">
                       {m.count}
                     </span>
                   </span>
@@ -546,7 +546,7 @@ export function UsagePanel({
               runQuery({ success: v })
             }}
           >
-            <SelectTrigger className="h-9 w-full bg-background">
+            <SelectTrigger className="h-9 w-full bg-card">
               <SelectValue placeholder="全部结果" />
             </SelectTrigger>
             <SelectContent>
@@ -574,7 +574,7 @@ export function UsagePanel({
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              className="h-9 w-full bg-background pl-8 font-mono text-xs"
+              className="h-9 w-full bg-card pl-8 font-mono text-xs"
               placeholder="部分匹配，回车查询"
               value={usageRequestIDFilter}
               onChange={(e) => setUsageRequestIDFilter(e.target.value)}
@@ -588,16 +588,16 @@ export function UsagePanel({
 
       <div className="flex flex-wrap items-end justify-between gap-3 border-t border-border/60 pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-md border bg-background p-0.5">
+          <div className="inline-flex rounded-md border bg-card p-0.5">
             {USAGE_RANGE_PRESETS.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 disabled={usageLoading}
                 className={cn(
-                  "h-7 rounded px-2.5 text-xs transition-colors disabled:opacity-50",
+                  "h-7 rounded px-2 text-xs whitespace-nowrap sm:px-2.5 transition-colors disabled:opacity-50",
                   usageRange === p.id
-                    ? "bg-primary text-primary-foreground shadow-sm"
+                    ? "bg-accent font-medium text-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
                 onClick={() => applyRange(p.id)}
@@ -612,7 +612,7 @@ export function UsagePanel({
               step={1}
               aria-label="开始时间"
               className={cn(
-                "h-8 w-full bg-background font-mono text-xs sm:w-[13.5rem]",
+                "h-8 w-full bg-card font-mono text-xs sm:w-[13.5rem]",
                 !usageRange && "border-primary/60",
               )}
               value={usageFrom}
@@ -627,7 +627,7 @@ export function UsagePanel({
               step={1}
               aria-label="结束时间"
               className={cn(
-                "h-8 w-full bg-background font-mono text-xs sm:w-[13.5rem]",
+                "h-8 w-full bg-card font-mono text-xs sm:w-[13.5rem]",
                 !usageRange && "border-primary/60",
               )}
               value={usageTo}

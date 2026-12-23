@@ -66,7 +66,7 @@ export function ModelBenchPicker({
                   {value ?? "选择模型…"}
                 </span>
                 {current && !current.saved ? (
-                  <Badge variant="outline" className="shrink-0 border-amber-500/50 px-1.5 py-0 text-[10px] font-normal text-amber-700 dark:text-amber-400">
+                  <Badge variant="outline" className="shrink-0 border-amber-500/50 px-1.5 py-0 text-[11px] font-normal text-amber-700 dark:text-amber-400">
                     未同步
                   </Badge>
                 ) : null}
@@ -112,10 +112,10 @@ export function ModelBenchPicker({
                     <Check className={cn("size-3.5 shrink-0", m.item.id === value ? "opacity-100" : "opacity-0")} />
                     <span className="min-w-0 flex-1 truncate font-mono" title={m.item.id}>{m.item.id}</span>
                     {m.saved ? null : (
-                      <span className="shrink-0 text-[10px] text-amber-700 dark:text-amber-400">未同步</span>
+                      <span className="shrink-0 text-[11px] text-amber-700 dark:text-amber-400">未同步</span>
                     )}
                     {m.reportedBy.length ? (
-                      <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground" title="上报该模型的路由数">
+                      <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground" title="上报该模型的路由数">
                         {m.reportedBy.length} 路由
                       </span>
                     ) : null}
@@ -123,7 +123,7 @@ export function ModelBenchPicker({
                 </li>
               ))}
               {filtered.length > shown.length ? (
-                <li className="px-3 py-2 text-center text-[11px] text-muted-foreground">
+                <li className="px-3 py-2 text-center text-xs text-muted-foreground">
                   还有 {filtered.length - shown.length} 个，继续输入以缩小范围
                 </li>
               ) : null}
@@ -131,26 +131,26 @@ export function ModelBenchPicker({
           </PopoverContent>
         </Popover>
 
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {models.length} 个模型{unsyncedCount ? ` · ${unsyncedCount} 个未同步` : ""}
         </span>
-        <Button size="sm" variant="ghost" className="h-8 px-2 text-[11px]" disabled={loading} onClick={onRefresh} title="重新读取各路由的 /v1/models">
+        <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={loading} onClick={onRefresh} title="重新读取各路由的 /v1/models">
           {loading ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />} 刷新路由模型
         </Button>
       </div>
 
       {current && !current.saved ? (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           该模型尚未同步到分组，只在上报它的路由上测试；测试不会写入分组配置。
         </p>
       ) : null}
 
       {error ? (
-        <p role="alert" className="flex items-start gap-1.5 text-[11px] text-destructive">
+        <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" /> 读取路由模型失败：{error}（仍可测试已保存的模型）
         </p>
       ) : failedRoutes.length ? (
-        <details className="rounded-md border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-[11px]">
+        <details className="rounded-md border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-xs">
           <summary className="cursor-pointer select-none text-amber-800 dark:text-amber-300">
             <AlertTriangle className="mr-1 inline size-3 align-[-2px]" />
             {failedRoutes.length} 条路由未能拉取模型，其他路由的模型仍可选

@@ -1,5 +1,6 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react"
-import { Check, ChevronDown, Loader2, Play, Plus, Trash2, Zap } from "lucide-react"
+import { Link } from "react-router-dom"
+import { ArrowUpRight, Check, ChevronDown, Loader2, Play, Plus, Trash2, Zap } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -27,9 +28,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { formatDurationMS, formatRatio } from "@/lib/format"
+import { formatDurationMS, formatRatio, money } from "@/lib/format"
 import { StatLine, SUMMARY_WINDOW_LABEL } from "./usage-stat"
 import type {
+  Channel,
   GatewayProviderOption,
   GatewayRateConvertMode,
   GatewayRoute,
@@ -156,7 +158,7 @@ function RouteUserAgentSelect({
                 }}
               >
                 <span className="font-medium leading-none">{opt.label}</span>
-                <span className="mt-0.5 text-[11px] leading-snug font-normal text-muted-foreground">
+                <span className="mt-0.5 text-xs leading-snug font-normal text-muted-foreground">
                   {opt.description}
                 </span>
                 {selected ? (
@@ -183,7 +185,7 @@ function RouteUserAgentSelect({
                 e.stopPropagation()
               }}
             />
-            <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
+            <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
               回车或点击外部关闭
             </p>
           </div>
@@ -222,6 +224,11 @@ type RoutesPanelProps = {
   highlightedRouteID?: number | null
   /** 各路由 24h 用量（按尝试计，key 为路由 id） */
   stats?: Record<string, GatewayUsageStat>
+}
+
+function channelLinkTitle(channel?: Pick<Channel, "name"> & Partial<Channel>) {
+  if (!channel) return "打开渠道详情"
+  return `打开 ${channel.name} · 余额 ${money(channel.last_balance)}${channel.last_error ? " · 登录失败" : ""}`
 }
 
 export function RoutesPanel({
@@ -303,7 +310,7 @@ export function RoutesPanel({
       </div>
       <div className="flex-1" />
       {onQuickSetup ? (
-        <Button size="sm" className="h-9" onClick={onQuickSetup} disabled={busy}>
+        <Button size="sm" variant="outline" className="h-9" onClick={onQuickSetup} disabled={busy}>
           <Zap className="size-3.5" /> 快速配置
         </Button>
       ) : null}
@@ -333,7 +340,7 @@ export function RoutesPanel({
         <Play className="size-3.5" /> 确保上游密钥
       </Button>
     </div>
-    <p className="text-[11px] leading-5 text-muted-foreground">
+    <p className="text-xs leading-5 text-muted-foreground">
       列表顺序 = 尝试顺序：按账号计费倍率
       {rateSort === "desc" ? "从高到低" : "从低到高"}
       排列。同倍率的路由是同一档（
@@ -414,9 +421,9 @@ export function RoutesPanel({
                       }
                     />
                     {tierEntry && tierEntry.tierSize > 1 ? (
-                      <span className="text-[10px] tabular-nums text-muted-foreground">{Math.round(tierEntry.share * 100)}%</span>
+                      <span className="text-[11px] tabular-nums text-muted-foreground">{Math.round(tierEntry.share * 100)}%</span>
                     ) : (
-                      <span className="text-[10px] tabular-nums text-muted-foreground/60">{order + 1}</span>
+                      <span className="text-[11px] tabular-nums text-muted-foreground/60">{order + 1}</span>
                     )}
                   </div>
                 </TableCell>
@@ -425,22 +432,22 @@ export function RoutesPanel({
                     <div className="space-y-0.5">
                       {isRouteTempPaused(r.temp_unschedulable_until) ||
                       hasRouteCooldown(cooldown) ? (
-                        <div className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                        <div className="text-xs font-medium text-red-600 dark:text-red-400">
                           冷却中 · 本次跳过
                         </div>
                       ) : r.enabled === false ? (
-                        <div className="text-[11px] text-muted-foreground">已停用</div>
+                        <div className="text-xs text-muted-foreground">已停用</div>
                       ) : null}
                       <StatLine stat={stats?.[String(r.id)]} showCost={false} />
                       {stats?.[String(r.id)]?.avg_first_token_ms != null ? (
-                        <div className="text-[11px] tabular-nums text-muted-foreground">
+                        <div className="text-xs tabular-nums text-muted-foreground">
                           首字 {formatDurationMS(stats[String(r.id)].avg_first_token_ms)} · 费用 $
                           {stats[String(r.id)].cost.toFixed(2)}
                         </div>
                       ) : null}
                     </div>
                   ) : (
-                    <span className="text-[11px] text-muted-foreground">保存后统计</span>
+                    <span className="text-xs text-muted-foreground">保存后统计</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -521,6 +528,7 @@ export function RoutesPanel({
                       </SelectContent>
                     </Select>
                   ) : (
+                    <div className="flex items-center gap-1">
                     <Select
                       value={chId ? String(chId) : ""}
                       onValueChange={(v) => {
@@ -551,6 +559,14 @@ export function RoutesPanel({
                         ))}
                       </SelectContent>
                     </Select>
+                      {chId > 0 ? (
+                        <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground">
+                          <Link to={`/channels/${chId}`} aria-label="打开渠道详情" title={channelLinkTitle(channelList.find((ch) => ch.id === chId))}>
+                            <ArrowUpRight className="size-4" />
+                          </Link>
+                        </Button>
+                      ) : null}
+                    </div>
                   )}
                 </TableCell>
                 <TableCell>
@@ -620,7 +636,7 @@ export function RoutesPanel({
                               {g.model_name} · {formatRatio(g.ratio)}
                             </span>
                             {g.description ? (
-                              <span className="max-w-96 whitespace-normal break-words text-[11px] text-muted-foreground">
+                              <span className="max-w-96 whitespace-normal break-words text-xs text-muted-foreground">
                                 {g.description}
                               </span>
                             ) : null}

@@ -1,19 +1,16 @@
-import { lazy, Suspense } from "react"
-import { LoadBoundary, LoadingPanel } from "@/components/load-boundary"
-import { OverviewPanel } from "@/components/monitor/overview-panel"
-import { ChannelCards } from "@/components/monitor/channel-cards"
+import { AttentionPanel } from "@/components/monitor/attention-panel"
 import { BottomPanels } from "@/components/monitor/bottom-panels"
-const DispatchHealthPanel = lazy(() => import("@/components/monitor/dispatch-health-panel").then((m) => ({ default: m.DispatchHealthPanel })))
+import { MultiplierChanges } from "@/components/monitor/multiplier-changes"
+import { OverviewPanel } from "@/components/monitor/overview-panel"
 
-export default function Page() {
+export default function DashboardPage() {
   return (
     <>
       <OverviewPanel />
-
-      <LoadBoundary><Suspense fallback={<LoadingPanel label="调度图加载中…" />}><DispatchHealthPanel /></Suspense></LoadBoundary>
-
-      <ChannelCards />
-
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <AttentionPanel />
+        <MultiplierChanges />
+      </div>
       <BottomPanels />
     </>
   )

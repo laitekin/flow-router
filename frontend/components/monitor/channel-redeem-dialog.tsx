@@ -2,13 +2,13 @@
 
 import { useEffect, useState, type FormEvent } from "react"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+  Surface,
+  SurfaceContent,
+  SurfaceDescription,
+  SurfaceFooter,
+  SurfaceHeader,
+  SurfaceTitle,
+} from "@/components/ui/surface"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
@@ -22,6 +22,8 @@ interface ChannelRedeemDialogProps {
   onOpenChange: (v: boolean) => void
   channel: Channel | null
   onSuccess?: (result: ChannelRedeemResult) => void
+  /** 平铺在页面里而不是弹窗；open 应恒为 true */
+  embedded?: boolean
 }
 
 export function ChannelRedeemDialog({
@@ -29,6 +31,7 @@ export function ChannelRedeemDialog({
   onOpenChange,
   channel,
   onSuccess,
+  embedded,
 }: ChannelRedeemDialogProps) {
   const [code, setCode] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -40,7 +43,7 @@ export function ChannelRedeemDialog({
       setCode("")
       setError(null)
     }
-  }, [open, channel])
+  }, [open, channel?.id])
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -53,6 +56,7 @@ export function ChannelRedeemDialog({
         body: JSON.stringify({ code }),
       })
       onSuccess?.(result)
+      setCode("")
       onOpenChange(false)
       refresh()
     } catch (e) {
@@ -64,14 +68,14 @@ export function ChannelRedeemDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>兑换码</DialogTitle>
-          <DialogDescription>
+    <Surface embedded={embedded} open={open} onOpenChange={onOpenChange}>
+      <SurfaceContent className="sm:max-w-md">
+        <SurfaceHeader>
+          <SurfaceTitle>兑换码</SurfaceTitle>
+          <SurfaceDescription>
             {channel ? `${channel.name} · ${channelTypeLabel(channel.type)}` : "输入兑换码后立即在线兑换。"}
-          </DialogDescription>
-        </DialogHeader>
+          </SurfaceDescription>
+        </SurfaceHeader>
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="space-y-1.5">
@@ -84,7 +88,7 @@ export function ChannelRedeemDialog({
               required
               disabled={submitting}
             />
-            <p className="text-[11px] text-muted-foreground">区分大小写，提交后会直接调用上游在线兑换接口。</p>
+            <p className="text-xs text-muted-foreground">区分大小写，提交后会直接调用上游在线兑换接口。</p>
           </div>
 
           {error ? (
@@ -93,16 +97,18 @@ export function ChannelRedeemDialog({
             </p>
           ) : null}
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-              取消
-            </Button>
+          <SurfaceFooter>
+            {embedded ? null : (
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+                取消
+              </Button>
+            )}
             <Button type="submit" disabled={submitting || !code.trim()}>
               {submitting ? "兑换中…" : "立即兑换"}
             </Button>
-          </DialogFooter>
+          </SurfaceFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </SurfaceContent>
+    </Surface>
   )
 }

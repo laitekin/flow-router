@@ -1,6 +1,7 @@
 "use client"
 
 import { Fragment, useEffect, useState } from "react"
+import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import {
   AlertTriangle,
@@ -69,10 +70,12 @@ const eventMeta: Record<NotificationEvent, { icon: LucideIcon; cls: string }> = 
   subscription_expiring: { icon: Clock3, cls: "text-warning" },
 }
 
-const FEED_PREVIEW_SIZE = 10
+const FEED_PREVIEW_SIZE = 6
+const FEED_PAGE_SIZE = 30
 const FEED_DIALOG_SIZE = 20
 
-export function AlertFeed() {
+/** full：用于独立页面，不限高、条数更多；否则是仪表盘上的预览，「查看全部」跳到 /alerts。 */
+export function AlertFeed({ full = false }: { full?: boolean }) {
   const [detailOpen, setDetailOpen] = useState(false)
   const [page, setPage] = useState(1)
   const [feed, setFeed] = useState<NotificationLog[]>([])
@@ -82,7 +85,7 @@ export function AlertFeed() {
   })
   const [feedLoading, setFeedLoading] = useState(false)
   const [feedError, setFeedError] = useState<string | null>(null)
-  const preview = useNotificationLogs(1, FEED_PREVIEW_SIZE)
+  const preview = useNotificationLogs(1, full ? FEED_PAGE_SIZE : FEED_PREVIEW_SIZE)
   const items = preview.data?.items ?? []
 
   function loadNextPage() {
@@ -130,30 +133,38 @@ export function AlertFeed() {
 
   return (
     <>
-      <Card className="border border-border py-4 shadow-none lg:h-100 sm:py-6">
-        <CardHeader className="flex shrink-0 flex-col gap-2 px-4 pb-2 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <CardTitle className="text-base font-semibold">{"告警动态"}</CardTitle>
-          <div className="flex items-center gap-3 self-start sm:self-auto">
+      <Card className="gap-0 overflow-hidden py-0">
+        <CardHeader className="flex h-13 shrink-0 items-center justify-between border-b border-border px-5 py-0 [.border-b]:pb-0">
+          <CardTitle className="text-sm font-semibold">{"告警动态"}</CardTitle>
+          <div className="flex items-center gap-3 ">
             <span className="text-xs text-muted-foreground">
               {preview.data?.total ? `共 ${preview.data.total} 条` : ""}
             </span>
-            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={openDetail}>
-              {"查看更多"}
-            </Button>
+            {full ? (
+              preview.data?.total && preview.data.total > items.length ? (
+                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={openDetail}>
+                  {"查看更多"}
+                </Button>
+              ) : null
+            ) : (
+              <Button asChild size="sm" variant="ghost" className="-mr-2 h-7 px-2 text-xs text-muted-foreground">
+                <Link to="/alerts">{"查看全部"}</Link>
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent className="min-h-0 flex-1 px-0">
           {preview.loading ? (
-            <p className="px-6 py-4 text-xs text-muted-foreground">{"加载中…"}</p>
+            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{"加载中…"}</p>
           ) : items.length === 0 ? (
-            <p className="px-6 py-4 text-xs text-muted-foreground">{"暂无告警记录"}</p>
+            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{"暂无告警记录"}</p>
           ) : (
-            <div className="max-h-80 overflow-y-auto overscroll-contain lg:h-full lg:max-h-none">
+            <div className="min-h-0">
               <ul className="divide-y divide-border">
                 {items.map((a) => {
                   const meta = eventMeta[a.event] ?? { icon: AlertTriangle, cls: "text-muted-foreground" }
                   return (
-                    <li key={a.id} className="px-4 py-3 sm:px-6">
+                    <li key={a.id} className="px-4 py-3 sm:px-5">
                       <div className="flex min-w-0 items-start gap-2.5">
                         <meta.icon className={cn("size-4 shrink-0", meta.cls)} />
                         <div className="min-w-0 flex-1">
@@ -256,9 +267,9 @@ export function AlertFeed() {
   )
 }
 
-export function UpstreamAnnouncements() {
+export function UpstreamAnnouncements({ full = false }: { full?: boolean }) {
   const summary = useDashboardSummary()
-  const preview = useAnnouncements(1, FEED_PREVIEW_SIZE)
+  const preview = useAnnouncements(1, full ? FEED_PAGE_SIZE : FEED_PREVIEW_SIZE)
   const [active, setActive] = useState<UpstreamAnnouncement | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [page, setPage] = useState(1)
@@ -320,27 +331,33 @@ export function UpstreamAnnouncements() {
 
   return (
     <>
-      <Card className="border border-border py-4 shadow-none lg:h-100 sm:py-6">
-        <CardHeader className="flex shrink-0 flex-col gap-2 px-4 pb-2 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <CardTitle className="text-base font-semibold">{"上游公告"}</CardTitle>
-          <div className="flex items-center gap-3 self-start sm:self-auto">
+      <Card className="gap-0 overflow-hidden py-0">
+        <CardHeader className="flex h-13 shrink-0 items-center justify-between border-b border-border px-5 py-0 [.border-b]:pb-0">
+          <CardTitle className="text-sm font-semibold">{"上游公告"}</CardTitle>
+          <div className="flex items-center gap-3 ">
             <span className="text-xs text-muted-foreground">
               {preview.data?.total ? `共 ${preview.data.total} 条` : ""}
             </span>
-            {preview.data?.total && preview.data.total > items.length ? (
-              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={openDetail}>
-                {"查看更多"}
+            {full ? (
+              preview.data?.total && preview.data.total > items.length ? (
+                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={openDetail}>
+                  {"查看更多"}
+                </Button>
+              ) : null
+            ) : (
+              <Button asChild size="sm" variant="ghost" className="-mr-2 h-7 px-2 text-xs text-muted-foreground">
+                <Link to="/alerts">{"查看全部"}</Link>
               </Button>
-            ) : null}
+            )}
           </div>
         </CardHeader>
         <CardContent className="min-h-0 flex-1 px-0">
           {preview.loading ? (
-            <p className="px-6 py-4 text-xs text-muted-foreground">{"加载中…"}</p>
+            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{"加载中…"}</p>
           ) : items.length === 0 ? (
-            <p className="px-6 py-4 text-xs text-muted-foreground">{"暂无上游公告"}</p>
+            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{"暂无上游公告"}</p>
           ) : (
-            <div className="max-h-80 overflow-y-auto overscroll-contain lg:h-full lg:max-h-none">
+            <div className="min-h-0">
               <ul className="divide-y divide-border">
                 {items.map((item) => {
                   const ch = channelByID.get(item.channel_id)
@@ -350,14 +367,14 @@ export function UpstreamAnnouncements() {
                     <li key={item.id}>
                       <button
                         type="button"
-                        className="block w-full px-4 py-3 text-left transition-colors hover:bg-muted/40 sm:px-6"
+                        className="block w-full px-4 py-3 text-left transition-colors hover:bg-muted/40 sm:px-5"
                         onClick={() => setActive(item)}
                       >
                         <div className="mb-1.5 flex min-w-0 items-start justify-between gap-3">
                           <div className="flex min-w-0 flex-1 items-start gap-2">
                             <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{title}</span>
                             {item.type ? (
-                              <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[10px]">
+                              <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[11px]">
                                 {item.type}
                               </Badge>
                             ) : null}
@@ -435,7 +452,7 @@ export function UpstreamAnnouncements() {
                   <li key={item.id}>
                     <button
                       type="button"
-                      className="block w-full px-4 py-3 text-left transition-colors hover:bg-muted/40 sm:px-6"
+                      className="block w-full px-4 py-3 text-left transition-colors hover:bg-muted/40 sm:px-5"
                       onClick={() => setActive(item)}
                     >
                       <div className="mb-1.5 flex min-w-0 items-start justify-between gap-3">
@@ -444,7 +461,7 @@ export function UpstreamAnnouncements() {
                             {announcementTitle(item)}
                           </span>
                           {item.type ? (
-                            <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[10px]">
+                            <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[11px]">
                               {item.type}
                             </Badge>
                           ) : null}
@@ -760,7 +777,7 @@ export function NotificationStatus() {
                     <Icon className={cn("size-4 shrink-0", c.enabled ? "text-brand" : "text-muted-foreground")} />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-foreground">{c.name}</p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {c.type}
                         {" · "}
                         {subCount === 0 ? "订阅全部" : `${subCount} 条订阅`}
@@ -1029,11 +1046,11 @@ function renderInlineMarkdown(text: string) {
   })
 }
 
-export function BottomPanels() {
+export function BottomPanels({ full = false }: { full?: boolean }) {
   return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-      <AlertFeed />
-      <UpstreamAnnouncements />
+    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+      <AlertFeed full={full} />
+      <UpstreamAnnouncements full={full} />
     </div>
   )
 }

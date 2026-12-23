@@ -80,7 +80,7 @@ export function ServiceTierPolicyPanel({
             仅处理 OpenAI Chat 与 Responses 请求。指定 Key 规则优先于全部 Key 规则。
           </p>
         </div>
-        <div className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-muted/35 px-2 py-1 text-[11px] text-muted-foreground">
+        <div className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-muted/35 px-2 py-1 text-xs text-muted-foreground">
           <Filter className="size-3" /> service_tier
         </div>
       </div>
@@ -90,7 +90,7 @@ export function ServiceTierPolicyPanel({
           const selectedKeys = selectedKeyIDs(rule)
           const scopedKey = rule.key_scope === "selected" || selectedKeys.length > 0 || Number(rule.key_id) > 0 || !!rule.user_email
           return (
-            <section key={index} className="rounded-lg border border-border bg-background p-3 sm:p-4">
+            <section key={index} className="rounded-lg border border-border bg-card p-3 sm:p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="inline-flex size-6 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary">
@@ -157,7 +157,7 @@ export function ServiceTierPolicyPanel({
                       onClick={() => updateRule(index, { key_scope: "all", key_ids: undefined, key_id: undefined, user_email: undefined })}
                       className={cn(
                         "flex min-w-0 flex-1 items-center justify-center rounded px-2 text-xs font-medium transition-colors",
-                        !scopedKey ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                        !scopedKey ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                       )}
                     >
                       全部 Key
@@ -169,7 +169,7 @@ export function ServiceTierPolicyPanel({
                       onClick={() => updateSelectedKeys(index, selectedKeys.length > 0 ? selectedKeys : [keys[0].id])}
                       className={cn(
                         "flex min-w-0 flex-1 items-center justify-center gap-1 rounded px-2 text-xs font-medium transition-colors",
-                        scopedKey ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                        scopedKey ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                       )}
                     >
                       <KeyRound className="size-3" /> 指定 Key
@@ -228,7 +228,7 @@ export function ServiceTierPolicyPanel({
                                   }}
                                 />
                                 <span className="min-w-0 flex-1 truncate">
-                                  {key.name} <span className="font-mono text-[11px] text-muted-foreground">({key.key_prefix})</span>
+                                  {key.name} <span className="font-mono text-xs text-muted-foreground">({key.key_prefix})</span>
                                 </span>
                               </label>
                             )
@@ -242,19 +242,19 @@ export function ServiceTierPolicyPanel({
 
               <div className="mt-3 border-t border-border/70 pt-3">
                 <Label>模型白名单</Label>
-                <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+                <p className="mt-1 text-xs leading-4 text-muted-foreground">
                   留空表示所有模型；支持精确匹配与通配符，例如 <code>gpt-5.5*</code>。
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {(rule.models ?? []).map((model, modelIndex) => (
-                    <span key={`${model}-${modelIndex}`} className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-border bg-muted/35 py-1 pr-1 pl-2 font-mono text-[11px]">
+                    <span key={`${model}-${modelIndex}`} className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-border bg-muted/35 py-1 pr-1 pl-2 font-mono text-xs">
                       <span className="truncate">{model}</span>
                       <button
                         type="button"
                         title={`移除 ${model}`}
                         disabled={busy}
                         onClick={() => removeModel(index, modelIndex)}
-                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground"
+                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-card hover:text-foreground"
                       >
                         <Trash2 className="size-3" />
                       </button>
