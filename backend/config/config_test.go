@@ -53,3 +53,25 @@ func TestGatewayConfigWithDefaults(t *testing.T) {
 		t.Fatalf("models cache ttl = %d", custom.ModelsCacheTTLSeconds)
 	}
 }
+
+func TestServerShutdownTimeoutDefaultAndEnv(t *testing.T) {
+	cfg, err := LoadFile(filepath.Join(t.TempDir(), "missing.yaml"))
+	if err != nil {
+		t.Fatalf("LoadFile: %v", err)
+	}
+	if got := cfg.Server.ShutdownTimeout(); got.Seconds() != DefaultServerShutdownTimeoutSeconds {
+		t.Fatalf("default shutdown timeout = %v, want %ds", got, DefaultServerShutdownTimeoutSeconds)
+	}
+	if got := (ServerConfig{}).ShutdownTimeout(); got.Seconds() != DefaultServerShutdownTimeoutSeconds {
+		t.Fatalf("zero-value shutdown timeout = %v, want %ds", got, DefaultServerShutdownTimeoutSeconds)
+	}
+
+	t.Setenv("SERVER_SHUTDOWN_TIMEOUT_SECONDS", "120")
+	envCfg, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := envCfg.Server.ShutdownTimeout(); got.Seconds() != 120 {
+		t.Fatalf("env shutdown timeout = %v, want 120s", got)
+	}
+}

@@ -240,9 +240,10 @@ func main() {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
-	log.Info("shutdown signal received")
+	shutdownTimeout := cfg.Server.ShutdownTimeout()
+	log.Info("shutdown signal received", "timeout", shutdownTimeout)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Error("http shutdown error", "err", err)

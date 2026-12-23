@@ -5,6 +5,8 @@
 *.so
 *.dylib
 
+/dist/
+/.deploy.lock
 /server
 /bin/
 /tmp/
@@ -71,3 +73,6 @@ docs/md
 
 # 本地 agent 工具目录，不属于产品代码
 .superpowers/
+
+# 蓝绿部署运行时状态（由 deploy-zero-downtime.sh 生成）
+deploy/nginx/state/

@@ -36,10 +36,18 @@ type AppConfig struct {
 }
 
 type ServerConfig struct {
-	Port           int      `mapstructure:"port" yaml:"port" json:"port"`
-	Mode           string   `mapstructure:"mode" yaml:"mode" json:"mode"`
-	TrustedProxies []string `mapstructure:"trustedProxies" yaml:"trustedProxies" json:"trustedProxies"`
-	BaseURL        string   `mapstructure:"baseURL" yaml:"baseURL" json:"baseURL"`
+	Port                   int      `mapstructure:"port" yaml:"port" json:"port"`
+	Mode                   string   `mapstructure:"mode" yaml:"mode" json:"mode"`
+	TrustedProxies         []string `mapstructure:"trustedProxies" yaml:"trustedProxies" json:"trustedProxies"`
+	BaseURL                string   `mapstructure:"baseURL" yaml:"baseURL" json:"baseURL"`
+	ShutdownTimeoutSeconds int      `mapstructure:"shutdownTimeoutSeconds" yaml:"shutdownTimeoutSeconds" json:"shutdownTimeoutSeconds"`
+}
+
+func (s ServerConfig) ShutdownTimeout() time.Duration {
+	if s.ShutdownTimeoutSeconds <= 0 {
+		return time.Duration(DefaultServerShutdownTimeoutSeconds) * time.Second
+	}
+	return time.Duration(s.ShutdownTimeoutSeconds) * time.Second
 }
 
 type DatabaseConfig struct {
@@ -175,6 +183,8 @@ type ProxyConfig struct {
 }
 
 const (
+	DefaultServerShutdownTimeoutSeconds = 60
+
 	DefaultUpstreamTimeoutSeconds = 30
 	DefaultUpstreamUserAgent      = "upstream-ops/0.1"
 
@@ -417,6 +427,7 @@ func load(path string, withEnv bool) (*Config, string, error) {
 		_ = v.BindEnv("redis.keyPrefix", "REDIS_KEY_PREFIX")
 		_ = v.BindEnv("server.port", "SERVER_PORT")
 		_ = v.BindEnv("server.mode", "SERVER_MODE")
+		_ = v.BindEnv("server.shutdownTimeoutSeconds", "SERVER_SHUTDOWN_TIMEOUT_SECONDS")
 		_ = v.BindEnv("log.level", "LOG_LEVEL")
 	}
 
@@ -492,6 +503,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("server.port", 8418)
 	v.SetDefault("server.mode", "debug")
 	v.SetDefault("server.baseURL", "http://localhost:8418")
+	v.SetDefault("server.shutdownTimeoutSeconds", DefaultServerShutdownTimeoutSeconds)
 
 	v.SetDefault("database.driver", "sqlite")
 	v.SetDefault("database.path", "./data/upstream-ops.db")

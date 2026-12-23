@@ -1,0 +1,11 @@
+# 极速打包镜像：直接把本机交叉编译好的静态 Linux 二进制塞进 alpine:3.20
+# 无需在低配生产机上跑 Node/Vite 或 Go 编译（打包仅需 1~2 秒，几乎 0 内存占用）。
+# 配合 scripts/deploy-local-build.sh 使用。
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates tzdata wget && \
+    mkdir -p /app/data
+WORKDIR /app
+COPY upstream-ops /usr/local/bin/upstream-ops
+RUN chmod +x /usr/local/bin/upstream-ops
+EXPOSE 8418
+ENTRYPOINT ["upstream-ops"]
