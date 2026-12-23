@@ -30,7 +30,11 @@ export function ChannelOverviewTab({ channel, refs, refsError }: { channel: Chan
         <Panel title="余额走势" hint={points.length > 1 ? `${points[0].label} 起` : undefined}>
           <div className="h-76 px-5 py-4">
             {points.length > 1 ? (
-              <LoadBoundary><Suspense fallback={null}><BalanceArea data={points} gradientID="channel-balance" /></Suspense></LoadBoundary>
+              <LoadBoundary>
+                <Suspense fallback={null}>
+                  <BalanceArea data={points} gradientID="channel-balance" threshold={channel.balance_threshold} />
+                </Suspense>
+              </LoadBoundary>
             ) : (
               <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
                 {history.loading ? "加载中…" : history.error ? `加载失败：${history.error}` : "采集两次以上后显示走势"}
@@ -63,7 +67,7 @@ function GatewayRoutes({ refs, error }: { refs: ChannelRouteRef[] | null; error:
       ) : (
         <Table>
           <TableHeader>
-            <TableRow className="hover:bg-transparent">
+            <TableRow className="bg-muted/45 hover:bg-muted/45">
               <TableHead className="pl-5">网关组</TableHead>
               <TableHead>源分组</TableHead>
               <TableHead>状态</TableHead>
@@ -78,18 +82,43 @@ function GatewayRoutes({ refs, error }: { refs: ChannelRouteRef[] | null; error:
               const stat = stats?.[String(route.id)]
               const cooling = !!route.temp_unschedulable_until && new Date(route.temp_unschedulable_until).getTime() > Date.now()
               const off = route.enabled === false || group.status !== "active"
-              const [label, dot] = off ? [route.enabled === false ? "路由停用" : "网关组停用", "bg-muted-foreground/40"] : cooling ? ["冷却中", "bg-warning"] : ["启用", "bg-success"]
+              const [label, dot, pill] = off
+                ? [route.enabled === false ? "路由停用" : "网关组停用", "bg-muted-foreground/45", "bg-muted text-muted-foreground"]
+                : cooling
+                  ? ["冷却中", "bg-warning", "bg-warning/12 text-warning"]
+                  : ["启用", "bg-success", "bg-success/10 text-success"]
+              const successPct = stat && stat.requests > 0 ? (stat.success / stat.requests) * 100 : null
               return (
-                <TableRow key={route.id} className="h-12">
+                <TableRow key={route.id} className="h-13 transition-colors hover:bg-muted/40">
                   <TableCell className="pl-5">
-                    <Link to={`/gateway/groups?group=${group.id}&route=${route.id}&tab=routes`} className="font-medium hover:text-brand">{group.name}</Link>
+                    <Link to={`/gateway/groups?group=${group.id}&route=${route.id}&tab=routes`} className="font-semibold transition-colors hover:text-brand">
+                      {group.name}
+                    </Link>
                   </TableCell>
-                  <TableCell>{route.source_group_name || "—"}</TableCell>
-                  <TableCell><span className={cn("inline-flex items-center gap-2", off && "text-muted-foreground")}><span className={cn("size-1.5 rounded-full", dot)} />{label}</span></TableCell>
-                  <TableCell className="text-right tabular-nums">{formatRatio(route.billing_rate_multiplier)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{stat ? formatCompactNumber(stat.requests) : "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{stat && stat.requests > 0 ? `${((stat.success / stat.requests) * 100).toFixed(1)}%` : "—"}</TableCell>
-                  <TableCell className="pr-5 text-right tabular-nums">{formatDurationMS(stat?.avg_first_token_ms || null)}</TableCell>
+                  <TableCell>
+                    {route.source_group_name ? (
+                      <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground/85">{route.source_group_name}</span>
+                    ) : "—"}
+                  </TableCell>
+                  <TableCell>
+                    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium", pill)}>
+                      <span className={cn("size-1.5 rounded-full", dot)} />
+                      {label}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs font-medium tabular-nums">{formatRatio(route.billing_rate_multiplier)}</TableCell>
+                  <TableCell className="text-right font-mono text-xs tabular-nums">{stat ? formatCompactNumber(stat.requests) : "—"}</TableCell>
+                  <TableCell
+                    className={cn(
+                      "text-right font-mono text-xs font-medium tabular-nums",
+                      successPct == null ? "text-muted-foreground" : successPct >= 95 ? "text-money" : successPct >= 80 ? "text-warning" : "text-danger",
+                    )}
+                  >
+                    {successPct != null ? `${successPct.toFixed(1)}%` : "—"}
+                  </TableCell>
+                  <TableCell className="pr-5 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                    {formatDurationMS(stat?.avg_first_token_ms || null)}
+                  </TableCell>
                 </TableRow>
               )
             })}

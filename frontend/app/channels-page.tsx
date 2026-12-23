@@ -134,7 +134,11 @@ export default function ChannelsPage() {
           />
         </div>
 
-        <div className="-mx-4 flex max-w-[100vw] gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="按状态筛选">
+        <div
+          className="-mx-4 flex max-w-[100vw] items-center gap-0.5 overflow-x-auto rounded-xl border border-border bg-muted/65 p-0.5 px-4 sm:mx-0 sm:px-0.5"
+          role="group"
+          aria-label="按状态筛选"
+        >
           {STATUS_TABS.map((tab) => (
             <button
               key={tab.key}
@@ -142,12 +146,19 @@ export default function ChannelsPage() {
               aria-pressed={status === tab.key}
               onClick={() => setFilter("status", tab.key, "all")}
               className={cn(
-                "flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                status === tab.key ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                "flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs whitespace-nowrap outline-none transition-all focus-visible:ring-2 focus-visible:ring-ring",
+                status === tab.key
+                  ? "bg-card font-medium text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {tab.label}
-              <span className={cn("text-xs tabular-nums", tab.key === "attention" && counts.attention > 0 ? "font-medium text-danger" : "opacity-60")}>
+              <span
+                className={cn(
+                  "font-mono text-[11px] tabular-nums",
+                  tab.key === "attention" && counts.attention > 0 ? "font-semibold text-danger" : "opacity-65",
+                )}
+              >
                 {counts[tab.key]}
               </span>
             </button>
@@ -169,7 +180,7 @@ export default function ChannelsPage() {
               {SORTS.map((item) => <SelectItem key={item.key} value={item.key}>{item.label}</SelectItem>)}
             </SelectContent>
           </Select>
-          <div className="hidden rounded-lg border border-input md:flex bg-card p-0.5" role="group" aria-label="视图">
+          <div className="hidden rounded-xl border border-border bg-muted/65 p-0.5 md:flex" role="group" aria-label="视图">
             {([["table", "表格", Rows3], ["card", "卡片", LayoutGrid]] as const).map(([key, label, Icon]) => (
               <button
                 key={key}
@@ -179,8 +190,8 @@ export default function ChannelsPage() {
                 title={`${label}视图`}
                 onClick={() => changeView(key)}
                 className={cn(
-                  "flex size-7.5 items-center justify-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                  view === key ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+                  "flex size-7.5 items-center justify-center rounded-lg outline-none transition-all focus-visible:ring-2 focus-visible:ring-ring",
+                  view === key ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Icon className="size-4" strokeWidth={1.75} />

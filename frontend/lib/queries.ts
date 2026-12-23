@@ -309,6 +309,10 @@ export function useGatewayUsageSummary() {
   return useApi<GatewayUsageSummary>("/gateway/stats/summary?window=24h")
 }
 
+export function useGatewayGroups(enabled = true) {
+  return useApi<{ items: GatewayGroup[] | null }>(enabled ? "/gateway/groups" : null)
+}
+
 /**
  * 反查每个监控渠道被哪些网关路由引用。后端没有聚合接口，只能逐组拉路由，
  * 而路由配置很少变化，所以每 4 个刷新周期（约 2 分钟）才重拉一次。
