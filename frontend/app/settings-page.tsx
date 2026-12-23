@@ -1424,7 +1424,7 @@ export default function SettingsPage() {
                             className={cn(
                               "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border",
                               channel.enabled
-                                ? "border-violet-200 bg-violet-50 text-violet-700"
+                                ? "border-border bg-muted text-foreground"
                                 : "border-border bg-muted/40 text-muted-foreground",
                             )}
                           >
@@ -1455,7 +1455,7 @@ export default function SettingsPage() {
                               {channel.proxy_enabled ? (
                                 <Badge
                                   variant="outline"
-                                  className="border-transparent bg-cyan-50 text-cyan-700"
+                                  className="border-transparent bg-muted text-muted-foreground"
                                 >
                                   代理 IP
                                 </Badge>
@@ -1577,7 +1577,7 @@ export default function SettingsPage() {
                           {item.proxy_enabled ? (
                             <Badge
                               variant="outline"
-                              className="border-transparent bg-cyan-50 text-cyan-700"
+                              className="border-transparent bg-muted text-muted-foreground"
                             >
                               代理 IP
                             </Badge>

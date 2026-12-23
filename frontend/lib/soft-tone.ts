@@ -1,5 +1,7 @@
 /**
  * 柔和色板（Linear 式彩色标签）：淡色底 + 同色系文字 + 低透明度描边，不用实心填充。
+ * 界面是黑白灰：blue / sky / violet 用来区分类别而不是表达状态，所以落到由深到浅的灰阶；
+ * 只有 emerald / amber / orange / rose 这些状态色保留颜色。
  * 类名必须写全，Tailwind 才能扫描到。
  */
 export type SoftColor = "emerald" | "sky" | "violet" | "amber" | "rose" | "orange" | "blue" | "slate"
@@ -23,16 +25,16 @@ export const SOFT: Record<SoftColor, SoftTone> = {
     dot: "bg-emerald-500 dark:bg-emerald-400",
   },
   sky: {
-    badge: "border-sky-200 dark:border-sky-800 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-    surface: "border-sky-200 dark:border-sky-800 bg-sky-500/[0.04] dark:bg-sky-400/[0.06]",
-    text: "text-sky-700 dark:text-sky-300",
-    dot: "bg-sky-500 dark:bg-sky-400",
+    badge: "border-border bg-foreground/5 text-foreground/80",
+    surface: "border-border bg-foreground/[0.02]",
+    text: "text-foreground/80",
+    dot: "bg-zinc-500 dark:bg-zinc-400",
   },
   violet: {
-    badge: "border-violet-200 dark:border-violet-800 bg-violet-500/10 text-violet-700 dark:text-violet-300",
-    surface: "border-violet-200 dark:border-violet-800 bg-violet-500/[0.04] dark:bg-violet-400/[0.06]",
-    text: "text-violet-700 dark:text-violet-300",
-    dot: "bg-violet-500 dark:bg-violet-400",
+    badge: "border-border bg-foreground/[0.03] text-muted-foreground",
+    surface: "border-border bg-foreground/[0.02]",
+    text: "text-muted-foreground",
+    dot: "bg-zinc-400 dark:bg-zinc-500",
   },
   amber: {
     badge: "border-amber-200 dark:border-amber-800 bg-amber-500/10 text-amber-800 dark:text-amber-300",
@@ -53,10 +55,10 @@ export const SOFT: Record<SoftColor, SoftTone> = {
     dot: "bg-orange-500 dark:bg-orange-400",
   },
   blue: {
-    badge: "border-blue-200 dark:border-blue-800 bg-blue-500/10 text-blue-700 dark:text-blue-300",
-    surface: "border-blue-200 dark:border-blue-800 bg-blue-500/[0.04] dark:bg-blue-400/[0.06]",
-    text: "text-blue-700 dark:text-blue-300",
-    dot: "bg-blue-500 dark:bg-blue-400",
+    badge: "border-border bg-foreground/8 text-foreground",
+    surface: "border-border bg-foreground/[0.02]",
+    text: "text-foreground",
+    dot: "bg-zinc-800 dark:bg-zinc-200",
   },
   slate: {
     badge: "border-slate-200 dark:border-slate-800 bg-slate-500/10 text-slate-700 dark:text-slate-300",

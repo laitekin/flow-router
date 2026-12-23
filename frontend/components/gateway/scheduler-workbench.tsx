@@ -42,8 +42,8 @@ type SchedulerWorkbenchProps = {
 /** 分流条颜色（类名写全，Tailwind 才能扫描到） */
 const PROGRESS_TINT: Record<string, string> = {
   emerald: "bg-emerald-500/15 [&>[data-slot=progress-indicator]]:bg-emerald-500",
-  sky: "bg-sky-500/15 [&>[data-slot=progress-indicator]]:bg-sky-500",
-  violet: "bg-violet-500/15 [&>[data-slot=progress-indicator]]:bg-violet-500",
+  sky: "bg-muted [&>[data-slot=progress-indicator]]:bg-zinc-500",
+  violet: "bg-muted [&>[data-slot=progress-indicator]]:bg-zinc-400",
   slate: "bg-slate-500/15 [&>[data-slot=progress-indicator]]:bg-slate-400",
 }
 

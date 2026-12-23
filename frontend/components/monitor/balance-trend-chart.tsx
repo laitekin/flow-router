@@ -74,7 +74,7 @@ export function CostBars({ data }: { data: TrendPoint[] }) {
         <XAxis dataKey="label" tickLine={false} axisLine={false} tick={AXIS} dy={6} minTickGap={24} />
         <YAxis orientation="right" tickLine={false} axisLine={false} width={52} tick={AXIS} tickCount={5} tickFormatter={compactUSD} />
         <Tooltip content={<ChartTooltip name="消费" />} cursor={{ fill: "var(--muted)" }} />
-        <Bar dataKey="value" fill="var(--brand)" fillOpacity={0.75} radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+        <Bar dataKey="value" fill="var(--brand)" fillOpacity={0.6} radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   )
