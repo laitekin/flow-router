@@ -4,10 +4,10 @@ import (
 	"time"
 )
 
-// GatewayUsageStat 一个维度（网关组 / 密钥 / 路由 / 直连渠道）在时间窗内的用量汇总。
+// GatewayUsageStat 一个维度（网关组 / 密钥 / 路由 / 直连渠道 / 监控渠道）在时间窗内的用量汇总。
 //
 // 组和密钥按「请求」计（同一 request_id 的多次重试 / 顺延只算一次，链里任一次成功即成功），
-// 反映客户端视角；路由和直连渠道按「尝试」计（每次尝试都真实打到了该上游），反映上游健康度。
+// 反映客户端视角；路由、直连渠道和监控渠道按「尝试」计（每次尝试都真实打到了该上游），反映上游健康度。
 type GatewayUsageStat struct {
 	Requests        int64      `json:"requests"`
 	Success         int64      `json:"success"`
@@ -56,6 +56,7 @@ type GatewayUsageSummary struct {
 	Keys      map[uint]*GatewayUsageStat `json:"keys"`
 	Routes    map[uint]*GatewayUsageStat `json:"routes"`
 	Providers map[uint]*GatewayUsageStat `json:"providers"`
+	Channels  map[uint]*GatewayUsageStat `json:"channels"`
 	rowCounts map[*GatewayUsageStat]int64
 }
 
@@ -64,6 +65,7 @@ type summaryRow struct {
 	KeyID      uint
 	RouteID    uint
 	ProviderID uint
+	ChannelID  uint
 	RowCnt     int64
 	Requests   int64
 	Success    int64
@@ -84,13 +86,14 @@ const summaryAggCols = `
 	COUNT(first_token_ms) AS ft_count,
 	MAX(id) AS last_id`
 
-// Summary 时间窗内按组 / 密钥 / 路由 / 直连渠道汇总用量。两次带时间索引的 GROUP BY，
+// Summary 时间窗内按组 / 密钥 / 路由 / 直连渠道 / 监控渠道汇总用量。两次带时间索引的 GROUP BY，
 // 「最近使用时间」用 MAX(id) 再回表取 created_at（各库对 MAX(时间文本) 的扫描类型不一致）。
 func (r *GatewayUsageLogs) Summary(from, to time.Time) (*GatewayUsageSummary, error) {
 	out := &GatewayUsageSummary{
 		From: from, To: to,
 		Groups: map[uint]*GatewayUsageStat{}, Keys: map[uint]*GatewayUsageStat{},
 		Routes: map[uint]*GatewayUsageStat{}, Providers: map[uint]*GatewayUsageStat{},
+		Channels:  map[uint]*GatewayUsageStat{},
 		rowCounts: map[*GatewayUsageStat]int64{},
 	}
 	q := GatewayUsageQuery{From: &from, To: &to}
@@ -108,10 +111,10 @@ func (r *GatewayUsageLogs) Summary(from, to time.Time) (*GatewayUsageSummary, er
 	// 尝试级：每次尝试都真实打到了该路由 / 直连渠道
 	var byRoute []summaryRow
 	if err := r.applyFilters(r.db.Model(&GatewayUsageLog{}), q).
-		Select(`route_id, gateway_provider_id AS provider_id,
+		Select(`route_id, gateway_provider_id AS provider_id, channel_id,
 			COUNT(*) AS requests,
 			COALESCE(SUM(CASE WHEN success THEN 1 ELSE 0 END), 0) AS success,` + summaryAggCols).
-		Group("route_id, gateway_provider_id").
+		Group("route_id, gateway_provider_id, channel_id").
 		Scan(&byRoute).Error; err != nil {
 		return nil, err
 	}
@@ -138,6 +141,9 @@ func (r *GatewayUsageLogs) Summary(from, to time.Time) (*GatewayUsageSummary, er
 		if row.ProviderID > 0 {
 			targets = append(targets, get(out.Providers, row.ProviderID))
 		}
+		if row.ChannelID > 0 {
+			targets = append(targets, get(out.Channels, row.ChannelID))
+		}
 		for _, s := range targets {
 			s.add(row)
 			out.rowCounts[s] += row.RowCnt
@@ -161,7 +167,7 @@ func (r *GatewayUsageLogs) Summary(from, to time.Time) (*GatewayUsageSummary, er
 			lastAt[row.ID] = row.CreatedAt
 		}
 	}
-	for _, m := range []map[uint]*GatewayUsageStat{out.Groups, out.Keys, out.Routes, out.Providers} {
+	for _, m := range []map[uint]*GatewayUsageStat{out.Groups, out.Keys, out.Routes, out.Providers, out.Channels} {
 		for _, s := range m {
 			s.finish(out.rowCounts[s], lastAt)
 		}

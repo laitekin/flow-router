@@ -7,7 +7,6 @@ import { useBalanceAlerts, useChannels } from "@/lib/queries"
 import { BalanceAlertActions, indexBalanceAlerts } from "./balance-runway"
 import { ChannelStatusLabel, RunwayMeter } from "./channel-bits"
 import { channelStatusOf, filterAndSortChannels } from "./channel-list-utils"
-import { rechargeURLOf } from "./recharge-url"
 
 const LIMIT = 6
 
@@ -49,7 +48,7 @@ export function AttentionPanel() {
                   {failed ? (
                     <Button asChild size="sm" variant="outline" className="h-7 text-xs"><Link to={`/channels/${channel.id}?tab=config`}>检查凭据</Link></Button>
                   ) : (
-                    <BalanceAlertActions kind="channel" id={channel.id} status={alert} rechargeURL={rechargeURLOf(channel)} onChanged={alertsQuery.refetch} />
+                    <BalanceAlertActions kind="channel" id={channel.id} status={alert} onChanged={alertsQuery.refetch} />
                   )}
                 </div>
               </li>

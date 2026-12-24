@@ -82,3 +82,9 @@ test("host and initial handle odd names and addresses", () => {
   assert.equal(channelInitial("星云"), "星")
   assert.equal(channelInitial(""), "?")
 })
+
+test("frequently used channels come first and unused ones keep their order", () => {
+  const list = [channel(1), channel(2), channel(3), channel(4)]
+  assert.deepEqual(ids(filterAndSortChannels(list, {}, { ...base, sort: "usage_desc", requests: { 3: 50, 4: 900 } })), [4, 3, 1, 2])
+  assert.deepEqual(ids(filterAndSortChannels(list, {}, { ...base, sort: "usage_desc" })), [1, 2, 3, 4])
+})

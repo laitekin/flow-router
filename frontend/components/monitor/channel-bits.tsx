@@ -100,9 +100,9 @@ export function RateSummary({ channel }: { channel: Channel }) {
   if (!data) return <span className="text-muted-foreground">…</span>
   if (data.length === 0) return <span className="text-muted-foreground">—</span>
   return (
-    <Link to={`/channels/${channel.id}?tab=catalog`} className="group/rate whitespace-nowrap">
-      <span className="font-medium tabular-nums group-hover/rate:text-brand">{formatRatio(Math.min(...data.map((r) => r.ratio)))}</span>
-      <span className="ml-1.5 text-xs text-muted-foreground">起 · {data.length} 组</span>
+    <Link to={`/channels/${channel.id}?tab=catalog`} className="group/rate block whitespace-nowrap">
+      <span className="block font-medium tabular-nums group-hover/rate:underline">{formatRatio(Math.min(...data.map((r) => r.ratio)))}</span>
+      <span className="block text-xs text-muted-foreground">共 {data.length} 组</span>
     </Link>
   )
 }
@@ -116,9 +116,9 @@ export function RouteRefsSummary({ channel, refs }: { channel: Channel; refs: Ma
   return (
     <Tooltip delayDuration={200}>
       <TooltipTrigger asChild>
-        <Link to={`/channels/${channel.id}`} className="whitespace-nowrap text-sm tabular-nums hover:text-brand">
-          {names.length} 组
-          <span className="ml-1.5 text-xs text-muted-foreground">{enabled}/{list.length} 启用</span>
+        <Link to={`/channels/${channel.id}`} className="group/refs block w-fit whitespace-nowrap text-sm tabular-nums">
+          <span className="block group-hover/refs:underline">{names.length} 组</span>
+          <span className="block text-xs text-muted-foreground">{enabled}/{list.length} 启用</span>
         </Link>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>{names.join("、")}</TooltipContent>

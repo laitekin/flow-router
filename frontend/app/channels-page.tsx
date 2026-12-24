@@ -16,7 +16,7 @@ import { useChannelActions } from "@/components/monitor/use-channel-actions"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useAddChannel } from "@/lib/add-channel-context"
 import type { Channel } from "@/lib/api-types"
-import { useBalanceAlerts, useChannelRouteRefs, useChannels } from "@/lib/queries"
+import { useBalanceAlerts, useChannelRequests, useChannelRouteRefs, useChannels } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 type View = "table" | "card"
@@ -29,7 +29,8 @@ const STATUS_TABS: { key: StatusFilter; label: string }[] = [
 ]
 
 const SORTS: { key: ChannelSort; label: string }[] = [
-  { key: "default", label: "默认排序" },
+  { key: "usage_desc", label: "常用优先" },
+  { key: "default", label: "手动排序" },
   { key: "runway_asc", label: "可用时长最短" },
   { key: "balance_asc", label: "余额最低" },
   { key: "today_cost_desc", label: "今日消费最高" },
@@ -43,6 +44,7 @@ export default function ChannelsPage() {
   const channelsQuery = useChannels()
   const alertsQuery = useBalanceAlerts()
   const { refs } = useChannelRouteRefs()
+  const requests = useChannelRequests()
   const actions = useChannelActions()
   const { openAdd } = useAddChannel()
   const isMobile = useIsMobile()
@@ -56,14 +58,14 @@ export default function ChannelsPage() {
   const alerts = useMemo(() => indexBalanceAlerts(alertsQuery.data?.items), [alertsQuery.data])
   const query = params.get("q") ?? ""
   const status = STATUS_TABS.find((tab) => tab.key === params.get("status"))?.key ?? "all"
-  const sort = SORTS.find((item) => item.key === params.get("sort"))?.key ?? "default"
+  const sort = SORTS.find((item) => item.key === params.get("sort"))?.key ?? "usage_desc"
   const rawType = params.get("type")
   const type: "all" | Channel["type"] = rawType === "sub2api" || rawType === "newapi" ? rawType : "all"
 
   const counts = useMemo(() => countByStatus(channels, alerts), [channels, alerts])
   const filtered = useMemo(
-    () => filterAndSortChannels(channels, alerts, { query, status, type, sort }),
-    [channels, alerts, query, status, type, sort],
+    () => filterAndSortChannels(channels, alerts, { query, status, type, sort, requests }),
+    [channels, alerts, query, status, type, sort, requests],
   )
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE[view]))
   const current = Math.min(page, pages)
@@ -123,7 +125,7 @@ export default function ChannelsPage() {
       {actions.dialog}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
           <Input
             value={query}
@@ -163,7 +165,7 @@ export default function ChannelsPage() {
               <SelectItem value="newapi">NewAPI</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={sort} onValueChange={(value) => setFilter("sort", value, "default")}>
+          <Select value={sort} onValueChange={(value) => setFilter("sort", value, "usage_desc")}>
             <SelectTrigger className="bg-card" aria-label="排序方式"><SelectValue /></SelectTrigger>
             <SelectContent>
               {SORTS.map((item) => <SelectItem key={item.key} value={item.key}>{item.label}</SelectItem>)}
@@ -187,9 +189,9 @@ export default function ChannelsPage() {
               </button>
             ))}
           </div>
-          <Button variant="outline" disabled={actions.syncing} onClick={() => void actions.startBulkSync(channels)}>
+          <Button variant="outline" disabled={actions.syncing} aria-label="全部同步" title="全部同步" onClick={() => void actions.startBulkSync(channels)}>
             <RefreshCw className={cn("size-4", actions.bulkSync.running && "animate-spin")} strokeWidth={1.75} />
-            {actions.bulkSync.running ? `同步中 ${actions.bulkSync.completed}/${actions.bulkSync.total}` : "全部同步"}
+            {actions.bulkSync.running ? `同步中 ${actions.bulkSync.completed}/${actions.bulkSync.total}` : <span className="md:max-xl:hidden">全部同步</span>}
           </Button>
         </div>
       </div>
@@ -205,11 +207,11 @@ export default function ChannelsPage() {
       ) : null}
 
       {view === "table" ? (
-        <Panel>{visible.length === 0 ? empty : <ChannelTable channels={visible} alerts={alerts} refs={refs} actions={actions} selected={selected} onSelectedChange={setSelected} />}</Panel>
+        <Panel>{visible.length === 0 ? empty : <ChannelTable channels={visible} alerts={alerts} refs={refs} requests={requests} actions={actions} selected={selected} onSelectedChange={setSelected} />}</Panel>
       ) : visible.length === 0 ? (
         <Panel>{empty}</Panel>
       ) : (
-        <ChannelCards channels={visible} alerts={alerts} refs={refs} actions={actions} />
+        <ChannelCards channels={visible} alerts={alerts} refs={refs} requests={requests} actions={actions} />
       )}
 
       {pages > 1 ? (

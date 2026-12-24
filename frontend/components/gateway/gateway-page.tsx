@@ -65,6 +65,7 @@ import { ModelsPanel } from "./models-panel"
 import { useModelTests } from "./use-model-tests"
 import { CatalogModelDialog } from "./catalog-model-dialog"
 import { UsagePanel } from "./usage-panel"
+import { parseUsageFilters, serializeUsageFilters, type UsageFilters } from "./usage-url"
 import { PricesPanel } from "./prices-panel"
 import { PromptInjectionPanel } from "./prompt-injection-panel"
 import { ServiceTierPolicyPanel } from "./service-tier-policy-panel"
@@ -110,7 +111,6 @@ import { QuickSetupDialog, type QuickSetupOptions, type QuickSetupStep, type Qui
 
 export type GatewaySection = "groups" | "providers" | "usage" | "prices"
 
-const USAGE_LINK_PARAMS = ["usage_group", "usage_result", "usage_from", "usage_to"]
 const CONFIG_TABS: ConfigTab[] = ["keys", "routes", "scheduler", "models", "service-tier", "prompt"]
 
 /** 网关的四个独立页面共用这一份状态与请求逻辑；每个页面只加载自己需要的数据。 */
@@ -253,25 +253,6 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
     const value = Number(searchParams.get("route"))
     return Number.isInteger(value) && value > 0 ? value : null
   }, [searchParams])
-  /**
-   * 调度面板点结局节点跳过来的使用记录深链接：
-   * /gateway/usage?usage_group=<id|all>&usage_result=<mode>&usage_from=&usage_to=
-   * 时间是 datetime-local 的本地格式，直接塞给那两个输入框。
-   */
-  const usageDeepLink = useMemo(() => {
-    if (section !== "usage" || !USAGE_LINK_PARAMS.some((key) => searchParams.has(key))) return null
-    // 链接没带时间就用默认范围，避免对大表做全量统计
-    const fallback = usageRangeFor(DEFAULT_USAGE_RANGE)
-    const hasRange = searchParams.has("usage_from") || searchParams.has("usage_to")
-    return {
-      group: searchParams.get("usage_group") ?? "all",
-      result: searchParams.get("usage_result") ?? "all",
-      from: hasRange ? (searchParams.get("usage_from") ?? "") : fallback.from,
-      to: hasRange ? (searchParams.get("usage_to") ?? "") : fallback.to,
-      hasRange,
-    }
-  }, [searchParams, section])
-
   const channelNameByID = useMemo(() => {
     const m = new Map<number, string>()
     for (const c of channelList) m.set(c.id, c.name)
@@ -472,11 +453,6 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
         )
         const items = res.items ?? []
         setUsageModelOptions(items)
-        // 当前选中模型不在列表中时回退到全部
-        setUsageModelFilter((cur) => {
-          if (!cur || cur === "all") return "all"
-          return items.some((m) => m.model === cur) ? cur : "all"
-        })
       } catch {
         /* 下拉失败不阻断列表 */
       }
@@ -606,22 +582,16 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
     if (section === "groups" || section === "usage") void loadGroups()
     if (section === "prices") void loadPrices()
     if (section === "groups") void loadProviderOptions()
-    // 使用记录默认加载全部网关组，与左侧选中组无关。
-    // 但带着深链接进来时要跳过：这个 effect 的依赖是几个 useCallback，identity 一变就重跑，
-    // 每重跑一次就会用「全部/不筛选」把深链接刚拉到的结果盖掉（实测能盖 5 次以上）。
-    if (section === "usage" && !usageDeepLink) {
-      const range = usageRangeFor(DEFAULT_USAGE_RANGE)
-      void loadUsage({ groupID: "all", ...range, page: 1, pageSize: 50 })
-    }
-  }, [section, loadGroups, loadPrices, loadProviderOptions, loadUsage, usageDeepLink])
+  }, [section, loadGroups, loadPrices, loadProviderOptions])
 
   const usageQueryOpts = useCallback(
-    (page = usagePage, pageSize = usagePageSize) => ({
+    (page = usagePage, pageSize = usagePageSize): UsageFilters => ({
       groupID: usageGroupFilter,
       keyID: usageKeyFilter,
       model: usageModelFilter,
       requestID: usageRequestIDFilter,
       success: usageSuccessFilter,
+      range: usageRange,
       from: usageFrom,
       to: usageTo,
       page,
@@ -633,6 +603,7 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
       usageModelFilter,
       usageRequestIDFilter,
       usageSuccessFilter,
+      usageRange,
       usageFrom,
       usageTo,
       usagePage,
@@ -640,14 +611,47 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
     ],
   )
 
+  /** 上次已经生效的网址参数。自己写进网址的不用再读回来重查一遍。 */
+  const appliedUsageURLRef = useRef<string | null>(null)
+
+  /** 查询使用记录，同时把条件写进网址：刷新、收藏、转发都能回到同样的结果。 */
+  const queryUsage = useCallback(
+    (filters: UsageFilters, withModels?: boolean) => {
+      const next = serializeUsageFilters(filters)
+      appliedUsageURLRef.current = next.toString()
+      setSearchParams(next, { replace: true })
+      void loadUsage({ ...filters, withModels })
+    },
+    [loadUsage, setSearchParams],
+  )
+
+  // 首次进入、点调度图跳转、浏览器前进后退：按网址还原筛选并查询
+  useEffect(() => {
+    if (section !== "usage") return
+    const filters = parseUsageFilters(searchParams)
+    // 按规范化后的结果比较：外部链接的参数顺序、多余的默认值不影响判断
+    if (appliedUsageURLRef.current === serializeUsageFilters(filters).toString()) return
+    setUsageGroupFilter(filters.groupID)
+    setUsageKeyFilter(filters.keyID)
+    setUsageModelFilter(filters.model)
+    setUsageRequestIDFilter(filters.requestID)
+    setUsageSuccessFilter(filters.success)
+    setUsageRange(filters.range)
+    setUsageFrom(filters.from)
+    setUsageTo(filters.to)
+    setUsagePage(filters.page)
+    setUsagePageSize(filters.pageSize)
+    queryUsage(filters, true)
+  }, [section, searchParams, queryUsage])
+
   // 密钥列表：全部组时聚合各组密钥；选中组时只保留该组（排除其它组）
   const refreshUsageKeys = useCallback(
     async (groupID: string, groupList: GatewayGroup[] = groups) => {
       try {
         if (groupID === "all" || !groupID) {
+          // 网关组还没加载完，先不动已选密钥（可能是从网址还原的）
           if (groupList.length === 0) {
             setUsageKeys([])
-            setUsageKeyFilter("all")
             return
           }
           const pages = await Promise.all(
@@ -687,7 +691,6 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
         })
       } catch {
         setUsageKeys([])
-        setUsageKeyFilter("all")
       }
     },
     [groups],
@@ -697,11 +700,11 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
     (page = usagePage) => {
       const opts = usageQueryOpts(page)
       // 刷新时同步重拉模型聚合下拉（随当前组/密钥/时间）
-      void loadUsage({ ...opts, withModels: true })
+      queryUsage(opts, true)
       // 刷新时重拉密钥列表（按当前组过滤）
       void refreshUsageKeys(String(opts.groupID ?? "all"))
     },
-    [loadUsage, refreshUsageKeys, usagePage, usageQueryOpts],
+    [queryUsage, refreshUsageKeys, usagePage, usageQueryOpts],
   )
 
   /** 页头刷新：组列表 + 直连选项 + 用量 + 当前组的密钥 / 路由 / 配置 */
@@ -725,46 +728,13 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
     const pages = Math.max(1, usage?.pages ?? 1)
     const next = Math.max(1, Math.min(pages, p))
     setUsagePage(next)
-    void loadUsage(usageQueryOpts(next, usagePageSize))
+    queryUsage(usageQueryOpts(next, usagePageSize))
   }
 
   // 使用记录：网关组变更时刷新密钥选项（选组=排除非本组；全部=全部密钥可选）
   useEffect(() => {
     if (section === "usage") void refreshUsageKeys(usageGroupFilter, groups)
   }, [section, usageGroupFilter, groups, refreshUsageKeys])
-
-  // 调度面板结局节点深链接：切到使用记录标签，把筛选一次性落好再让它自己去拉数据。
-  const usageDeepLinkKeyRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (!usageDeepLink) return
-    const key = JSON.stringify(usageDeepLink)
-    // 只在链接本身变化时应用一次，之后用户手动改筛选不该被拽回去
-    if (usageDeepLinkKeyRef.current === key) return
-    usageDeepLinkKeyRef.current = key
-    setUsageGroupFilter(usageDeepLink.group)
-    setUsageSuccessFilter(usageDeepLink.result)
-    setUsageFrom(usageDeepLink.from)
-    setUsageTo(usageDeepLink.to)
-    setUsageRange(usageDeepLink.hasRange ? "" : DEFAULT_USAGE_RANGE)
-    // 其余筛选清回默认，否则深链接会跟上一次遗留的密钥/模型筛选叠在一起
-    setUsageKeyFilter("all")
-    setUsageModelFilter("all")
-    setUsageRequestIDFilter("")
-    setUsagePage(1)
-    // 使用记录是手动查询的（有「查询」按钮），setState 之后不会自己去拉；
-    // 而且这里也不能用 usageQueryOpts——它读的还是这一轮渲染的旧 state。
-    void loadUsage({
-      groupID: usageDeepLink.group,
-      keyID: "all",
-      model: "all",
-      requestID: "",
-      success: usageDeepLink.result,
-      from: usageDeepLink.from,
-      to: usageDeepLink.to,
-      page: 1,
-      pageSize: usagePageSize,
-    })
-  }, [usageDeepLink, loadUsage, usagePageSize])
 
   // 路由详情异步加载完成后滚动定位，并短暂保留视觉高亮。
   useEffect(() => {
@@ -1902,7 +1872,7 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
             usagePageSize={usagePageSize}
             setUsagePageSize={setUsagePageSize}
             usageQueryOpts={usageQueryOpts}
-            loadUsage={(opts) => void loadUsage(opts)}
+            queryUsage={queryUsage}
             refreshUsage={refreshUsage}
             goUsagePage={goUsagePage}
           />

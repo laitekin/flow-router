@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { apiFetch } from "@/lib/api"
 import { useRefreshTick } from "@/lib/refresh-context"
 import { buildChannelRouteRefs, type ChannelRouteRef } from "@/components/monitor/channel-list-utils"
@@ -347,4 +347,15 @@ export function useChannelRouteRefs() {
   }, [tick])
 
   return { refs, error }
+}
+
+const EMPTY_REQUESTS: Record<number, number> = {}
+
+/** 每个监控渠道近 7 天承接的请求数，用来判断「常用」。变化慢，只在进入页面时取一次。 */
+export function useChannelRequests(): Record<number, number> {
+  const { data } = useApi<GatewayUsageSummary>("/gateway/stats/summary?window=7d", false)
+  return useMemo(
+    () => (data?.channels ? Object.fromEntries(Object.entries(data.channels).map(([id, stat]) => [id, stat.requests])) : EMPTY_REQUESTS),
+    [data],
+  )
 }

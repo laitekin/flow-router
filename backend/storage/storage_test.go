@@ -1965,8 +1965,8 @@ func TestGatewayUsageSummary(t *testing.T) {
 	rows := []GatewayUsageLog{
 		// 请求 a：路由 1 失败后顺延到路由 2 成功 —— 对密钥算 1 次成功请求，对路由各算 1 次尝试
 		{GatewayGroupID: 1, GatewayKeyID: 1, RouteID: 1, GatewayProviderID: 7, RequestID: "a", Success: false, DurationMS: 100, CreatedAt: now.Add(-3 * time.Minute)},
-		{GatewayGroupID: 1, GatewayKeyID: 1, RouteID: 2, RequestID: "a", Attempt: 2, Success: true, ActualCost: 0.5, InputTokens: 10, OutputTokens: 20, DurationMS: 300, FirstTokenMS: &ft, CreatedAt: now.Add(-2 * time.Minute)},
-		{GatewayGroupID: 1, GatewayKeyID: 2, RouteID: 2, RequestID: "b", Success: false, DurationMS: 200, CreatedAt: now.Add(-time.Minute)},
+		{GatewayGroupID: 1, GatewayKeyID: 1, RouteID: 2, ChannelID: 3, RequestID: "a", Attempt: 2, Success: true, ActualCost: 0.5, InputTokens: 10, OutputTokens: 20, DurationMS: 300, FirstTokenMS: &ft, CreatedAt: now.Add(-2 * time.Minute)},
+		{GatewayGroupID: 1, GatewayKeyID: 2, RouteID: 2, ChannelID: 4, RequestID: "b", Success: false, DurationMS: 200, CreatedAt: now.Add(-time.Minute)},
 		// 时间窗外
 		{GatewayGroupID: 1, GatewayKeyID: 1, RouteID: 1, RequestID: "old", Success: true, ActualCost: 9, CreatedAt: now.Add(-48 * time.Hour)},
 	}
@@ -2000,6 +2000,10 @@ func TestGatewayUsageSummary(t *testing.T) {
 	}
 	if p := sum.Providers[7]; p == nil || p.Requests != 1 {
 		t.Fatalf("provider 7 = %+v", p)
+	}
+	// 路由 2 中途换过渠道：路由合并成一条，渠道各算各的；直连尝试（channel_id=0）不计入
+	if c3, c4 := sum.Channels[3], sum.Channels[4]; len(sum.Channels) != 2 || c3.Requests != 1 || c3.Cost != 0.5 || c4.Requests != 1 || c4.Success != 0 {
+		t.Fatalf("channels = %+v", sum.Channels)
 	}
 }
 

@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
 import {
-  Activity, Bell, Boxes, ChevronsLeft, ChevronsRight, CircleDollarSign, Github, LayoutDashboard,
+  Activity, Bell, Boxes, ChevronsLeft, ChevronsRight, CircleDollarSign, CreditCard, Github, LayoutDashboard,
   LogOut, Moon, Plug, Scale, ScrollText, Server, Settings, Sun, Waypoints, type LucideIcon,
 } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -18,6 +18,7 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
   dispatch: Waypoints,
   channels: Server,
+  recharge: CreditCard,
   rates: Scale,
   providers: Plug,
   groups: Boxes,

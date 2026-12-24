@@ -1350,6 +1350,8 @@ export interface GatewayUsageSummary {
   keys: Record<string, GatewayUsageStat>
   routes: Record<string, GatewayUsageStat>
   providers: Record<string, GatewayUsageStat>
+  /** 监控渠道；滚动发布期间旧后端没有这个字段 */
+  channels?: Record<string, GatewayUsageStat>
 }
 
 // ---------- 快速导入 / 分组目录 ----------

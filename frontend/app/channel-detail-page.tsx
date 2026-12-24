@@ -12,7 +12,6 @@ import { parseChannelDetailTab, type AlertIndex, type ChannelDetailTab } from "@
 import { ChannelOverviewTab } from "@/components/monitor/channel-overview-tab"
 import { ChannelRechargeDialog } from "@/components/monitor/channel-recharge-dialog"
 import { ChannelRedeemDialog } from "@/components/monitor/channel-redeem-dialog"
-import { rechargeURLOf } from "@/components/monitor/recharge-url"
 import { SyncProgressStrip, redeemSummary, useChannelActions } from "@/components/monitor/use-channel-actions"
 import { Amount } from "@/components/ui/amount"
 import { Button } from "@/components/ui/button"
@@ -140,7 +139,7 @@ function ChannelWorkspace({ channel, channels }: { channel: Channel; channels: C
             <span title={multiplierNote(channel)}><Amount value={channel.last_balance} /></span>
           </Fact>
           <Fact label="可用时长" note={channel.balance_threshold > 0 ? `低于 ${money(channel.balance_threshold)} 时提醒` : "未设余额阈值"}
-            action={<BalanceAlertActions kind="channel" id={channel.id} status={alert} rechargeURL={rechargeURLOf(channel)} onChanged={alertsQuery.refetch} />}
+            action={<BalanceAlertActions kind="channel" id={channel.id} status={alert} onChanged={alertsQuery.refetch} />}
           >
             <RunwayMeter alert={alert} className="[&>span:last-child]:text-base [&>span:last-child]:font-medium" />
           </Fact>
