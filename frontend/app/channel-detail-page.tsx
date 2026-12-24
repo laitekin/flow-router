@@ -107,7 +107,7 @@ function ChannelWorkspace({ channel, channels }: { channel: Channel; channels: C
 
       <Panel>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-3 px-5 py-4">
-          <ChannelAvatar name={channel.name} className="size-11 rounded-xl text-base" />
+          <ChannelAvatar channel={channel} className="size-11 rounded-xl text-base" />
           <h1 className="min-w-0"><ChannelSwitcher channel={channel} channels={channels} alerts={alerts} tab={tab} /></h1>
           <TypeLabel type={channel.type} />
           <ChannelStatusLabel channel={channel} alert={alert} />

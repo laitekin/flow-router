@@ -75,7 +75,7 @@ export function CommandPalette({ open, onOpenChange, channels, alerts }: Command
                   onSelect={() => run(() => navigate(`/channels/${channel.id}`))}
                   className="gap-3 rounded-lg"
                 >
-                  <ChannelAvatar name={channel.name} />
+                  <ChannelAvatar channel={channel} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="truncate font-medium">{channel.name}</span>

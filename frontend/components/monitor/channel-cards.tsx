@@ -18,7 +18,7 @@ export function ChannelCards({ channels, alerts, refs, requests, actions }: Chan
         return (
           <article key={channel.id} className="flex min-w-0 flex-col rounded-2xl border border-border bg-card p-5 shadow-card transition-[border-color] hover:border-input">
             <div className="flex items-start gap-3">
-              <ChannelAvatar name={channel.name} className="size-10" />
+              <ChannelAvatar channel={channel} className="size-10" />
               <div className={cn("min-w-0 flex-1", !channel.monitor_enabled && "opacity-60")}>
                 <div className="flex items-center gap-2">
                   <Link to={`/channels/${channel.id}`} className="truncate font-semibold hover:text-brand">{channel.name}</Link>

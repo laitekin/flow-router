@@ -2,9 +2,13 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/bejix/upstream-ops/backend/channel"
 	"github.com/bejix/upstream-ops/backend/connector"
@@ -27,6 +31,57 @@ func registerChannelOnboard(gp *gin.RouterGroup, d *Deps) {
 	gp.POST("/detect", func(c *gin.Context) { detectChannelSite(c, d) })
 	gp.POST("/preview", func(c *gin.Context) { previewChannel(c, d) })
 	gp.GET("/:id/catalog", func(c *gin.Context) { channelCatalog(c, d) })
+	gp.GET("/:id/icon", func(c *gin.Context) { channelIcon(c, d) })
+}
+
+type siteIconProvider interface {
+	SiteIcon(ctx context.Context, channelID uint) (string, error)
+}
+
+const (
+	siteIconTTL = 24 * time.Hour
+	// 没取到时也缓存一阵，免得每次打开列表都去敲一遍打不开的站点
+	siteIconMissTTL = time.Hour
+)
+
+// channelIcon 返回站点图标的 data URL；没有图标或取不到时 data 为空串，由前端显示首字。
+func channelIcon(c *gin.Context, d *Deps) {
+	id, err := uintParam(c, "id")
+	if err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	ch, err := d.Channels.FindByID(id)
+	if err != nil {
+		fail(c, http.StatusNotFound, err)
+		return
+	}
+	provider, ok := d.ChannelSvc.(siteIconProvider)
+	if !ok {
+		c.JSON(http.StatusOK, gin.H{"data": ""})
+		return
+	}
+	// key 带站点地址：渠道换了地址后立即取新图标
+	sum := sha256.Sum256([]byte(ch.SiteURL))
+	key := fmt.Sprintf("site-icon:v1:%d:%s", id, hex.EncodeToString(sum[:8]))
+	if d.KV != nil {
+		if cached, hit, err := d.KV.Get(c.Request.Context(), key); err == nil && hit {
+			c.JSON(http.StatusOK, gin.H{"data": string(cached)})
+			return
+		}
+	}
+	icon, err := provider.SiteIcon(c.Request.Context(), id)
+	if c.Request.Context().Err() != nil {
+		return // 用户已离开页面，不把中断当成「没有图标」缓存下来
+	}
+	ttl := siteIconTTL
+	if err != nil {
+		icon, ttl = "", siteIconMissTTL
+	}
+	if d.KV != nil {
+		_ = d.KV.Set(c.Request.Context(), key, []byte(icon), ttl)
+	}
+	c.JSON(http.StatusOK, gin.H{"data": icon})
 }
 
 func onboarder(d *Deps) (channelOnboarder, bool) {
