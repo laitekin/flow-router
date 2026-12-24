@@ -1067,17 +1067,49 @@ function TimeCell({ at }: { at: string }) {
   )
 }
 
-/** 每行的缓存命中率：数字 + 细条，竖着扫就能看出哪次没吃到缓存。 */
+/** 命中率圆环：从 12 点方向顺时针填充。 */
+function HitRing({ rate }: { rate: number }) {
+  return (
+    <svg viewBox="0 0 20 20" className="size-[18px] shrink-0 -rotate-90" fill="none" strokeWidth={3.5} aria-hidden>
+      <circle cx="10" cy="10" r="8" className="stroke-foreground/12" />
+      {rate > 0 ? (
+        <circle cx="10" cy="10" r="8" pathLength={100} strokeDasharray={`${rate * 100} 100`} className="stroke-foreground/75" />
+      ) : null}
+    </svg>
+  )
+}
+
+/** 每行的缓存命中率：圆环 + 数字，悬停看输入由哪几部分组成。 */
 function CacheCell({ u }: { u: GatewayUsageLog }) {
   const rate = cacheHitRate(u)
   if (rate == null) return <span className="text-muted-foreground">—</span>
+  const parts: [string, number][] = [
+    ["缓存读取", u.cache_read_tokens || 0],
+    ["缓存写入", u.cache_creation_tokens || 0],
+    ["未缓存输入", u.input_tokens || 0],
+  ]
   return (
-    <div className="w-16" title={`缓存读取 ${formatTokens(u.cache_read_tokens)} / 全部输入 ${formatTokens((u.input_tokens || 0) + (u.cache_read_tokens || 0) + (u.cache_creation_tokens || 0))}`}>
-      <div className={cn("text-sm font-medium tabular-nums", rate === 0 && "text-muted-foreground")}>{formatHitRate(rate)}</div>
-      <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
-        <div className="h-full rounded-full bg-foreground/60" style={{ width: `${rate * 100}%` }} />
-      </div>
-    </div>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex cursor-default items-center gap-2 py-1">
+          <HitRing rate={rate} />
+          <span className={cn("text-sm font-medium tabular-nums", rate === 0 && "text-muted-foreground")}>{formatHitRate(rate)}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4} className="min-w-44 space-y-1 p-3 tabular-nums">
+        <div className="mb-1.5 font-semibold">缓存命中 {formatHitRate(rate)}</div>
+        {parts.map(([label, tokens]) => (
+          <div key={label} className="flex justify-between gap-6">
+            <span className="opacity-70">{label}</span>
+            <span>{formatTokens(tokens)}</span>
+          </div>
+        ))}
+        <div className="flex justify-between gap-6 border-t border-background/20 pt-1 font-medium">
+          <span className="opacity-70">全部输入</span>
+          <span>{formatTokens(parts.reduce((sum, [, tokens]) => sum + tokens, 0))}</span>
+        </div>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
