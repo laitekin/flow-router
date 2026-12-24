@@ -2,6 +2,7 @@
 
 import { BellOff, ExternalLink, Loader2 } from "lucide-react"
 import { useState } from "react"
+import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
@@ -120,7 +121,11 @@ export function BalanceAlertActions({
   }
   return (
     <div className="flex items-center gap-1">
-      {safeURL ? (
+      {kind === "channel" ? (
+        <Button asChild size="sm" variant="outline" className="h-7 px-2 text-xs">
+          <Link to={`/recharge?channel=${id}`}>去充值</Link>
+        </Button>
+      ) : safeURL ? (
         <Button asChild size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs">
           <a href={safeURL} target="_blank" rel="noopener noreferrer">
             去充值 <ExternalLink className="size-3" />

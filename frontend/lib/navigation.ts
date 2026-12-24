@@ -2,7 +2,7 @@
 
 export type NavIcon =
   | "dashboard" | "dispatch" | "channels" | "rates" | "providers"
-  | "groups" | "usage" | "prices" | "alerts" | "settings"
+  | "recharge" | "groups" | "usage" | "prices" | "alerts" | "settings"
 
 export interface NavItem {
   to: string
@@ -24,6 +24,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "上游管理",
     items: [
       { to: "/channels", label: "上游渠道", description: "账号余额、状态与同步", icon: "channels", badge: "channelAlerts" },
+      { to: "/recharge", label: "快捷充值", description: "选金额和渠道，直接生成付款码", icon: "recharge" },
       { to: "/channels/rates", label: "分组比价", description: "跨渠道比较分组倍率", icon: "rates" },
       { to: "/providers", label: "直连渠道", description: "直接填写地址与密钥的上游", icon: "providers" },
     ],

@@ -99,11 +99,15 @@ export function formatCompactNumber(
 /** 货币格式：$1,234.56。 */
 export function money(value: number | null | undefined, opts?: { precise?: boolean }) {
   if (value == null || !Number.isFinite(value)) return "—"
+  const digits = opts?.precise ? 4 : 2
+  // 负号放在货币符号前面；舍入后为 0 的不显示成 -$0.00
+  const sign = value < 0 && Number(value.toFixed(digits)) !== 0 ? "-" : ""
   return (
+    sign +
     "$" +
-    value.toLocaleString("en-US", {
-      minimumFractionDigits: opts?.precise ? 4 : 2,
-      maximumFractionDigits: opts?.precise ? 4 : 2,
+    Math.abs(value).toLocaleString("en-US", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
     })
   )
 }

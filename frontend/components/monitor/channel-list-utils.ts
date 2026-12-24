@@ -2,7 +2,7 @@ import type { BalanceAlertStatus, BalanceSnapshot, Channel, GatewayGroup, Gatewa
 
 export type ChannelStatus = "healthy" | "low" | "failed" | "idle"
 export type StatusFilter = "all" | "attention" | "healthy" | "paused"
-export type ChannelSort = "default" | "balance_asc" | "today_cost_desc" | "runway_asc" | "name_asc"
+export type ChannelSort = "usage_desc" | "default" | "balance_asc" | "today_cost_desc" | "runway_asc" | "name_asc"
 export type AlertIndex = Record<string, BalanceAlertStatus>
 
 export const CHANNELS_VIEW_STORAGE_KEY = "flow-router:channels-view"
@@ -48,6 +48,8 @@ export interface ChannelFilterOptions {
   status: StatusFilter
   type: "all" | Channel["type"]
   sort: ChannelSort
+  /** 近 7 天请求数，仅 usage_desc 使用 */
+  requests?: Record<number, number>
 }
 
 /** 空值无论升降序都沉底，免得「未采集」的渠道排在最前面。 */
@@ -72,6 +74,9 @@ export function filterAndSortChannels(channels: Channel[], alerts: AlertIndex, o
   if (options.sort === "default") return list
   return list.sort((a, b) => {
     switch (options.sort) {
+      // 没用过的都是 0，sort 是稳定的，所以它们保持手动顺序排在后面
+      case "usage_desc":
+        return (options.requests?.[b.id] ?? 0) - (options.requests?.[a.id] ?? 0)
       case "balance_asc":
         return compareNullable(a.last_balance, b.last_balance, 1)
       case "today_cost_desc":

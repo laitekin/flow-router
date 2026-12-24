@@ -1,7 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
-import QRCode from "qrcode"
+import { useEffect, useMemo, useState, type FormEvent } from "react"
 import {
   Surface,
   SurfaceContent,
@@ -15,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { PaymentQR, openFormInNewTab } from "./payment-launch"
 import { apiFetch } from "@/lib/api"
 import { channelTypeLabel, dateTime, decimal } from "@/lib/format"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -43,24 +43,6 @@ interface ChannelRechargeDialogProps {
 }
 
 type ActiveTab = "recharge" | "subscription"
-
-function openFormInNewTab(action: string, fields: Record<string, string>) {
-  const form = document.createElement("form")
-  form.method = "POST"
-  form.action = action
-  form.target = "_blank"
-  form.style.display = "none"
-  Object.entries(fields).forEach(([key, value]) => {
-    const input = document.createElement("input")
-    input.type = "hidden"
-    input.name = key
-    input.value = value
-    form.appendChild(input)
-  })
-  document.body.appendChild(form)
-  form.submit()
-  document.body.removeChild(form)
-}
 
 function paymentMethodLabel(type: string) {
   const map: Record<string, string> = {
@@ -236,7 +218,6 @@ export function ChannelRechargeDialog({
   const [subscriptionMethod, setSubscriptionMethod] = useState<SubscriptionPaymentMethod | "">("")
   const [launch, setLaunch] = useState<ChannelRechargeLaunch | ChannelSubscriptionLaunch | null>(null)
   const [launchMethod, setLaunchMethod] = useState("")
-  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
     if (!open || channelID == null) return
@@ -328,16 +309,6 @@ export function ChannelRechargeDialog({
       cancelled = true
     }
   }, [open, channelID, subscriptionEnabled, activeTab, subscriptionReloadTick])
-
-  useEffect(() => {
-    if (!launch || launch.mode !== "qrcode" || !launch.qr_code || !qrCanvasRef.current) {
-      return
-    }
-    void QRCode.toCanvas(qrCanvasRef.current, launch.qr_code, {
-      width: 220,
-      margin: 1,
-    })
-  }, [launch])
 
   const parsedAmount = Number(amount)
   const selectedMethod = useMemo(
@@ -763,7 +734,7 @@ export function ChannelRechargeDialog({
           <div className="space-y-3">
             <div className="rounded-lg border border-border bg-muted/20 p-4">
               <div className="flex justify-center">
-                <canvas ref={qrCanvasRef} className="rounded bg-white p-2" />
+                <PaymentQR code={launch.qr_code ?? ""} />
               </div>
               <p className="mt-3 text-center text-sm text-foreground">
                 请使用{paymentMethodLabel(launchMethod)}扫码支付

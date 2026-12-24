@@ -35,6 +35,7 @@ import type {
   GatewayUsageStats,
 } from "@/lib/api-types"
 import { GatewayUsageTable } from "./usage-table"
+import type { UsageFilters } from "./usage-url"
 import {
   DEFAULT_USAGE_RANGE,
   USAGE_RANGE_PRESETS,
@@ -256,18 +257,6 @@ function UsageKeyCombobox({
   )
 }
 
-type UsageQueryOpts = {
-  groupID: string
-  keyID: string
-  model: string
-  requestID: string
-  success: string
-  from: string
-  to: string
-  page: number
-  pageSize: number
-}
-
 type UsagePanelProps = {
   usage: GatewayUsagePage | null
   usageStats: GatewayUsageStats | null
@@ -294,8 +283,9 @@ type UsagePanelProps = {
   setUsagePage: (v: number) => void
   usagePageSize: number
   setUsagePageSize: (v: number) => void
-  usageQueryOpts: (page?: number, pageSize?: number) => UsageQueryOpts
-  loadUsage: (opts?: Partial<UsageQueryOpts> & { groupID?: string | number | null }) => void
+  usageQueryOpts: (page?: number, pageSize?: number) => UsageFilters
+  /** 查询并把条件写进网址 */
+  queryUsage: (filters: UsageFilters) => void
   refreshUsage: (page?: number) => void
   goUsagePage: (p: number) => void
 }
@@ -344,7 +334,7 @@ export function UsagePanel({
   usagePageSize,
   setUsagePageSize,
   usageQueryOpts,
-  loadUsage,
+  queryUsage,
   refreshUsage,
   goUsagePage,
 }: UsagePanelProps) {
@@ -360,10 +350,10 @@ export function UsagePanel({
       const range = usageRangeFor(usageRange)
       setUsageFrom(range.from)
       setUsageTo(range.to)
-      void loadUsage({ ...opts, ...range })
+      queryUsage({ ...opts, ...range })
       return
     }
-    void loadUsage(opts)
+    queryUsage(opts)
   }
   useEffect(() => {
     if (!autoRefresh) return
@@ -371,9 +361,9 @@ export function UsagePanel({
     return () => window.clearInterval(timer)
   }, [autoRefresh])
 
-  const runQuery = (patch: Partial<UsageQueryOpts> = {}) => {
+  const runQuery = (patch: Partial<UsageFilters> = {}) => {
     setUsagePage(1)
-    void loadUsage({ ...usageQueryOpts(1, usagePageSize), ...patch })
+    queryUsage({ ...usageQueryOpts(1, usagePageSize), ...patch })
   }
 
   const applyRange = (preset: UsageRangePreset) => {
@@ -382,7 +372,7 @@ export function UsagePanel({
     setUsageFrom(range.from)
     setUsageTo(range.to)
     // 直接传本地串，由 loadUsage 统一转 ISO（勿依赖尚未 commit 的 state）
-    runQuery(range)
+    runQuery({ range: preset, ...range })
   }
 
   const stats = usageStats
@@ -522,6 +512,10 @@ export function UsagePanel({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">全部模型</SelectItem>
+              {/* 从网址还原的模型在当前时段可能没有记录，仍要能显示出来 */}
+              {usageModelFilter && usageModelFilter !== "all" && !usageModelOptions.some((m) => m.model === usageModelFilter) ? (
+                <SelectItem value={usageModelFilter}>{usageModelFilter}</SelectItem>
+              ) : null}
               {usageModelOptions.map((m) => (
                 <SelectItem key={m.model} value={m.model}>
                   <span className="flex w-full items-center justify-between gap-3">
@@ -684,12 +678,13 @@ export function UsagePanel({
               setUsageFrom(range.from)
               setUsageTo(range.to)
               setUsagePage(1)
-              void loadUsage({
+              queryUsage({
                 groupID: "all",
                 keyID: "all",
                 model: "all",
                 requestID: "",
                 success: "all",
+                range: DEFAULT_USAGE_RANGE,
                 ...range,
                 page: 1,
                 pageSize: usagePageSize,
@@ -790,7 +785,7 @@ export function UsagePanel({
                   const size = Number(v) || 50
                   setUsagePageSize(size)
                   setUsagePage(1)
-                  void loadUsage(usageQueryOpts(1, size))
+                  queryUsage(usageQueryOpts(1, size))
                 }}
               >
                 <SelectTrigger className="h-8 w-[4.5rem]">

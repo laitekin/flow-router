@@ -2,14 +2,14 @@ import { Link } from "react-router-dom"
 import { RefreshCw } from "lucide-react"
 import { Amount } from "@/components/ui/amount"
 import { Button } from "@/components/ui/button"
-import { relativeTime } from "@/lib/format"
+import { formatCompactNumber, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { ChannelAvatar, ChannelMenu, ChannelStatusLabel, RateSummary, RouteRefsSummary, RunwayMeter, TypeLabel } from "./channel-bits"
 import type { ChannelListProps } from "./channel-table"
 import { ChannelSubscriptionUsageSummary } from "./channel-subscription-usage-dialog"
 import { SyncProgressStrip } from "./use-channel-actions"
 
-export function ChannelCards({ channels, alerts, refs, actions }: ChannelListProps) {
+export function ChannelCards({ channels, alerts, refs, requests, actions }: ChannelListProps) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {channels.map((channel) => {
@@ -53,6 +53,7 @@ export function ChannelCards({ channels, alerts, refs, actions }: ChannelListPro
 
             <dl className="mt-auto grid grid-cols-2 gap-x-4 gap-y-3 pt-5 text-sm [&_dt]:text-xs [&_dt]:text-muted-foreground">
               <div><dt>今日消费</dt><dd><Amount value={channel.today_cost} /></dd></div>
+              <div><dt>7 天请求</dt><dd className="tabular-nums">{formatCompactNumber(requests[channel.id] ?? 0)}</dd></div>
               <div><dt>最低倍率</dt><dd><RateSummary channel={channel} /></dd></div>
               <div><dt>网关引用</dt><dd><RouteRefsSummary channel={channel} refs={refs} /></dd></div>
               <div><dt>采集</dt><dd>{relativeTime(channel.last_balance_at)}</dd></div>

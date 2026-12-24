@@ -18,6 +18,7 @@ const AppShell = lazy(() => import('@/components/app-shell').then((m) => ({ defa
 const DashboardPage = lazy(() => import('@/app/page'))
 const ChannelsPage = lazy(() => import('@/app/channels-page'))
 const ChannelRatesPage = lazy(() => import('@/app/channel-rates-page'))
+const RechargePage = lazy(() => import('@/app/recharge-page'))
 const ChannelDetailPage = lazy(() => import('@/app/channel-detail-page'))
 const SettingsPage = lazy(() => import('@/app/settings-page'))
 const GatewayPage = lazy(() => import('@/components/gateway/gateway-page').then((m) => ({ default: m.GatewayPage })))
@@ -49,6 +50,7 @@ const router = createBrowserRouter(
       <Route path="channels" element={<ChannelsPage />} />
       <Route path="channels/rates" element={<ChannelRatesPage />} />
       <Route path="channels/:id" element={<ChannelDetailPage />} />
+      <Route path="recharge" element={<RechargePage />} />
       <Route path="providers" element={<GatewayPage section="providers" />} />
       <Route path="gateway/groups" element={<GatewayPage section="groups" />} />
       <Route path="gateway/usage" element={<GatewayPage section="usage" />} />
