@@ -43,7 +43,7 @@ export function AppSidebar({ collapsed, mobileOpen, attentionCount, onToggleColl
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-30 hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out lg:block",
-          collapsed ? "w-18" : "w-64",
+          collapsed ? "w-16" : "w-52",
         )}
       >
         <SidebarBody collapsed={collapsed} attentionCount={attentionCount} onToggleCollapsed={onToggleCollapsed} />
@@ -92,10 +92,10 @@ function SidebarBody({
     <div className="flex h-full flex-col">
       <Brand collapsed={collapsed} />
 
-      <nav className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pt-4 pb-4" aria-label="主导航">
+      <nav className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2.5 pt-3 pb-4" aria-label="主导航">
         {NAV_GROUPS.map((group, index) => (
-          <div key={group.label} className={cn(index > 0 && (collapsed ? "mt-2 border-t border-sidebar-border pt-2" : "mt-5"))}>
-            {collapsed ? null : <p className="px-3 pb-1.5 text-xs text-muted-foreground">{group.label}</p>}
+          <div key={group.label} className={cn(index > 0 && (collapsed ? "mt-2 border-t border-sidebar-border pt-2" : "mt-4"))}>
+            {collapsed ? null : <p className="px-2.5 pb-1 text-xs text-muted-foreground">{group.label}</p>}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const Icon = NAV_ICONS[item.icon]
@@ -108,7 +108,7 @@ function SidebarBody({
                     aria-current={isActive ? "page" : undefined}
                     aria-label={collapsed ? item.label : undefined}
                     className={cn(
-                      "relative flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                      "relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
                       isActive
                         ? "bg-primary/8 text-brand dark:bg-primary/12"
                         : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
@@ -137,7 +137,7 @@ function SidebarBody({
         ))}
       </nav>
 
-      <div className={cn("flex gap-1 border-t border-sidebar-border p-3", collapsed ? "flex-col items-center" : "items-center")}>
+      <div className={cn("flex gap-0.5 border-t border-sidebar-border px-2.5 py-2", collapsed ? "flex-col items-center" : "items-center")}>
         <FooterButton
           label={isDark ? "切换到浅色" : "切换到深色"}
           collapsed={collapsed}
@@ -226,11 +226,11 @@ function Brand({ collapsed }: { collapsed: boolean }) {
   }
 
   return (
-    <div className={cn("flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border", collapsed ? "justify-center" : "px-5")}>
+    <div className={cn("flex h-16 shrink-0 items-center gap-2.5 border-b border-sidebar-border", collapsed ? "justify-center" : "px-4")}>
       <Link
         to="/"
         aria-label={title}
-        className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
         <Activity className="size-[18px]" strokeWidth={2.25} />
       </Link>
@@ -247,9 +247,10 @@ function Brand({ collapsed }: { collapsed: boolean }) {
                   href={info?.release_url?.trim() || info?.repo_url?.trim() || REPO_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="truncate font-medium text-brand hover:underline"
+                  className="font-medium text-brand underline-offset-2 hover:underline"
+                  title={`可更新至 ${info?.latest_version}`}
                 >
-                  可更新至 {info?.latest_version}
+                  有新版
                 </a>
               ) : null}
             </p>
