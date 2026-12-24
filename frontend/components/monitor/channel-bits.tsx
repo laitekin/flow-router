@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import {
   CreditCard, KeyRound, Layers, LogIn, MoreHorizontal, Pause, Pencil, Play, Trash2, XCircle,
@@ -15,15 +15,24 @@ import { cn } from "@/lib/utils"
 import { formatRunway, runwayTooltip } from "./balance-runway"
 import { RUNWAY_SEGMENTS, channelInitial, channelStatusOf, runwaySegments, type ChannelRouteRef } from "./channel-list-utils"
 import type { ChannelActions } from "./use-channel-actions"
+import { useSiteIcon } from "./use-site-icon"
 
-/** 首字标识。全部用同一种浅灰底：帮助定位行首，又不和状态色抢注意力。 */
-export function ChannelAvatar({ name, className }: { name: string; className?: string }) {
+/** 站点图标；还没取到或站点没有图标时显示首字。 */
+export function ChannelAvatar({ channel, className }: { channel: Pick<Channel, "id" | "name" | "site_url">; className?: string }) {
+  const icon = useSiteIcon(channel)
+  const [broken, setBroken] = useState<string | null>(null)
+  const showIcon = icon !== "" && broken !== icon
   return (
     <span
       aria-hidden
-      className={cn("flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-muted text-sm font-semibold text-foreground/80", className)}
+      className={cn(
+        "flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] text-sm font-semibold text-foreground/80",
+        // 图标多按浅色背景设计，深色模式下也垫白底，黑色 Logo 才看得见
+        showIcon ? "bg-white ring-1 ring-foreground/10 ring-inset" : "bg-muted",
+        className,
+      )}
     >
-      {channelInitial(name)}
+      {showIcon ? <img src={icon} alt="" className="size-full object-contain" onError={() => setBroken(icon)} /> : channelInitial(channel.name)}
     </span>
   )
 }

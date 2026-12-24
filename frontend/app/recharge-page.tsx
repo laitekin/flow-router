@@ -306,7 +306,7 @@ function Payment({ order, channel, amount, method, onBack }: { order: Order; cha
 function ChannelSummary({ channel, note }: { channel: Channel; note: string }) {
   return (
     <>
-      <ChannelAvatar name={channel.name} />
+      <ChannelAvatar channel={channel} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><span className="truncate text-sm font-semibold">{channel.name}</span><span className="max-sm:hidden"><TypeLabel type={channel.type} /></span></span>
         <span className="block truncate text-xs text-muted-foreground tabular-nums">{note}</span>

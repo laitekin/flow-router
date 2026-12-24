@@ -75,7 +75,7 @@ export function ChannelTable({
                 </TableCell>
                 <TableCell className={cn("max-w-54", !channel.monitor_enabled && "opacity-60")}>
                   <div className="flex items-center gap-3">
-                  <ChannelAvatar name={channel.name} />
+                  <ChannelAvatar channel={channel} />
                   <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <Link to={`/channels/${channel.id}`} className="truncate font-semibold outline-none hover:text-brand focus-visible:underline">
