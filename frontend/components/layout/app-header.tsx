@@ -49,7 +49,7 @@ export function AppHeader({
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-[100rem] items-center gap-3 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-[100rem] items-center gap-3 px-4 sm:px-6">
         <Button
           variant="ghost"
           size="icon"

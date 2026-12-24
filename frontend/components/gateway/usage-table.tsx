@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Columns3,
   Copy,
+  Download,
   Info,
   Loader2,
   Trash2,
@@ -63,6 +64,7 @@ import {
 import { apiFetch } from "@/lib/api"
 import type { GatewayUsageLog } from "@/lib/api-types"
 import { cn } from "@/lib/utils"
+import { cacheHitRate, formatHitRate, shortRequestID, usageToCSV } from "./usage-metrics"
 import { formatSourceGroupDisplay } from "./gateway-utils"
 
 /** datetime-local 字符串（本地）→ ISO RFC3339 */
@@ -364,6 +366,7 @@ type UsageColId =
   | "group"
   | "type"
   | "billing"
+  | "cache"
   | "token"
   | "cost"
   | "latency"
@@ -380,19 +383,20 @@ const USAGE_COLUMNS: {
   defaultVisible: boolean
 }[] = [
   { id: "status", label: "状态", defaultVisible: true },
-  { id: "key", label: "API 密钥", defaultVisible: true },
-  { id: "account", label: "账户", defaultVisible: true },
   { id: "model", label: "模型", defaultVisible: true },
   { id: "reasoning", label: "推理强度", defaultVisible: true },
-  { id: "endpoint", label: "端点", defaultVisible: true },
-  { id: "group", label: "分组", defaultVisible: true },
-  { id: "type", label: "类型", defaultVisible: true },
-  { id: "billing", label: "计费模式", defaultVisible: true },
+  { id: "account", label: "账户", defaultVisible: true },
+  { id: "cache", label: "缓存命中", defaultVisible: true },
   { id: "token", label: "Token", defaultVisible: true },
   { id: "cost", label: "费用", defaultVisible: true },
   { id: "latency", label: "延迟", defaultVisible: true },
-  { id: "ip", label: "IP", defaultVisible: true },
   { id: "time", label: "时间", defaultVisible: true },
+  { id: "key", label: "API 密钥", defaultVisible: true },
+  { id: "group", label: "分组", defaultVisible: true },
+  { id: "endpoint", label: "端点", defaultVisible: true },
+  { id: "type", label: "类型", defaultVisible: true },
+  { id: "billing", label: "计费模式", defaultVisible: true },
+  { id: "ip", label: "IP", defaultVisible: true },
   { id: "userAgent", label: "User-Agent", defaultVisible: false },
 ]
 
@@ -752,12 +756,12 @@ function StatusCell({
         <button
           type="button"
           className="group/rid flex items-center gap-1 text-left"
-          title="点击复制 Request ID"
+          title={`${reqID}\n点击复制`}
           onClick={() => void copyText("Request ID", reqID)}
         >
           <span className="shrink-0 text-[11px] text-muted-foreground">ID</span>
           <CellText
-            text={reqID}
+            text={shortRequestID(reqID)}
             className="font-mono text-[11px] text-muted-foreground group-hover/rid:text-foreground"
           />
         </button>
@@ -1052,12 +1056,29 @@ function totalTokens(u: GatewayUsageLog) {
   )
 }
 
-/** 缓存命中率 = 缓存读取 / 全部输入（不含缓存 + 读 + 写） */
-function cacheHitRate(u: GatewayUsageLog): number | null {
-  const prompt =
-    (u.input_tokens || 0) + (u.cache_read_tokens || 0) + (u.cache_creation_tokens || 0)
-  if (prompt <= 0 || !u.cache_read_tokens) return null
-  return u.cache_read_tokens / prompt
+/** 查日志先看时分秒，日期放副行。 */
+function TimeCell({ at }: { at: string }) {
+  const [date, time] = fullDateTime(at).split(" ")
+  return (
+    <div className="whitespace-nowrap tabular-nums" title={relativeTime(at)}>
+      <div className="text-foreground">{time ?? date}</div>
+      {time ? <div className="text-xs">{date}</div> : null}
+    </div>
+  )
+}
+
+/** 每行的缓存命中率：数字 + 细条，竖着扫就能看出哪次没吃到缓存。 */
+function CacheCell({ u }: { u: GatewayUsageLog }) {
+  const rate = cacheHitRate(u)
+  if (rate == null) return <span className="text-muted-foreground">—</span>
+  return (
+    <div className="w-16" title={`缓存读取 ${formatTokens(u.cache_read_tokens)} / 全部输入 ${formatTokens((u.input_tokens || 0) + (u.cache_read_tokens || 0) + (u.cache_creation_tokens || 0))}`}>
+      <div className={cn("text-sm font-medium tabular-nums", rate === 0 && "text-muted-foreground")}>{formatHitRate(rate)}</div>
+      <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <div className="h-full rounded-full bg-foreground/60" style={{ width: `${rate * 100}%` }} />
+      </div>
+    </div>
+  )
 }
 
 function TokenCell({ u }: { u: GatewayUsageLog }) {
@@ -1079,7 +1100,7 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
         {(u.cache_read_tokens > 0 || u.cache_creation_tokens > 0) && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {u.cache_read_tokens > 0 && (
-              <span className="font-medium tabular-nums text-muted-foreground" title={hit != null ? `缓存命中 ${(hit * 100).toFixed(1)}%` : "缓存读取"}>
+              <span className="font-medium tabular-nums text-muted-foreground" title={hit != null ? `缓存命中 ${formatHitRate(hit)}` : "缓存读取"}>
                 读 {formatTokens(u.cache_read_tokens)}
               </span>
             )}
@@ -1121,7 +1142,7 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
               <span className="text-muted-foreground">缓存读取</span>
               <span>
                 {formatTokens(u.cache_read_tokens)}
-                {hit != null ? ` · 命中 ${(hit * 100).toFixed(1)}%` : ""}
+                {hit != null ? ` · 命中 ${formatHitRate(hit)}` : ""}
               </span>
             </div>
           )}
@@ -1509,7 +1530,7 @@ function UsageDetailSheet({
             </DetailItem>
             <DetailItem label="缓存读取">
               {(u.cache_read_tokens || 0).toLocaleString("en-US")}
-              {hit != null ? `（命中 ${(hit * 100).toFixed(1)}%）` : ""}
+              {hit != null ? `（命中 ${formatHitRate(hit)}）` : ""}
             </DetailItem>
             <DetailItem label="缓存写入">{(u.cache_creation_tokens || 0).toLocaleString("en-US")}</DetailItem>
             <DetailItem label="缓存写 5m / 1h">
@@ -1597,8 +1618,6 @@ export function GatewayUsageTable({
   const show = useCallback((id: UsageColId) => colVisible[id] !== false, [colVisible])
 
   const visibleCount = useMemo(() => USAGE_COLUMNS.filter((c) => colVisible[c.id]).length, [colVisible])
-  // 展开箭头列 + 可见数据列
-  const colSpan = 1 + visibleCount
 
   const toggleCol = useCallback((id: UsageColId, next: boolean) => {
     setColVisible((prev) => {
@@ -1656,6 +1675,24 @@ export function GatewayUsageTable({
     }
   }
 
+  // 本页没有可展开的行时不留空的箭头列
+  const hasToggle = mainRows.some((u) => {
+    const chain = u.request_id ? chainByReq.get(u.request_id.trim()) : undefined
+    return (chain?.length ?? 1) > 1 || (hasErrorDetail(u) && (!u.success || isClientDisconnectResult(u)))
+  })
+  const colSpan = visibleCount + (hasToggle ? 1 : 0)
+
+  function exportCSV() {
+    // BOM 让 Excel 按 UTF-8 打开，否则中文乱码
+    const url = URL.createObjectURL(new Blob(["\ufeff" + usageToCSV(items)], { type: "text/csv;charset=utf-8" }))
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `usage-${toLocalDatetimeValue(new Date()).replace(/[-:T]/g, "")}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+    toast.success(`已导出本页 ${items.length} 条记录`)
+  }
+
   const head = (id: UsageColId, label: string) =>
     show(id) ? (
       <TableHead key={id} className="whitespace-nowrap text-xs font-medium text-muted-foreground">
@@ -1671,6 +1708,10 @@ export function GatewayUsageTable({
             悬停 Token / 费用 / 延迟查看明细，点击行查看全部字段
           </p>
           <div className="flex items-center gap-2">
+            <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5" disabled={items.length === 0} onClick={exportCSV}>
+              <Download className="size-3.5" />
+              导出本页
+            </Button>
             <Button
               type="button"
               size="sm"
@@ -1726,22 +1767,8 @@ export function GatewayUsageTable({
           <Table className="w-max min-w-full">
             <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur supports-[backdrop-filter]:bg-muted/50">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-10 whitespace-nowrap" />
-                {head("status", "状态")}
-                {head("key", "API 密钥")}
-                {head("account", "账户")}
-                {head("model", "模型")}
-                {head("reasoning", "推理强度")}
-                {head("endpoint", "端点")}
-                {head("group", "分组")}
-                {head("type", "类型")}
-                {head("billing", "计费模式")}
-                {head("token", "Token")}
-                {head("cost", "费用")}
-                {head("latency", "延迟")}
-                {head("ip", "IP")}
-                {head("time", "时间")}
-                {head("userAgent", "User-Agent")}
+                {hasToggle ? <TableHead className="w-9 px-0 pl-2" /> : null}
+                {USAGE_COLUMNS.map((col) => head(col.id, col.label))}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1774,7 +1801,8 @@ export function GatewayUsageTable({
                         setDetailRow(u)
                       }}
                     >
-                      <TableCell className="w-10 px-1">
+                      {hasToggle ? (
+                      <TableCell className="w-9 px-0 pl-2">
                         {showToggle ? (
                           <button
                             type="button"
@@ -1802,6 +1830,7 @@ export function GatewayUsageTable({
                           <span className="inline-block size-7" />
                         )}
                       </TableCell>
+                      ) : null}
 
                       {show("status") && (
                         <TableCell>
@@ -1827,18 +1856,6 @@ export function GatewayUsageTable({
                         </TableCell>
                       )}
 
-                      {show("key") && (
-                        <TableCell className="text-sm">
-                          <CellText text={u.gateway_key_name || (u.gateway_key_id ? `#${u.gateway_key_id}` : "—")} className="font-medium" />
-                        </TableCell>
-                      )}
-
-                      {show("account") && (
-                        <TableCell className="text-sm">
-                          <AccountCell u={u} />
-                        </TableCell>
-                      )}
-
                       {show("model") && (
                         <TableCell className="text-xs">
                           <ModelCell u={u} />
@@ -1851,31 +1868,15 @@ export function GatewayUsageTable({
                         </TableCell>
                       )}
 
-                      {show("endpoint") && (
-                        <TableCell>
-                          <EndpointCell u={u} />
+                      {show("account") && (
+                        <TableCell className="text-sm">
+                          <AccountCell u={u} />
                         </TableCell>
                       )}
 
-                      {show("group") && (
-                        <TableCell className="text-xs">
-                          <GroupCell u={u} />
-                        </TableCell>
-                      )}
-
-                      {show("type") && (
+                      {show("cache") && (
                         <TableCell>
-                          <span className={cn("inline-flex items-center rounded px-2 py-0.5 text-xs font-medium", requestTypeClass(u))}>
-                            {requestTypeLabel(u)}
-                          </span>
-                        </TableCell>
-                      )}
-
-                      {show("billing") && (
-                        <TableCell>
-                          <span className={cn("inline-flex items-center rounded px-2 py-0.5 text-xs font-medium", billingModeClass(u.billing_mode))}>
-                            {billingModeLabel(u.billing_mode)}
-                          </span>
+                          <CacheCell u={u} />
                         </TableCell>
                       )}
 
@@ -1897,17 +1898,49 @@ export function GatewayUsageTable({
                         </TableCell>
                       )}
 
-                      {show("ip") && (
-                        <TableCell className="font-mono text-xs text-muted-foreground">
-                          <CellText text={u.ip_address || "—"} />
+                      {show("time") && (
+                        <TableCell className="text-sm text-muted-foreground">
+                          <TimeCell at={u.created_at} />
                         </TableCell>
                       )}
 
-                      {show("time") && (
-                        <TableCell className="text-sm text-muted-foreground">
-                          <span className="whitespace-nowrap tabular-nums" title={relativeTime(u.created_at)}>
-                            {fullDateTime(u.created_at)}
+                      {show("key") && (
+                        <TableCell className="text-sm">
+                          <CellText text={u.gateway_key_name || (u.gateway_key_id ? `#${u.gateway_key_id}` : "—")} className="font-medium" />
+                        </TableCell>
+                      )}
+
+                      {show("group") && (
+                        <TableCell className="text-xs">
+                          <GroupCell u={u} />
+                        </TableCell>
+                      )}
+
+                      {show("endpoint") && (
+                        <TableCell>
+                          <EndpointCell u={u} />
+                        </TableCell>
+                      )}
+
+                      {show("type") && (
+                        <TableCell>
+                          <span className={cn("inline-flex items-center rounded px-2 py-0.5 text-xs font-medium", requestTypeClass(u))}>
+                            {requestTypeLabel(u)}
                           </span>
+                        </TableCell>
+                      )}
+
+                      {show("billing") && (
+                        <TableCell>
+                          <span className={cn("inline-flex items-center rounded px-2 py-0.5 text-xs font-medium", billingModeClass(u.billing_mode))}>
+                            {billingModeLabel(u.billing_mode)}
+                          </span>
+                        </TableCell>
+                      )}
+
+                      {show("ip") && (
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          <CellText text={u.ip_address || "—"} />
                         </TableCell>
                       )}
 

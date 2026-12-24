@@ -43,7 +43,7 @@ export function AppShell() {
           onToggleCollapsed={toggleCollapsed}
           onCloseMobile={() => setMobileOpen(false)}
         />
-        <div className={cn("transition-[padding] duration-200 ease-out", collapsed ? "lg:pl-18" : "lg:pl-64")}>
+        <div className={cn("transition-[padding] duration-200 ease-out", collapsed ? "lg:pl-16" : "lg:pl-52")}>
           <AppHeader
             channels={channels}
             attentionCount={attentionCount}
@@ -51,7 +51,7 @@ export function AppShell() {
             onOpenMobile={() => setMobileOpen(true)}
             onOpenSearch={() => setSearchOpen(true)}
           />
-          <main className="mx-auto max-w-[100rem] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+          <main className="mx-auto max-w-[100rem] space-y-6 px-4 py-6 sm:px-6">
             <LoadBoundary key={pathname}>
               <Suspense fallback={<LoadingPanel />}>
                 <Outlet />

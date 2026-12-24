@@ -612,7 +612,7 @@ export function UsagePanel({
               step={1}
               aria-label="开始时间"
               className={cn(
-                "h-8 w-full bg-card font-mono text-xs sm:w-[13.5rem]",
+                "h-8 w-full bg-card px-2.5 text-xs tabular-nums sm:w-46 md:text-xs",
                 !usageRange && "border-primary/60",
               )}
               value={usageFrom}
@@ -627,7 +627,7 @@ export function UsagePanel({
               step={1}
               aria-label="结束时间"
               className={cn(
-                "h-8 w-full bg-card font-mono text-xs sm:w-[13.5rem]",
+                "h-8 w-full bg-card px-2.5 text-xs tabular-nums sm:w-46 md:text-xs",
                 !usageRange && "border-primary/60",
               )}
               value={usageTo}
@@ -653,7 +653,7 @@ export function UsagePanel({
           >
             <SelectTrigger
               className={cn(
-                "h-8 w-[7.5rem] text-xs",
+                "h-8 w-[7.75rem] text-xs",
                 autoRefresh > 0 && "border-emerald-500/60 text-emerald-700 dark:text-emerald-300",
               )}
             >
