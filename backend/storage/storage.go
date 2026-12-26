@@ -202,6 +202,8 @@ func AllModels() []any {
 		&GatewayUsageLog{},
 		&BalanceAlertState{},
 		&ModelPriceOverride{},
+		&Sub2APISite{},
+		&PlazaVendor{},
 	}
 }
 

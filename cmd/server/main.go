@@ -23,6 +23,7 @@ import (
 	"github.com/bejix/upstream-ops/backend/logger"
 	"github.com/bejix/upstream-ops/backend/monitor"
 	"github.com/bejix/upstream-ops/backend/notify"
+	"github.com/bejix/upstream-ops/backend/plaza"
 	"github.com/bejix/upstream-ops/backend/runtimeconfig"
 	"github.com/bejix/upstream-ops/backend/scheduler"
 	"github.com/bejix/upstream-ops/backend/storage"
@@ -218,6 +219,7 @@ func main() {
 		GatewayUsage:  gatewayUsage,
 		ModelPrices:   modelPrices,
 		BalanceAlerts: balanceAlerts,
+		Plaza:         plaza.New(storage.NewSub2APISites(db), cipher, log),
 		KV:            kvStore,
 		Log:           log,
 		Frontend:      frontendFS,

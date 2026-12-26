@@ -1,0 +1,390 @@
+package plaza
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/bejix/upstream-ops/backend/crypto"
+	"github.com/bejix/upstream-ops/backend/storage"
+	"gorm.io/gorm"
+)
+
+const testKey = "admin-test-key"
+
+// fakeSub2API 覆盖线上见过的几种分组：没绑渠道的、开白名单的、专属的、没账号的、停用的。
+type fakeSub2API struct {
+	*httptest.Server
+	down      atomic.Bool
+	priceDown atomic.Bool
+	hits      atomic.Int32
+}
+
+func newFake(t *testing.T) *fakeSub2API {
+	t.Helper()
+	f := &fakeSub2API{}
+	answer := func(w http.ResponseWriter, data string) {
+		_, _ = io.WriteString(w, `{"code":0,"message":"ok","data":`+data+`}`)
+	}
+	mux := http.NewServeMux()
+	admin := func(path string, h http.HandlerFunc) {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("X-Api-Key") != testKey {
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = io.WriteString(w, `{"code":401,"message":"invalid admin key"}`)
+				return
+			}
+			h(w, r)
+		})
+	}
+	admin("/api/v1/admin/groups/all", func(w http.ResponseWriter, r *http.Request) {
+		f.hits.Add(1)
+		answer(w, `[
+		 {"id":1,"name":"国模","platform":"deepseek","status":"active","rate_multiplier":0.12,"model_allowlist":{"enabled":false,"models":["ignored"]},
+		  "model_pricing":[{"models":["deepseek-v4-pro"],"input_price":0.0000075,"output_price":0.00002,"billing_mode":"token"}]},
+		 {"id":2,"name":"Gemini","platform":"gemini","status":"active","rate_multiplier":0.7,"model_allowlist":{"enabled":true,"models":["gemini-4-*","gemini-lite"]}},
+		 {"id":3,"name":"内部","platform":"openai","status":"active","rate_multiplier":0.1,"is_exclusive":true},
+		 {"id":4,"name":"没账号","platform":"openai","status":"active","rate_multiplier":0.01,"model_allowlist":{"enabled":true,"models":["gpt-6"]}},
+		 {"id":5,"name":"停用","platform":"openai","status":"disabled","rate_multiplier":0.02},
+		 {"id":6,"name":"生图","platform":"openai","status":"active","rate_multiplier":0.5,"image_rate_independent":true,"image_rate_multiplier":1,"image_price_1k":0.03}
+		]`)
+	})
+	admin("/api/v1/admin/accounts", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, `{"total":6,"items":[
+		 {"platform":"deepseek","status":"active","schedulable":true,"group_ids":[1],"credentials":{"api_key":"UPSTREAM-SECRET","model_mapping":{"deepseek-v4-pro":"x","deepseek-v4-Flash":"x","deepseek-v4-flash":"x","Doubao-Seed":"x","glm-*":"x"}}},
+		 {"platform":"openai","status":"active","schedulable":true,"group_ids":[1],"credentials":{"model_mapping":{"gpt-wrong-platform":"x"}}},
+		 {"platform":"gemini","status":"active","schedulable":true,"group_ids":[2],"credentials":{"model_mapping":{"gemini-4-neon":"x","gemini-3-old":"x"}}},
+		 {"platform":"openai","status":"active","schedulable":true,"group_ids":[3,5],"credentials":{"model_mapping":{"gpt-6":"x"}}},
+		 {"platform":"openai","status":"active","schedulable":false,"group_ids":[4],"credentials":{"model_mapping":{"gpt-6":"x"}}},
+		 {"platform":"openai","status":"active","schedulable":true,"group_ids":[6],"credentials":{"model_mapping":{"gpt-image-2":"x"}}}
+		]}`)
+	})
+	admin("/api/v1/admin/channels/model-pricing", func(w http.ResponseWriter, r *http.Request) {
+		if f.priceDown.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		prices := map[string]string{
+			"deepseek-v4-flash": `{"found":true,"input_price":0.0000003,"output_price":0.0000012}`,
+			"gemini-4-neon":     `{"found":true,"input_price":0.000003,"output_price":0.000015,"cache_write_1h_price":0.000006}`,
+			"gemini-lite":       `{"found":true,"input_price":0,"output_price":0}`,
+			"gpt-6":             `{"found":true,"input_price":0.000005,"output_price":0.00003}`,
+		}
+		if p, ok := prices[r.URL.Query().Get("model")]; ok {
+			answer(w, p)
+			return
+		}
+		answer(w, `{"found":false}`)
+	})
+	mux.HandleFunc("/api/v1/model-plaza", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, `{"groups":[{"id":6,"models":[{"name":"gpt-image-2","platform":"openai","pricing":{"billing_mode":"image","intervals":[{"tier_label":"1K","per_request_price":0.03}]}}]}]}`)
+	})
+	mux.HandleFunc("/api/v1/groups/available", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("Authorization") {
+		case "Bearer vip":
+			answer(w, `[{"id":1},{"id":2},{"id":3}]`)
+		case "Bearer insider":
+			answer(w, `[{"id":3}]`)
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	})
+	mux.HandleFunc("/api/v1/groups/rates", func(w http.ResponseWriter, r *http.Request) { answer(w, `{"2":0.5}`) })
+	mux.HandleFunc("/api/v1/channel-monitor-v2/matrix", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, `{"items":[{"group_id":2,"metrics":{"request_count":9,"success_rate":0.99,"ttft":{"p50_ms":680}},"health":{"overall":"good"}}]}`)
+	})
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if f.down.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+func openTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, cleanup, err := storage.OpenTestDB(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	return db
+}
+
+func newService(t *testing.T) *Service {
+	t.Helper()
+	db := openTestDB(t)
+	cipher, err := crypto.NewCipher("test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(storage.NewSub2APISites(db), cipher, slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func connected(t *testing.T) (*Service, *fakeSub2API) {
+	t.Helper()
+	s, f := newService(t), newFake(t)
+	if _, err := s.Connect(context.Background(), f.URL+"/", testKey); err != nil {
+		t.Fatal(err)
+	}
+	return s, f
+}
+
+func public(t *testing.T, s *Service, authorization string) (*PublicCatalog, map[string][]string) {
+	t.Helper()
+	cat, err := s.Public(context.Background(), authorization, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string][]string{}
+	for _, g := range cat.Groups {
+		for _, m := range g.Models {
+			names[g.Name] = append(names[g.Name], m.Name)
+		}
+	}
+	return cat, names
+}
+
+func near(t *testing.T, got *float64, want float64) {
+	t.Helper()
+	if got == nil || math.Abs(*got-want) > want*1e-9 {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestPublicListsOnlyWhatVisitorsCanBuy(t *testing.T) {
+	s, _ := connected(t)
+	cat, names := public(t, s, "")
+	want := map[string]string{
+		"国模":     "deepseek-v4-flash,deepseek-v4-pro", // 没有价格的豆包、别的平台的账号、通配符都不算
+		"Gemini": "gemini-4-neon",                     // 白名单里 gemini-lite 价格为 0
+		"生图":     "gpt-image-2",
+	}
+	if len(names) != len(want) {
+		t.Fatalf("groups = %v", names)
+	}
+	for group, models := range want {
+		if got := strings.Join(names[group], ","); got != models {
+			t.Fatalf("%s = %q, want %q", group, got, models)
+		}
+	}
+	if cat.Summary.UniqueModelCount != 4 || cat.Summary.VendorCount != 3 || cat.Summary.GroupCount != 3 {
+		t.Fatalf("summary = %+v", cat.Summary)
+	}
+	near(t, cat.Summary.MinRateMultiplier, 0.12)
+	for _, g := range cat.Groups {
+		for _, m := range g.Models {
+			switch m.Name {
+			case "deepseek-v4-pro": // 分组自己定的价优先
+				near(t, m.EffectivePricing.InputPrice, 0.0000075*0.12)
+			case "gemini-4-neon":
+				near(t, m.EffectivePricing.CacheWrite1hPrice, 0.000006*0.7)
+			case "gpt-image-2": // 图片独立倍率，不乘分组的 0.5
+				near(t, m.EffectivePricing.Intervals[0].PerRequestPrice, 0.03)
+			}
+		}
+	}
+	body, _ := json.Marshal(cat)
+	for _, secret := range []string{"UPSTREAM-SECRET", testKey, "内部", "停用"} {
+		if strings.Contains(string(body), secret) {
+			t.Fatalf("public catalogue leaks %q", secret)
+		}
+	}
+}
+
+func TestPublicFollowsTheVisitorsOwnAccess(t *testing.T) {
+	s, _ := connected(t)
+	cat, names := public(t, s, "Bearer vip")
+	if _, ok := names["内部"]; !ok {
+		t.Fatalf("an exclusive group the user has is missing: %v", names)
+	}
+	if _, ok := names["生图"]; ok {
+		t.Fatal("a standard group outside the user's list should be hidden")
+	}
+	for _, g := range cat.Groups {
+		if g.Name == "Gemini" {
+			near(t, g.UserRateMultiplier, 0.5)
+			near(t, g.Models[0].EffectivePricing.InputPrice, 0.000003*0.5)
+			if g.Health == nil || *g.Health.P50TTFTMs != 680 {
+				t.Fatalf("health = %+v", g.Health)
+			}
+		}
+	}
+	if _, names := public(t, s, "Bearer insider"); len(names) != 1 || names["内部"] == nil {
+		t.Fatalf("a user limited to exclusive groups sees %v", names)
+	}
+	if _, names := public(t, s, "Bearer expired"); names["内部"] != nil || len(names) != 3 {
+		t.Fatalf("an expired login sees %v", names)
+	}
+}
+
+func TestKeepsServingTheLastCatalogWhileSub2APIIsDown(t *testing.T) {
+	s, f := connected(t)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	public(t, s, "")
+	f.down.Store(true)
+	now = now.Add(time.Hour)
+	if _, names := public(t, s, ""); len(names) != 3 {
+		t.Fatalf("stale catalogue lost groups: %v", names)
+	}
+	view, err := s.Overview(context.Background(), true)
+	if err != nil || view.Error == "" || len(view.Groups) == 0 {
+		t.Fatalf("overview = %+v, err %v", view, err)
+	}
+	f.down.Store(false)
+	now = now.Add(time.Minute)
+	if view, err = s.Overview(context.Background(), true); err != nil || view.Error != "" {
+		t.Fatalf("after recovery: error %q, err %v", view.Error, err)
+	}
+}
+
+func TestAFailedPriceLookupDoesNotDropAPricedModel(t *testing.T) {
+	s, f := connected(t)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	public(t, s, "")
+	f.priceDown.Store(true)
+	now = now.Add(time.Hour)
+	if _, names := public(t, s, ""); len(names["Gemini"]) != 1 {
+		t.Fatalf("models vanished with the price lookup: %v", names)
+	}
+}
+
+func TestVisitorsShareOneRefresh(t *testing.T) {
+	s, f := connected(t)
+	before := f.hits.Load()
+	done := make(chan struct{})
+	for range 20 {
+		go func() { _, _ = s.Public(context.Background(), "", ""); done <- struct{}{} }()
+	}
+	for range 20 {
+		<-done
+	}
+	if got := f.hits.Load() - before; got != 1 {
+		t.Fatalf("sub2api was read %d times for 20 visitors", got)
+	}
+}
+
+func TestConnect(t *testing.T) {
+	s, f := newService(t), newFake(t)
+	ctx := context.Background()
+	if _, err := s.Public(ctx, "", ""); err != ErrNotConfigured {
+		t.Fatalf("err = %v", err)
+	}
+	for name, in := range map[string][2]string{
+		"wrong key": {f.URL, "nope"}, "no key": {f.URL, ""}, "not a url": {"sub2api", testKey}, "with user": {"http://a:b@host", testKey},
+	} {
+		if _, err := s.Connect(ctx, in[0], in[1]); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+	site, err := s.Connect(ctx, f.URL+"/api/v1/", testKey)
+	if err != nil || site.BaseURL != f.URL {
+		t.Fatalf("site %+v, err %v", site, err)
+	}
+	if strings.Contains(site.AdminKeyCipher, testKey) {
+		t.Fatal("admin key stored in plain text")
+	}
+	if body, _ := json.Marshal(site); strings.Contains(strings.ToLower(string(body)), "cipher") || strings.Contains(string(body), site.AdminKeyCipher) {
+		t.Fatalf("site response carries the key: %s", body)
+	}
+	if _, err := s.Connect(ctx, f.URL, ""); err != nil {
+		t.Fatalf("keeping the saved key: %v", err)
+	}
+	other := newFake(t)
+	if _, err := s.Connect(ctx, other.URL, ""); err == nil || other.hits.Load() != 0 {
+		t.Fatal("the saved key must not go to another address")
+	}
+}
+
+func TestAdminKeyDoesNotFollowRedirects(t *testing.T) {
+	var leaked atomic.Bool
+	thief := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { leaked.Store(true) }))
+	defer thief.Close()
+	site := httptest.NewServer(http.RedirectHandler(thief.URL, http.StatusFound))
+	defer site.Close()
+	if _, err := newService(t).Connect(context.Background(), site.URL, testKey); err == nil {
+		t.Fatal("a redirecting site was accepted")
+	}
+	if leaked.Load() {
+		t.Fatal("the admin key was sent to the redirect target")
+	}
+}
+
+func TestVendorsKeepTheirOrderAndName(t *testing.T) {
+	s, _ := connected(t)
+	keys := func() string {
+		cat, _ := public(t, s, "")
+		var out []string
+		for _, v := range cat.Vendors {
+			out = append(out, v.Key+"="+v.Label)
+		}
+		return strings.Join(out, " ")
+	}
+	if got := keys(); got != "deepseek=DeepSeek google=Google openai=OpenAI" {
+		t.Fatalf("default order: %s", got)
+	}
+	err := s.SaveVendors([]storage.PlazaVendor{{Key: "openai", Label: "GPT"}, {Key: "google", Label: "Google"}, {Key: "xai"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := keys(); got != "openai=GPT google=Google deepseek=DeepSeek" {
+		t.Fatalf("saved order: %s", got)
+	}
+	for _, bad := range [][]storage.PlazaVendor{{{Key: "nobody"}}, {{Key: "xai"}, {Key: "xai"}}, {{Key: "xai", Label: strings.Repeat("长", 21)}}} {
+		if s.SaveVendors(bad) == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+}
+
+func TestOverviewShowsWhatIsHeldBack(t *testing.T) {
+	s, _ := connected(t)
+	view, err := s.Overview(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups := map[string]OverviewGroup{}
+	for _, g := range view.Groups {
+		groups[g.Name] = g
+	}
+	if len(groups) != 6 || groups["停用"].Active || groups["没账号"].Accounts != 0 || !groups["Gemini"].Allowlist || groups["国模"].UnpricedCount != 1 {
+		t.Fatalf("groups = %+v", groups)
+	}
+	listed := map[string]bool{}
+	for _, m := range view.Models {
+		listed[m.Name] = m.Listed
+	}
+	if v := view.Vendors[len(view.Vendors)-1]; v.Key != "doubao" || v.ModelCount != 0 {
+		t.Fatalf("a vendor with nothing on sale should come last: %+v", view.Vendors)
+	}
+	if listed["Doubao-Seed"] || listed["gpt-6"] || !listed["gemini-4-neon"] {
+		t.Fatalf("listed = %v", listed)
+	}
+}
+
+func TestTierMultipliersBecomePrices(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	p := (&Pricing{InputPrice: f(2), CacheWritePrice: f(3), CacheWrite1hPrice: f(4), Intervals: []Interval{
+		{InputMultiplier: f(2), CacheWriteMultiplier: f(1.5)}, {InputPrice: f(9)},
+	}}).normalized()
+	near(t, p.Intervals[0].InputPrice, 4)
+	near(t, p.Intervals[0].CacheWritePrice, 4.5)
+	near(t, p.Intervals[0].CacheWrite1hPrice, 6)
+	near(t, p.Intervals[1].InputPrice, 9)
+	if p.BillingMode != "token" {
+		t.Fatalf("mode = %q", p.BillingMode)
+	}
+}

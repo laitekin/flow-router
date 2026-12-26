@@ -188,6 +188,24 @@ Flow Router 主要解决这些痛点：
 - 订阅功能仅对 Sub2API 渠道生效，需在渠道配置中启用 `subscription_enabled` 开关。
 - 前端监控页面提供订阅用量摘要卡片和详细弹窗，支持按分组查看各订阅的用量进度条和剩余金额。
 
+### 对外销售：sub2api 管理
+
+如果你自己也运营一个 Sub2API 站点，可以在「sub2api 管理」里连接它（地址 + 管理员 API Key，加密保存）。目前只读取，不会改动 Sub2API。
+
+- **模型 / 分组**：查看全部分组、模型和实付价，以及哪些在网站上展示、不展示的原因。包含没有绑定渠道的分组，Sub2API 自带的模型广场不会列出它们。
+- **待处理**：没有价格的模型（Sub2API 按 $0 扣费）和没有可用账号的分组。
+- **厂商排序**：设置厂商的显示名称和顺序。
+- **公开接口** `GET /public/model-plaza`：给自己的门户网站用，不需要登录，返回格式为 `{ code, message, data }`。没有价格的模型和没有可用账号的分组不会返回；带上访客的 Sub2API 登录凭证（`Authorization`）时，会按他的权限和专属倍率返回。Sub2API 暂时不可用时继续返回上一次的数据。
+
+反向代理示例（Caddy）：
+
+```
+handle /bff/model-plaza {
+	rewrite * /public/model-plaza
+	reverse_proxy 127.0.0.1:8418
+}
+```
+
 ### 验证码余额管理
 
 - 支持查询打码平台（CapSolver / 2Captcha / AntiCaptcha / YesCaptcha）的账户余额。

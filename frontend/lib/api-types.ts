@@ -1407,3 +1407,55 @@ export interface ChannelPreviewResult {
   groups: GroupCatalog[]
   groups_error?: string
 }
+
+/** 你自己运营的 sub2api。管理员密钥只存在后端，不会返回。 */
+export interface Sub2APISite {
+  base_url: string
+  created_at: string
+  updated_at: string
+}
+
+export interface Sub2APIVendor {
+  key: string
+  label: string
+  model_count: number
+}
+
+export interface Sub2APIGroup {
+  id: number
+  name: string
+  platform: string
+  active: boolean
+  is_exclusive: boolean
+  rate_multiplier: number
+  accounts: number
+  allowlist: boolean
+  model_count: number
+  unpriced_count: number
+}
+
+/** 模型在一个分组里的实付价（已乘倍率），单位是每 token；unit_price 是每次。 */
+export interface Sub2APIOffer {
+  group_id: number
+  billing_mode?: string
+  priced: boolean
+  override: boolean
+  input_price: number | null
+  output_price: number | null
+  unit_price: number | null
+}
+
+export interface Sub2APIModel {
+  name: string
+  vendor: string
+  listed: boolean
+  offers: Sub2APIOffer[]
+}
+
+export interface Sub2APIOverview {
+  synced_at: string
+  error?: string
+  vendors: Sub2APIVendor[]
+  groups: Sub2APIGroup[]
+  models: Sub2APIModel[]
+}

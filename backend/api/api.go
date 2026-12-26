@@ -18,6 +18,7 @@ import (
 	"github.com/bejix/upstream-ops/backend/crypto"
 	"github.com/bejix/upstream-ops/backend/gateway"
 	"github.com/bejix/upstream-ops/backend/notify"
+	"github.com/bejix/upstream-ops/backend/plaza"
 	"github.com/bejix/upstream-ops/backend/runtimeconfig"
 	"github.com/bejix/upstream-ops/backend/storage"
 	"github.com/gin-gonic/gin"
@@ -73,6 +74,7 @@ type Deps struct {
 	GatewayUsage  *storage.GatewayUsageLogs
 	ModelPrices   *storage.ModelPriceOverrides
 	BalanceAlerts *balancealert.Service
+	Plaza         *plaza.Service
 	Log           *slog.Logger
 	// KV 缓存后端（Redis 或内存）；nil 时聚合接口不缓存
 	KV kv.Store
@@ -119,6 +121,8 @@ func Register(r *gin.Engine, d *Deps) {
 		}
 	}
 
+	registerPublicPlaza(r, d)
+
 	api := r.Group("/api")
 	if d.Runtime != nil {
 		api.Use(d.Runtime.AuthMiddleware())
@@ -136,6 +140,7 @@ func Register(r *gin.Engine, d *Deps) {
 		registerSettings(api, d)
 		registerGatewayAdmin(api, d)
 		registerBalanceAlerts(api, d)
+		registerSub2APISite(api, d)
 	}
 
 	if d.Frontend != nil {
