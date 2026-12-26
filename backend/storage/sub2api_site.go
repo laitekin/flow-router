@@ -12,6 +12,7 @@ type Sub2APISite struct {
 	ID             uint      `gorm:"primaryKey" json:"-"`
 	BaseURL        string    `gorm:"size:512;not null" json:"base_url"`
 	AdminKeyCipher string    `gorm:"size:1024;not null" json:"-"`
+	CreditPrice    float64   `gorm:"not null;default:1" json:"-"` // 卖给用户的 1 美元额度收多少元
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }

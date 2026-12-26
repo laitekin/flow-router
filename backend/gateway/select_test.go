@@ -221,3 +221,18 @@ func TestSortRoutes_WeightedSplit(t *testing.T) {
 		t.Fatalf("weight 3:1 expect ~0.75 first-pick for ID1, got %.3f (counts %v)", ratio, first)
 	}
 }
+
+// 自定义倍率只用来排序，真实倍率要另外带着，算成本用。
+func TestSortRoutes_CarriesTheRealRatio(t *testing.T) {
+	routes := []storage.GatewayRoute{
+		{ID: 1, SourceKind: "monitor", SourceChannelID: 9, SourceGroupName: "A", RateConvertMode: "custom", RateConvertValue: 0.103, Enabled: true, SourceAPIKeyCipher: "x"},
+		{ID: 2, SourceKind: "monitor", SourceChannelID: 9, SourceGroupName: "gone", RateConvertMode: "custom", RateConvertValue: 0.2, Enabled: true, SourceAPIKeyCipher: "x"},
+	}
+	got := SortRoutes(routes, map[uint][]connector.APIKeyGroup{9: {{Name: "a", Ratio: 0.07}}}, "asc", time.Now(), nil)
+	if len(got) != 2 || got[0].EffectiveRate != 0.103 || got[0].Route.SourceRatio == nil || *got[0].Route.SourceRatio != 0.07 {
+		t.Fatalf("got %+v", got)
+	}
+	if got[1].Route.SourceRatio != nil {
+		t.Fatal("an unknown source group must not get a ratio")
+	}
+}

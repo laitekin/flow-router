@@ -16,6 +16,7 @@ type catalog struct {
 type groupRecord struct {
 	adminGroup
 	accounts     int // 可调度的账号数
+	accountIDs   []int64
 	openAccounts int // 其中没有限定模型的账号数
 	source       string
 	models       []modelRecord
@@ -128,6 +129,7 @@ func newBuilder(groups []adminGroup, accounts []adminAccount, native []nativeGro
 	}
 
 	accountCount := map[int64]int{}
+	accountIDs := map[int64][]int64{}
 	openAccounts := map[int64]int{}
 	accountModels := map[int64][]string{}
 	for _, a := range accounts {
@@ -136,6 +138,7 @@ func newBuilder(groups []adminGroup, accounts []adminAccount, native []nativeGro
 		}
 		for _, id := range a.GroupIDs {
 			accountCount[id]++
+			accountIDs[id] = append(accountIDs[id], a.ID)
 			g := byID[id]
 			if g == nil {
 				continue
@@ -161,7 +164,7 @@ func newBuilder(groups []adminGroup, accounts []adminAccount, native []nativeGro
 			priced = append(priced, p.Models...)
 		}
 		listed, unlisted, source := groupModelNames(g.ModelAllowlist, channel, priced, accountModels[g.ID])
-		rec := groupRecord{adminGroup: g, accounts: accountCount[g.ID], openAccounts: openAccounts[g.ID], source: source}
+		rec := groupRecord{adminGroup: g, accounts: accountCount[g.ID], accountIDs: accountIDs[g.ID], openAccounts: openAccounts[g.ID], source: source}
 		supported := func(name string) bool {
 			return rec.openAccounts > 0 || (&modelAllowlist{Models: accountModels[g.ID]}).allows(name)
 		}

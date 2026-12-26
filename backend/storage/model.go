@@ -482,9 +482,11 @@ type GatewayRoute struct {
 	TempUnschedulableAt        *time.Time `json:"temp_unschedulable_at,omitempty"`
 	TempUnschedulableRequestID string     `gorm:"size:64;not null;default:''" json:"temp_unschedulable_request_id,omitempty"`
 	// RecoverSuccessStreak：失败残留信息存在期间的连续成功次数；达到阈值后自动清空错误展示
-	RecoverSuccessStreak int       `gorm:"not null;default:0" json:"recover_success_streak,omitempty"`
-	CreatedAt            time.Time `json:"created_at"`
-	UpdatedAt            time.Time `json:"updated_at"`
+	RecoverSuccessStreak int `gorm:"not null;default:0" json:"recover_success_streak,omitempty"`
+	// SourceRatio 选路时源分组的真实倍率，只在内存里随候选路由传递；找不到源分组时为 nil。
+	SourceRatio *float64  `gorm:"-" json:"-"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // RouteRecoverSuccessClearStreak 连续成功多少次后自动清除「已恢复/错误」残留展示。
@@ -564,9 +566,12 @@ type GatewayUsageLog struct {
 	RateMultiplier        float64 `gorm:"not null;default:1" json:"rate_multiplier"`
 	BillingRateMultiplier float64 `gorm:"not null;default:1" json:"billing_rate_multiplier"`
 	AccountRateMultiplier float64 `gorm:"not null;default:1" json:"account_rate_multiplier"`
-	Stream                bool    `gorm:"not null;default:false" json:"stream"`
-	StatusCode            int     `gorm:"not null;default:0" json:"status_code"`
-	Success               bool    `gorm:"not null;default:false;index" json:"success"`
+	// SourceRatio 请求当时上游分组的真实倍率。RateMultiplier 可能是为了排优先级手填的，
+	// 算成本要用这个；旧记录和找不到源分组时为空。
+	SourceRatio *float64 `json:"source_ratio,omitempty"`
+	Stream      bool     `gorm:"not null;default:false" json:"stream"`
+	StatusCode  int      `gorm:"not null;default:0" json:"status_code"`
+	Success     bool     `gorm:"not null;default:false;index" json:"success"`
 	// ErrorMessage 短摘要（列表/告警）；ErrorDetail / UpstreamErrorBody 供 debug 追踪
 	ErrorMessage         string    `gorm:"type:text" json:"error_message,omitempty"`
 	ErrorType            string    `gorm:"size:32;not null;default:'';index" json:"error_type,omitempty"` // transport|http|config|internal

@@ -139,6 +139,7 @@ func (s *Service) write(ctx context.Context, c *client, groups []ChangeGroup, re
 	if err := save(); err != nil {
 		s.log.Error("plaza: sub2api was changed but the record could not be updated", "change", record.ID, "err", err)
 	}
+	s.dropProfit()
 	if _, err := s.load(ctx, true); err != nil {
 		s.log.Warn("plaza: refresh after a change failed", "err", err)
 	}

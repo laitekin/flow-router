@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/bejix/upstream-ops/backend/plaza"
 	"github.com/bejix/upstream-ops/backend/storage"
@@ -103,6 +104,42 @@ func registerSub2APISite(g *gin.RouterGroup, d *Deps) {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"data": change})
+	})
+	gp.GET("/profit", func(c *gin.Context) {
+		days, err := strconv.Atoi(c.DefaultQuery("days", "7"))
+		if err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		view, err := d.Plaza.Profit(c.Request.Context(), days, c.Query("tz"))
+		if err != nil {
+			failPlaza(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": view})
+	})
+	gp.GET("/cost-settings", func(c *gin.Context) {
+		view, err := d.Plaza.CostSettings(c.Request.Context())
+		if err != nil {
+			failPlaza(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": view})
+	})
+	gp.PUT("/cost-settings", func(c *gin.Context) {
+		var in struct {
+			CreditPrice float64                     `json:"credit_price"`
+			Sources     []storage.Sub2APICostSource `json:"sources"`
+		}
+		if err := c.ShouldBindJSON(&in); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		if err := d.Plaza.SaveCostSettings(in.CreditPrice, in.Sources); err != nil {
+			failPlaza(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": true})
 	})
 	gp.PUT("/vendors", func(c *gin.Context) {
 		var in []storage.PlazaVendor

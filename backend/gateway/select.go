@@ -53,6 +53,19 @@ func RateForRoute(route *storage.GatewayRoute, groups []connector.APIKeyGroup) f
 	return rateconvert.Convert(1, mode, route.RateConvertValue)
 }
 
+// sourceRatio 源分组的真实倍率，不受路由自定义倍率影响。
+func sourceRatio(route *storage.GatewayRoute, groups []connector.APIKeyGroup) *float64 {
+	name := strings.TrimSpace(route.SourceGroupName)
+	for _, g := range groups {
+		if (route.SourceGroupID != nil && g.ID != nil && *g.ID == *route.SourceGroupID) ||
+			(name != "" && strings.EqualFold(g.Name, name)) {
+			ratio := g.Ratio
+			return &ratio
+		}
+	}
+	return nil
+}
+
 // IsRouteSchedulable 是否可参与调度。
 // 直连 provider 密钥在 GatewayProvider 上，路由本身可不存 SourceAPIKeyCipher。
 func IsRouteSchedulable(route *storage.GatewayRoute, now time.Time) bool {
@@ -139,6 +152,7 @@ func SortRoutes(routes []storage.GatewayRoute, groupsByChannel map[uint][]connec
 		}
 		groups := groupsByChannel[r.SourceChannelID]
 		rate := RateForRoute(&cp, groups)
+		cp.SourceRatio = sourceRatio(&cp, groups)
 		out = append(out, ScoredRoute{Route: cp, EffectiveRate: rate, BillingRate: rate})
 	}
 	desc := strings.EqualFold(strings.TrimSpace(direction), "desc")

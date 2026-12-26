@@ -153,6 +153,12 @@ func main() {
 	})
 	monitorSvc.SetBalanceEvaluator(balanceAlerts)
 	gatewaySvc.BalanceAlerts = balanceAlerts
+	plazaSvc := plaza.New(storage.NewSub2APISites(db), storage.NewSub2APIChanges(db), cipher, log)
+	plazaSvc.UseCosts(storage.NewSub2APICosts(db), func(model string) plaza.ListPrice {
+		p := gatewaySvc.Pricing.Resolve(model)
+		return plaza.ListPrice{Input: p.InputPricePerToken, Output: p.OutputPricePerToken, CacheRead: p.CacheReadPricePerToken, CacheWrite: p.CacheCreationPricePerToken,
+			Guess: !gatewaySvc.Pricing.Known(model)}
+	})
 
 	schedulerFactory := func(scfg config.SchedulerConfig, pcfg config.ProxyConfig) *scheduler.Scheduler {
 		sch := scheduler.New(scfg, monitorSvc, monLogs, rates, notifies, announcements, captchas, cipher, gatewaySvc, pcfg, log)
@@ -219,7 +225,7 @@ func main() {
 		GatewayUsage:  gatewayUsage,
 		ModelPrices:   modelPrices,
 		BalanceAlerts: balanceAlerts,
-		Plaza:         plaza.New(storage.NewSub2APISites(db), storage.NewSub2APIChanges(db), cipher, log),
+		Plaza:         plazaSvc,
 		KV:            kvStore,
 		Log:           log,
 		Frontend:      frontendFS,

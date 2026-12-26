@@ -68,6 +68,7 @@ func (rt *Runtime) recordUsage(
 	providerName := ""
 	sourceKeyName := strings.TrimSpace(route.SourceAPIKeyName)
 	sourceKeyID := route.SourceAPIKeyID
+	ratio := route.SourceRatio
 	if target != nil {
 		if target.Channel != nil {
 			channelID = target.Channel.ID
@@ -75,6 +76,9 @@ func (rt *Runtime) recordUsage(
 		if target.Provider != nil {
 			providerID = target.Provider.ID
 			providerName = target.Provider.Name
+			if r := target.Provider.DefaultBillingRate; r > 0 {
+				ratio = &r
+			}
 			if sourceKeyName == "" {
 				sourceKeyName = target.Provider.APIKeyHint
 			}
@@ -139,6 +143,7 @@ func (rt *Runtime) recordUsage(
 		BillingRateMultiplier: billingRate,
 		// 账户侧统计用换算后的有效倍率（与路由计费倍率一致），而非独立默认 1
 		AccountRateMultiplier: rate,
+		SourceRatio:           ratio,
 		Stream:                stream,
 		StatusCode:            status,
 		Success:               success,

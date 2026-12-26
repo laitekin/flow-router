@@ -166,6 +166,8 @@ type adminGroup struct {
 
 // adminAccount 只取需要的字段：上游的 Key 等凭据根本不解析，更不会存下来。
 type adminAccount struct {
+	ID          int64   `json:"id"`
+	Name        string  `json:"name"`
 	Platform    string  `json:"platform"`
 	Status      string  `json:"status"`
 	Schedulable bool    `json:"schedulable"`
@@ -207,7 +209,8 @@ func (c *client) updateGroup(ctx context.Context, id int64, patch map[string]any
 	return c.do(ctx, http.MethodPut, "/api/v1/admin/groups/"+strconv.FormatInt(id, 10), http.Header{"X-Api-Key": {c.adminKey}}, patch, nil)
 }
 
-func (c *client) accounts(ctx context.Context) ([]adminAccount, error) {
+// accounts status 为空时包括停用的。
+func (c *client) accounts(ctx context.Context, status string) ([]adminAccount, error) {
 	const pageSize = 100
 	var all []adminAccount
 	for page := 1; page <= 50; page++ {
@@ -215,7 +218,10 @@ func (c *client) accounts(ctx context.Context) ([]adminAccount, error) {
 			Items []adminAccount `json:"items"`
 			Total int            `json:"total"`
 		}
-		q := url.Values{"page": {strconv.Itoa(page)}, "page_size": {strconv.Itoa(pageSize)}, "status": {"active"}}
+		q := url.Values{"page": {strconv.Itoa(page)}, "page_size": {strconv.Itoa(pageSize)}}
+		if status != "" {
+			q.Set("status", status)
+		}
 		if err := c.admin(ctx, "/accounts?"+q.Encode(), &data); err != nil {
 			return nil, err
 		}

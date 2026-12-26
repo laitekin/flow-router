@@ -527,22 +527,27 @@ func (c *PricingCatalog) ListDefaults(query string) []DefaultPriceItem {
 	return out
 }
 
-// Resolve 优先 override，再 LiteLLM 默认表（模糊匹配），再硬编码家族回退。
-// 对齐 sub2api：BillingService.GetModelPricing → PricingService → fallbackPrices。
-func (c *PricingCatalog) Resolve(model string) ModelPricing {
+// Known 手动设置或价目表里有没有这个模型。没有时 Resolve 给的是同系列的后备价，只能当估算。
+func (c *PricingCatalog) Known(model string) bool {
+	_, ok := c.lookup(model)
+	return ok
+}
+
+// lookup 只查手动设置和价目表，不用后备价。
+func (c *PricingCatalog) lookup(model string) (ModelPricing, bool) {
 	model = strings.TrimSpace(model)
 	if model == "" {
-		return ModelPricing{}
+		return ModelPricing{}, false
 	}
 	// DB 覆盖：原名与小写都试
 	if c.overrides != nil {
 		if item, err := c.overrides.FindByModel(model); err == nil && item != nil && item.Enabled {
-			return pricingFromOverride(item)
+			return pricingFromOverride(item), true
 		}
 		lower := strings.ToLower(model)
 		if lower != model {
 			if item, err := c.overrides.FindByModel(lower); err == nil && item != nil && item.Enabled {
-				return pricingFromOverride(item)
+				return pricingFromOverride(item), true
 			}
 		}
 	}
@@ -552,7 +557,7 @@ func (c *PricingCatalog) Resolve(model string) ModelPricing {
 
 	for _, candidate := range modelLookupCandidates(model) {
 		if p, ok := c.defaults[candidate]; ok && (p.HasTokenPrice() || p.OutputPricePerImage > 0) {
-			return p
+			return p, true
 		}
 	}
 
@@ -561,7 +566,7 @@ func (c *PricingCatalog) Resolve(model string) ModelPricing {
 		if i := strings.LastIndex(candidate, "-20"); i > 0 && len(candidate)-i >= 9 {
 			base := candidate[:i]
 			if p, ok := c.defaults[base]; ok && (p.HasTokenPrice() || p.OutputPricePerImage > 0) {
-				return p
+				return p, true
 			}
 		}
 		// 4-5 ↔ 4.5 变体
@@ -569,10 +574,22 @@ func (c *PricingCatalog) Resolve(model string) ModelPricing {
 		alt = strings.ReplaceAll(alt, "-4-5", "-4.5")
 		if alt != candidate {
 			if p, ok := c.defaults[alt]; ok && (p.HasTokenPrice() || p.OutputPricePerImage > 0) {
-				return p
+				return p, true
 			}
 		}
 	}
+
+	return ModelPricing{}, false
+}
+
+// Resolve 优先 override，再 LiteLLM 默认表（模糊匹配），再硬编码家族回退。
+// 对齐 sub2api：BillingService.GetModelPricing → PricingService → fallbackPrices。
+func (c *PricingCatalog) Resolve(model string) ModelPricing {
+	if p, ok := c.lookup(model); ok {
+		return p
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 
 	// 硬编码家族回退（含 grok-4.5）
 	if p := c.fallbackForModel(model); p.HasTokenPrice() {

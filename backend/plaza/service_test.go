@@ -35,6 +35,7 @@ type fakeSub2API struct {
 	groups  []map[string]any
 	puts    []map[string]any
 	failPut int64 // 更新这个分组时报错
+	usage   []soldUsage
 }
 
 const seedGroups = `[
@@ -145,13 +146,55 @@ func newFake(t *testing.T) *fakeSub2API {
 	})
 	admin("/api/v1/admin/accounts", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, `{"total":6,"items":[
-		 {"platform":"deepseek","status":"active","schedulable":true,"group_ids":[1],"credentials":{"api_key":"UPSTREAM-SECRET","model_mapping":{"deepseek-v4-pro":"x","deepseek-v4-Flash":"x","deepseek-v4-flash":"x","Doubao-Seed":"x","glm-*":"x"}}},
-		 {"platform":"openai","status":"active","schedulable":true,"group_ids":[1],"credentials":{"model_mapping":{"gpt-wrong-platform":"x"}}},
-		 {"platform":"gemini","status":"active","schedulable":true,"group_ids":[2],"credentials":{"model_mapping":{"gemini-4-neon":"x","gemini-3-old":"x"}}},
-		 {"platform":"openai","status":"active","schedulable":true,"group_ids":[3,5],"credentials":{"model_mapping":{"gpt-6":"x"}}},
-		 {"platform":"openai","status":"active","schedulable":false,"group_ids":[4],"credentials":{"model_mapping":{"gpt-6":"x"}}},
-		 {"platform":"openai","status":"active","schedulable":true,"group_ids":[6],"credentials":{"model_mapping":{"gpt-image-2":"x"}}}
+		 {"id":11,"name":"账号11","platform":"deepseek","status":"active","schedulable":true,"group_ids":[1],"credentials":{"api_key":"UPSTREAM-SECRET","model_mapping":{"deepseek-v4-pro":"x","deepseek-v4-Flash":"x","deepseek-v4-flash":"x","Doubao-Seed":"x","glm-*":"x"}}},
+		 {"id":12,"name":"账号12","platform":"openai","status":"active","schedulable":true,"group_ids":[1],"credentials":{"model_mapping":{"gpt-wrong-platform":"x"}}},
+		 {"id":13,"name":"账号13","platform":"gemini","status":"active","schedulable":true,"group_ids":[2],"credentials":{"model_mapping":{"gemini-4-neon":"x","gemini-3-old":"x"}}},
+		 {"id":14,"name":"账号14","platform":"openai","status":"active","schedulable":true,"group_ids":[3,5],"credentials":{"model_mapping":{"gpt-6":"x"}}},
+		 {"id":15,"name":"账号15","platform":"openai","status":"active","schedulable":false,"group_ids":[4],"credentials":{"model_mapping":{"gpt-6":"x"}}},
+		 {"id":16,"name":"账号16","platform":"openai","status":"active","schedulable":true,"group_ids":[6],"credentials":{"model_mapping":{"gpt-image-2":"x"}}}
 		]}`)
+	})
+	match := func(r *http.Request, u soldUsage) bool {
+		is := func(name string, id int64) bool {
+			v := r.URL.Query().Get(name)
+			return v == "" || v == strconv.FormatInt(id, 10)
+		}
+		return is("group_id", u.groupID) && is("account_id", u.accountID)
+	}
+	admin("/api/v1/admin/dashboard/groups", func(w http.ResponseWriter, r *http.Request) {
+		if q := r.URL.Query(); q.Get("start_date") == "" || q.Get("end_date") == "" || q.Get("timezone") != "Asia/Shanghai" {
+			t.Errorf("period missing: %v", q)
+		}
+		sums := map[int64]*groupUsage{}
+		for _, u := range f.usage {
+			if match(r, u) {
+				if sums[u.groupID] == nil {
+					sums[u.groupID] = &groupUsage{GroupID: u.groupID, GroupName: "旧名字"}
+				}
+				sums[u.groupID].Requests += u.Requests
+			}
+		}
+		list := []*groupUsage{}
+		for _, g := range sums {
+			list = append(list, g)
+		}
+		body, _ := json.Marshal(map[string]any{"groups": list})
+		answer(w, string(body))
+	})
+	admin("/api/v1/admin/dashboard/models", func(w http.ResponseWriter, r *http.Request) {
+		list := []usageStat{}
+		for _, u := range f.usage {
+			if !match(r, u) {
+				continue
+			}
+			st := u.usageStat
+			if st.Model = u.requested; r.URL.Query().Get("model_source") == "mapping" {
+				st.Model += " -> " + u.upstream
+			}
+			list = append(list, st)
+		}
+		body, _ := json.Marshal(map[string]any{"models": list})
+		answer(w, string(body))
 	})
 	admin("/api/v1/admin/channels/model-pricing", func(w http.ResponseWriter, r *http.Request) {
 		if f.priceDown.Load() {

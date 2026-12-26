@@ -48,6 +48,11 @@ type Service struct {
 
 	applyMu sync.Mutex // 同一时间只写一次
 
+	costs     *storage.Sub2APICosts
+	listPrice func(model string) ListPrice
+	profitMu  sync.Mutex
+	profits   map[string]*Profit
+
 	refreshMu sync.Mutex // 同一时间只刷新一次
 
 	mu         sync.Mutex // 保护下面的字段
@@ -156,7 +161,7 @@ func (s *Service) reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.epoch++
-	s.current, s.lastErr = nil, nil
+	s.current, s.lastErr, s.profits = nil, nil, nil
 	s.prices = map[string]cachedPrice{}
 }
 
@@ -243,7 +248,7 @@ func (s *Service) build(ctx context.Context, c *client) (*catalog, error) {
 	)
 	wg.Add(3)
 	go func() { defer wg.Done(); groups, groupErr = c.groups(ctx) }()
-	go func() { defer wg.Done(); accounts, accountErr = c.accounts(ctx) }()
+	go func() { defer wg.Done(); accounts, accountErr = c.accounts(ctx, "active") }()
 	go func() {
 		defer wg.Done()
 		var err error
