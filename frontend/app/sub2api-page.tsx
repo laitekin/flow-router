@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react"
-import { useSearchParams } from "react-router-dom"
-import { ArrowDown, ArrowUp, Loader2, RefreshCw, Search, Settings2, TriangleAlert } from "lucide-react"
+import { useBlocker, useSearchParams } from "react-router-dom"
+import { ArrowDown, ArrowUp, Loader2, RefreshCw, Settings2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { LoadingPanel } from "@/components/load-boundary"
-import {
-  cheapestOffer, groupVisibility, moveItem, offerPrice, pendingIssues, type PendingIssues,
-} from "@/components/sub2api/overview-utils"
+import { countEdits, EMPTY_DRAFT, type Draft } from "@/components/sub2api/edits"
+import { GroupsTab } from "@/components/sub2api/groups-tab"
+import { HistoryTab } from "@/components/sub2api/history-tab"
+import { ModelsTab } from "@/components/sub2api/models-tab"
+import { moveItem, pendingIssues } from "@/components/sub2api/overview-utils"
+import { PendingTab } from "@/components/sub2api/pending-tab"
+import { PriceDialog, type PriceTarget } from "@/components/sub2api/price-dialog"
+import { ReviewDialog } from "@/components/sub2api/review-dialog"
+import { errorText } from "@/components/sub2api/shared"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -13,17 +19,14 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Panel } from "@/components/ui/panel"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { apiFetch } from "@/lib/api"
-import type { Sub2APIGroup, Sub2APIOverview, Sub2APISite, Sub2APIVendor } from "@/lib/api-types"
-import { formatRatio, relativeTime } from "@/lib/format"
+import type { Sub2APIOverview, Sub2APISite, Sub2APIVendor } from "@/lib/api-types"
+import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-const TABS = ["models", "groups", "pending", "vendors"] as const
+const TABS = ["models", "groups", "pending", "vendors", "history"] as const
 type TabKey = (typeof TABS)[number]
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : "操作失败")
 
 export default function Sub2APIPage() {
   const [site, setSite] = useState<Sub2APISite | null | undefined>(undefined)
@@ -40,7 +43,7 @@ export default function Sub2APIPage() {
       <Panel className="mx-auto max-w-xl p-6">
         <h2 className="text-lg font-semibold">连接你的 sub2api</h2>
         <p className="mt-1.5 mb-5 text-sm leading-6 text-muted-foreground">
-          连接后可以在这里查看所有分组、模型和价格，网站的模型广场也从这里取数据。目前只读取，不会改动 sub2api。
+          连接后可以在这里上下架模型、改价格和倍率，网站的模型广场也从这里取数据。每次修改都要你确认后才写入 sub2api。
         </p>
         <SiteForm onSaved={setSite} />
       </Panel>
@@ -101,6 +104,10 @@ function Workspace({ site, onSiteChange }: { site: Sub2APISite; onSiteChange: (s
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
+  const [pricing, setPricing] = useState<PriceTarget | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const edits = countEdits(draft)
   const { confirm, dialog } = useConfirm()
   const requested = params.get("tab") as TabKey | null
   const tab = requested && TABS.includes(requested) ? requested : "models"
@@ -137,8 +144,23 @@ function Workspace({ site, onSiteChange }: { site: Sub2APISite; onSiteChange: (s
     }
   }
 
+  // 有没保存的修改时，离开页面先问一下；页内换标签不算离开
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => edits > 0 && currentLocation.pathname !== nextLocation.pathname)
+  useEffect(() => {
+    if (blocker.state !== "blocked") return
+    void confirm({ title: "放弃没保存的修改？", description: `还有 ${edits} 处修改没有写入 sub2api。`, confirmLabel: "放弃", destructive: true })
+      .then((ok) => (ok ? blocker.proceed() : blocker.reset()))
+  }, [blocker.state])
+  useEffect(() => {
+    if (edits === 0) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [edits])
+
+  const groups = useMemo(() => new Map(overview?.groups.map((g) => [g.id, g])), [overview])
   const issues = useMemo(() => (overview ? pendingIssues(overview) : null), [overview])
-  const pendingCount = issues ? issues.unpriced.reduce((n, x) => n + x.models.length, 0) + issues.noAccount.length : 0
+  const pendingCount = issues ? [...issues.unpriced, ...issues.unsupported].reduce((n, x) => n + x.models.length, 0) + issues.noAccount.length : 0
   const problem = error ?? overview?.error
 
   return (
@@ -170,15 +192,39 @@ function Workspace({ site, onSiteChange }: { site: Sub2APISite; onSiteChange: (s
             <TabsTrigger value="groups">分组 {overview.groups.length}</TabsTrigger>
             <TabsTrigger value="pending">待处理{pendingCount > 0 ? <Badge variant="secondary" className="px-1.5 tabular-nums">{pendingCount}</Badge> : null}</TabsTrigger>
             <TabsTrigger value="vendors">厂商排序</TabsTrigger>
+            <TabsTrigger value="history">修改记录</TabsTrigger>
           </TabsList>
-          <TabsContent value="models"><ModelsTab overview={overview} /></TabsContent>
-          <TabsContent value="groups"><GroupsTab groups={overview.groups} /></TabsContent>
-          <TabsContent value="pending"><PendingTab issues={issues} /></TabsContent>
+          <TabsContent value="models"><ModelsTab overview={overview} draft={draft} onDraft={setDraft} onPrice={setPricing} /></TabsContent>
+          <TabsContent value="groups"><GroupsTab groups={overview.groups} draft={draft} onDraft={setDraft} /></TabsContent>
+          <TabsContent value="pending"><PendingTab overview={overview} issues={issues} draft={draft} onDraft={setDraft} onPrice={setPricing} /></TabsContent>
           <TabsContent value="vendors">
             <VendorsTab key={overview.vendors.map((v) => v.key + v.label).join()} vendors={overview.vendors} onSaved={() => void load(false)} />
           </TabsContent>
+          <TabsContent value="history"><HistoryTab onReverted={() => void load(false)} /></TabsContent>
         </Tabs>
       ) : problem ? null : <LoadingPanel label="正在读取 sub2api…" />}
+
+      {edits > 0 ? (
+        <div role="status" className="sticky bottom-4 z-30 mx-auto flex w-full max-w-xl flex-wrap items-center gap-3 rounded-xl border border-border bg-popover px-4 py-3 shadow-lg">
+          <span className="text-sm font-medium tabular-nums">{edits} 处修改还没保存</span>
+          <div className="ml-auto flex gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setDraft(EMPTY_DRAFT)}>放弃</Button>
+            <Button size="sm" onClick={() => setReviewing(true)}>预览并保存</Button>
+          </div>
+        </div>
+      ) : null}
+      {pricing ? <PriceDialog target={pricing} groups={groups} draft={draft} onDraft={setDraft} onClose={() => setPricing(null)} /> : null}
+      {reviewing ? (
+        <ReviewDialog
+          draft={draft}
+          onClose={() => setReviewing(false)}
+          onApplied={(complete) => {
+            setReviewing(false)
+            if (complete) setDraft(EMPTY_DRAFT) // 没写全的留着，可以再试
+            void load(false)
+          }}
+        />
+      ) : null}
 
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent>
@@ -192,151 +238,6 @@ function Workspace({ site, onSiteChange }: { site: Sub2APISite; onSiteChange: (s
       </Dialog>
       {dialog}
     </>
-  )
-}
-
-function ModelsTab({ overview }: { overview: Sub2APIOverview }) {
-  const [query, setQuery] = useState("")
-  const [vendor, setVendor] = useState("")
-  const [listedOnly, setListedOnly] = useState(false)
-  const groups = useMemo(() => new Map(overview.groups.map((g) => [g.id, g])), [overview.groups])
-  const order = useMemo(() => new Map(overview.vendors.map((v, i) => [v.key, i])), [overview.vendors])
-  const labels = useMemo(() => new Map(overview.vendors.map((v) => [v.key, v.label])), [overview.vendors])
-  const q = query.trim().toLowerCase()
-  const matched = overview.models.filter((m) => (!listedOnly || m.listed) && (!q || m.name.toLowerCase().includes(q)))
-  const rows = matched
-    .filter((m) => !vendor || m.vendor === vendor)
-    .sort((a, b) => (order.get(a.vendor) ?? 0) - (order.get(b.vendor) ?? 0) || Number(b.listed) - Number(a.listed))
-
-  return (
-    <Panel>
-      <div className="space-y-3 border-b border-border p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索模型" aria-label="搜索模型" className="pl-9" />
-          </div>
-          <Chip active={listedOnly} onClick={() => setListedOnly(!listedOnly)}>只看网站上展示的</Chip>
-          <span className="ml-auto text-sm tabular-nums text-muted-foreground">
-            {rows.length} 个，其中 {rows.filter((m) => m.listed).length} 个在网站展示
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="按厂商筛选">
-          <Chip active={!vendor} onClick={() => setVendor("")}>全部</Chip>
-          {overview.vendors.map((v) => (
-            <Chip key={v.key} active={vendor === v.key} onClick={() => setVendor(vendor === v.key ? "" : v.key)}>
-              {v.label}<span className="tabular-nums opacity-60">{matched.filter((m) => m.vendor === v.key).length}</span>
-            </Chip>
-          ))}
-        </div>
-      </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="pl-4">模型</TableHead>
-            <TableHead>网站展示</TableHead>
-            <TableHead>最低实付（输入 / 输出，每百万）</TableHead>
-            <TableHead className="pr-4">分组</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((model) => {
-            const best = cheapestOffer(model, groups)
-            return (
-              <TableRow key={model.name}>
-                <TableCell className="pl-4">
-                  <div className="font-medium">{model.name}</div>
-                  <div className="text-xs text-muted-foreground">{labels.get(model.vendor)}</div>
-                </TableCell>
-                <TableCell>{model.listed ? <Badge>展示中</Badge> : <Badge variant="outline" className="text-muted-foreground">不展示</Badge>}</TableCell>
-                <TableCell className={cn("tabular-nums", !best && "text-warning")}>{best ? offerPrice(best) : "没有价格"}</TableCell>
-                <TableCell className="pr-4 whitespace-normal">
-                  <div className="flex flex-wrap gap-1">
-                    {model.offers.map((offer) => (
-                      <Badge key={offer.group_id} variant="secondary" className={cn(!offer.priced && "text-warning")} title={offerPrice(offer)}>
-                        {groups.get(offer.group_id)?.name}
-                      </Badge>
-                    ))}
-                  </div>
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-      {rows.length === 0 ? <p className="py-12 text-center text-sm text-muted-foreground">没有符合条件的模型</p> : null}
-    </Panel>
-  )
-}
-
-function GroupsTab({ groups }: { groups: Sub2APIGroup[] }) {
-  return (
-    <Panel>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="pl-4">分组</TableHead>
-            <TableHead>网站展示</TableHead>
-            <TableHead className="text-right">倍率</TableHead>
-            <TableHead className="text-right">可用账号</TableHead>
-            <TableHead className="text-right">模型</TableHead>
-            <TableHead className="pr-4">模型白名单</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {groups.map((group) => {
-            const visibility = groupVisibility(group)
-            return (
-              <TableRow key={group.id} className={cn(!group.active && "opacity-55")}>
-                <TableCell className="pl-4">
-                  <div className="font-medium">{group.name}</div>
-                  <div className="text-xs text-muted-foreground">{group.platform}</div>
-                </TableCell>
-                <TableCell>
-                  <Badge variant={visibility.shown ? "default" : "outline"} className={cn(!visibility.shown && "text-muted-foreground")}>{visibility.label}</Badge>
-                  {visibility.reason ? <div className="mt-1 text-xs text-muted-foreground">{visibility.reason}</div> : null}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{formatRatio(group.rate_multiplier)}</TableCell>
-                <TableCell className={cn("text-right tabular-nums", group.active && group.accounts === 0 && "text-warning")}>{group.accounts}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {group.model_count}
-                  {group.unpriced_count > 0 ? <div className="text-xs text-warning">{group.unpriced_count} 个没有价格</div> : null}
-                </TableCell>
-                <TableCell className="pr-4 text-muted-foreground">{group.allowlist ? "已开启" : "未开启"}</TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-    </Panel>
-  )
-}
-
-function PendingTab({ issues }: { issues: PendingIssues }) {
-  if (issues.unpriced.length === 0 && issues.noAccount.length === 0) {
-    return <Panel className="py-16 text-center text-sm text-muted-foreground">没有需要处理的</Panel>
-  }
-  return (
-    <div className="space-y-6">
-      {issues.unpriced.length > 0 ? (
-        <Panel title="没有价格的模型" hint="用户能调用，但 sub2api 按 $0 扣费，所以没有在网站上展示">
-          <ul className="divide-y divide-border">
-            {issues.unpriced.map(({ group, models }) => (
-              <li key={group.id} className="px-5 py-4">
-                <p className="text-sm font-medium">{group.name}<span className="ml-2 font-normal text-muted-foreground">{models.length} 个</span></p>
-                <div className="mt-2 flex flex-wrap gap-1.5">{models.map((name) => <Badge key={name} variant="secondary">{name}</Badge>)}</div>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      ) : null}
-      {issues.noAccount.length > 0 ? (
-        <Panel title="没有可用账号的分组" hint="这些分组现在调用不了，网站上也不展示">
-          <div className="flex flex-wrap gap-1.5 px-5 py-4">{issues.noAccount.map((g) => <Badge key={g.id} variant="secondary">{g.name}</Badge>)}</div>
-        </Panel>
-      ) : null}
-      <p className="text-sm text-muted-foreground">请到 sub2api 后台给模型定价、停用模型，或为分组添加账号，处理后点「刷新」。</p>
-    </div>
   )
 }
 
@@ -384,21 +285,5 @@ function VendorsTab({ vendors, onSaved }: { vendors: Sub2APIVendor[]; onSaved: (
         ))}
       </ol>
     </Panel>
-  )
-}
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-        active ? "border-foreground bg-foreground text-background" : "border-border hover:bg-accent",
-      )}
-    >
-      {children}
-    </button>
   )
 }

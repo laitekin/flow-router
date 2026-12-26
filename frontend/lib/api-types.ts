@@ -1429,6 +1429,8 @@ export interface Sub2APIGroup {
   is_exclusive: boolean
   rate_multiplier: number
   accounts: number
+  /** 其中没有限定模型的账号数 */
+  open_accounts: number
   allowlist: boolean
   model_count: number
   unpriced_count: number
@@ -1438,11 +1440,18 @@ export interface Sub2APIGroup {
 export interface Sub2APIOffer {
   group_id: number
   billing_mode?: string
+  /** 在这个分组里能不能调用 */
+  listed: boolean
+  /** 有账号配置了这个模型 */
+  supported: boolean
   priced: boolean
   override: boolean
   input_price: number | null
   output_price: number | null
   unit_price: number | null
+  /** 分组自己定的缓存价；沿用默认价时为空 */
+  cache_read_price?: number | null
+  cache_write_price?: number | null
 }
 
 export interface Sub2APIModel {
@@ -1458,4 +1467,25 @@ export interface Sub2APIOverview {
   vendors: Sub2APIVendor[]
   groups: Sub2APIGroup[]
   models: Sub2APIModel[]
+}
+
+export interface Sub2APIPlanLine {
+  title: string
+  before?: string
+  after: string
+}
+
+/** 写入 sub2api 之前的预览。 */
+export interface Sub2APIPlan {
+  fingerprint: string
+  groups: { group_id: number; name: string; lines: Sub2APIPlanLine[]; warnings: string[] }[]
+}
+
+export interface Sub2APIChange {
+  id: number
+  status: "pending" | "applied" | "partial" | "failed" | "reverted"
+  error?: string
+  reverts_id?: number
+  created_at: string
+  groups: { group_id: number; name: string; lines: Sub2APIPlanLine[]; done: boolean }[]
 }

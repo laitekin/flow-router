@@ -4,11 +4,11 @@ import assert from "node:assert/strict"
 import { cheapestOffer, groupVisibility, moveItem, offerPrice, pendingIssues } from "./overview-utils.ts"
 
 const group = (over = {}) => ({
-  id: 1, name: "A", platform: "openai", active: true, is_exclusive: false, rate_multiplier: 1, accounts: 1,
+  id: 1, name: "A", platform: "openai", active: true, is_exclusive: false, rate_multiplier: 1, accounts: 1, open_accounts: 0,
   allowlist: false, model_count: 2, unpriced_count: 0, ...over,
 })
 const offer = (over = {}) => ({
-  group_id: 1, priced: true, override: false, input_price: 0.000003, output_price: 0.000015, unit_price: null as number | null, ...over,
+  group_id: 1, listed: true, supported: true, priced: true, override: false, input_price: 0.000003, output_price: 0.000015, unit_price: null as number | null, ...over,
 })
 
 test("group visibility says why a group is held back", () => {
@@ -41,6 +41,14 @@ test("pending issues only cover groups people can use", () => {
   })
   assert.deepEqual(issues.unpriced.map((x) => [x.group.id, x.models]), [[1, ["free"]]])
   assert.deepEqual(issues.noAccount.map((g) => g.id), [2])
+  assert.deepEqual(issues.unsupported, [])
+})
+
+test("a listed model no account can serve is pending, an unlisted one is not", () => {
+  const model = (name: string, over: object) => ({ name, vendor: "openai", listed: true, offers: [offer({ supported: false, ...over })] })
+  const issues = pendingIssues({ synced_at: "", vendors: [], groups: [group()], models: [model("dead", {}), model("off", { listed: false, priced: false })] })
+  assert.deepEqual(issues.unsupported.map((x) => x.models), [["dead"]])
+  assert.deepEqual(issues.unpriced, [])
 })
 
 test("moving past either end changes nothing", () => {

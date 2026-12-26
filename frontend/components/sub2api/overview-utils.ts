@@ -31,7 +31,7 @@ function cost(offer: Sub2APIOffer): number {
 
 /** 展示用的价格：有公开在售的就看公开的，取最便宜一档。 */
 export function cheapestOffer(model: Sub2APIModel, groups: Map<number, Sub2APIGroup>): Sub2APIOffer | null {
-  const priced = model.offers.filter((offer) => offer.priced)
+  const priced = model.offers.filter((offer) => offer.priced && offer.listed)
   const open = priced.filter((offer) => {
     const group = groups.get(offer.group_id)
     return group != null && !group.is_exclusive && groupVisibility(group).shown
@@ -45,21 +45,26 @@ export interface PendingIssues {
   unpriced: { group: Sub2APIGroup; models: string[] }[]
   /** 启用中但没有可用账号的分组 */
   noAccount: Sub2APIGroup[]
+  /** 上架了，但分组的账号都没配置这个模型，调用不了 */
+  unsupported: { group: Sub2APIGroup; models: string[] }[]
 }
 
 export function pendingIssues(overview: Sub2APIOverview): PendingIssues {
-  const names = new Map<number, string[]>()
-  for (const model of overview.models) {
-    for (const offer of model.offers) {
-      if (!offer.priced) names.set(offer.group_id, [...(names.get(offer.group_id) ?? []), model.name])
-    }
-  }
   const active = overview.groups.filter((group) => group.active)
+  const collect = (wanted: (offer: Sub2APIOffer) => boolean) =>
+    active
+      .filter((group) => group.accounts > 0)
+      .map((group) => ({
+        group,
+        models: overview.models
+          .filter((model) => model.offers.some((offer) => offer.group_id === group.id && offer.listed && wanted(offer)))
+          .map((model) => model.name),
+      }))
+      .filter((entry) => entry.models.length > 0)
   return {
-    unpriced: active
-      .filter((group) => group.accounts > 0 && names.has(group.id))
-      .map((group) => ({ group, models: names.get(group.id) ?? [] })),
+    unpriced: collect((offer) => !offer.priced),
     noAccount: active.filter((group) => group.accounts === 0),
+    unsupported: collect((offer) => !offer.supported),
   }
 }
 
