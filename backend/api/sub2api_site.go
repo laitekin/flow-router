@@ -54,6 +54,56 @@ func registerSub2APISite(g *gin.RouterGroup, d *Deps) {
 		}
 		c.JSON(http.StatusOK, gin.H{"data": view})
 	})
+	gp.POST("/changes/preview", func(c *gin.Context) {
+		var in plaza.Edits
+		if err := c.ShouldBindJSON(&in); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		view, err := d.Plaza.Preview(c.Request.Context(), in)
+		if err != nil {
+			failPlaza(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": view})
+	})
+	gp.POST("/changes", func(c *gin.Context) {
+		var in struct {
+			Edits       plaza.Edits `json:"edits"`
+			Fingerprint string      `json:"fingerprint" binding:"required"`
+		}
+		if err := c.ShouldBindJSON(&in); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		change, err := d.Plaza.Apply(c.Request.Context(), in.Edits, in.Fingerprint)
+		if err != nil {
+			failPlaza(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": change})
+	})
+	gp.GET("/changes", func(c *gin.Context) {
+		list, err := d.Plaza.Changes()
+		if err != nil {
+			fail(c, http.StatusInternalServerError, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": list})
+	})
+	gp.POST("/changes/:id/revert", func(c *gin.Context) {
+		id, err := uintParam(c, "id")
+		if err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		change, err := d.Plaza.Revert(c.Request.Context(), id)
+		if err != nil {
+			failPlaza(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"data": change})
+	})
 	gp.PUT("/vendors", func(c *gin.Context) {
 		var in []storage.PlazaVendor
 		if err := c.ShouldBindJSON(&in); err != nil {
@@ -95,7 +145,7 @@ func failPlaza(c *gin.Context, err error) {
 	switch {
 	case errors.As(err, &input):
 		fail(c, http.StatusBadRequest, err)
-	case errors.Is(err, plaza.ErrNotConfigured):
+	case errors.Is(err, plaza.ErrNotConfigured), errors.Is(err, plaza.ErrChanged):
 		fail(c, http.StatusConflict, err)
 	default:
 		fail(c, http.StatusBadGateway, err)

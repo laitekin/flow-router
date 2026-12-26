@@ -220,7 +220,7 @@ func (g *groupRecord) public(who viewer, acceptLanguage string) PublicGroup {
 	}
 	for _, m := range g.models {
 		// 没有价格的模型 sub2api 按 $0 计费，定价之前不对外展示
-		if m.pricing == nil {
+		if !m.listed || m.pricing == nil {
 			continue
 		}
 		out.Models = append(out.Models, PublicModel{

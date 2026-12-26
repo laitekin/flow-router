@@ -219,7 +219,7 @@ func main() {
 		GatewayUsage:  gatewayUsage,
 		ModelPrices:   modelPrices,
 		BalanceAlerts: balanceAlerts,
-		Plaza:         plaza.New(storage.NewSub2APISites(db), cipher, log),
+		Plaza:         plaza.New(storage.NewSub2APISites(db), storage.NewSub2APIChanges(db), cipher, log),
 		KV:            kvStore,
 		Log:           log,
 		Frontend:      frontendFS,

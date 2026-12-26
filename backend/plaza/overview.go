@@ -23,8 +23,9 @@ type OverviewGroup struct {
 	IsExclusive    bool    `json:"is_exclusive"`
 	RateMultiplier float64 `json:"rate_multiplier"`
 	Accounts       int     `json:"accounts"`
-	Allowlist      bool    `json:"allowlist"` // 是否开了模型白名单
-	ModelCount     int     `json:"model_count"`
+	Allowlist      bool    `json:"allowlist"`     // 是否开了模型白名单
+	OpenAccounts   int     `json:"open_accounts"` // 没有限定模型的账号数
+	ModelCount     int     `json:"model_count"`   // 能调用的，不含未上架的
 	UnpricedCount  int     `json:"unpriced_count"`
 }
 
@@ -39,11 +40,16 @@ type OverviewModel struct {
 type OverviewOffer struct {
 	GroupID     int64    `json:"group_id"`
 	BillingMode string   `json:"billing_mode,omitempty"`
+	Listed      bool     `json:"listed"`    // 在这个分组里能不能调用
+	Supported   bool     `json:"supported"` // 有账号配置了这个模型
 	Priced      bool     `json:"priced"`
 	Override    bool     `json:"override"`
 	InputPrice  *float64 `json:"input_price"` // 实付价，每 token / 每次
 	OutputPrice *float64 `json:"output_price"`
 	UnitPrice   *float64 `json:"unit_price"`
+	// 分组自己定的缓存价；沿用默认价时为空
+	CacheReadPrice  *float64 `json:"cache_read_price"`
+	CacheWritePrice *float64 `json:"cache_write_price"`
 }
 
 func (s *Service) Overview(ctx context.Context, refresh bool) (*Overview, error) {
@@ -69,7 +75,7 @@ func (s *Service) Overview(ctx context.Context, refresh bool) (*Overview, error)
 		view := OverviewGroup{
 			ID: g.ID, Name: g.Name, Platform: g.Platform, Active: g.active(), IsExclusive: g.IsExclusive,
 			RateMultiplier: g.rate(), Accounts: g.accounts,
-			Allowlist: g.ModelAllowlist != nil && g.ModelAllowlist.Enabled, ModelCount: len(g.models),
+			Allowlist: g.ModelAllowlist.on(), OpenAccounts: g.openAccounts,
 		}
 		for _, m := range g.models {
 			key := canonical(m.name)
@@ -78,14 +84,22 @@ func (s *Service) Overview(ctx context.Context, refresh bool) (*Overview, error)
 				row = &OverviewModel{Name: m.name, Vendor: m.vendor, Offers: []OverviewOffer{}}
 				models[key] = row
 			}
-			offer := OverviewOffer{GroupID: g.ID, Priced: m.pricing != nil, Override: m.override}
-			if m.pricing == nil {
-				view.UnpricedCount++
-			} else {
+			offer := OverviewOffer{GroupID: g.ID, Listed: m.listed, Supported: m.supported, Priced: m.pricing != nil, Override: m.override}
+			if m.listed {
+				view.ModelCount++
+				if m.pricing == nil {
+					view.UnpricedCount++
+				}
+			}
+			if own := g.override(m.name); own != nil {
+				paid := own.scaled(g.rate())
+				offer.CacheReadPrice, offer.CacheWritePrice = paid.CacheReadPrice, paid.CacheWritePrice
+			}
+			if m.pricing != nil {
 				paid := m.pricing.scaled(g.appliedRate(m.pricing.BillingMode, g.rate()))
 				offer.BillingMode, offer.InputPrice, offer.OutputPrice = paid.BillingMode, paid.InputPrice, paid.OutputPrice
 				offer.UnitPrice = paid.unitPrice()
-				row.Listed = row.Listed || (view.Active && !g.IsExclusive && g.accounts > 0)
+				row.Listed = row.Listed || (m.listed && view.Active && !g.IsExclusive && g.accounts > 0)
 			}
 			row.Offers = append(row.Offers, offer)
 		}

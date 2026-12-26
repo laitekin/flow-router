@@ -204,6 +204,7 @@ func AllModels() []any {
 		&ModelPriceOverride{},
 		&Sub2APISite{},
 		&PlazaVendor{},
+		&Sub2APIChange{},
 	}
 }
 

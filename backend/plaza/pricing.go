@@ -156,6 +156,19 @@ func (p *Pricing) priced() bool {
 	return false
 }
 
+// filledFrom 按 token 计费时，空着的项用 base 的价格补上。
+func (p *Pricing) filledFrom(base *Pricing) *Pricing {
+	if p == nil || base == nil || p.BillingMode != "token" {
+		return p
+	}
+	out := *p
+	out.InputPrice = firstPrice(p.InputPrice, base.InputPrice)
+	out.OutputPrice = firstPrice(p.OutputPrice, base.OutputPrice)
+	out.CacheWritePrice = firstPrice(p.CacheWritePrice, base.CacheWritePrice)
+	out.CacheReadPrice = firstPrice(p.CacheReadPrice, base.CacheReadPrice)
+	return &out
+}
+
 func (p *Pricing) scaled(rate float64) *EffectivePricing {
 	if p == nil {
 		return nil

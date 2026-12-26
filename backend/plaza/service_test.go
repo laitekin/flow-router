@@ -3,12 +3,16 @@ package plaza
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -26,11 +30,85 @@ type fakeSub2API struct {
 	down      atomic.Bool
 	priceDown atomic.Bool
 	hits      atomic.Int32
+
+	mu      sync.Mutex
+	groups  []map[string]any
+	puts    []map[string]any
+	failPut int64 // 更新这个分组时报错
+}
+
+const seedGroups = `[
+ {"id":1,"name":"国模","platform":"deepseek","status":"active","rate_multiplier":0.12,"model_allowlist":{"enabled":false,"models":["ignored"]},
+  "model_pricing":[{"models":["deepseek-v4-pro"],"input_price":0.0000075,"output_price":0.00002,"billing_mode":"token","fast_multiplier":2,"created_at":"0001-01-01T00:00:00Z"}]},
+ {"id":2,"name":"Gemini","platform":"gemini","status":"active","rate_multiplier":0.7,"model_allowlist":{"enabled":true,"models":["gemini-4-*","gemini-lite"]}},
+ {"id":3,"name":"内部","platform":"openai","status":"active","rate_multiplier":0.1,"is_exclusive":true},
+ {"id":4,"name":"没账号","platform":"openai","status":"active","rate_multiplier":0.01,"model_allowlist":{"enabled":true,"models":["gpt-6"]}},
+ {"id":5,"name":"停用","platform":"openai","status":"inactive","rate_multiplier":0.02},
+ {"id":6,"name":"生图","platform":"openai","status":"active","rate_multiplier":0.5,"image_rate_independent":true,"image_rate_multiplier":1,"image_price_1k":0.03}
+]`
+
+// put 按 sub2api 的规则更新分组：没传的字段不动，null 当作没传，定价条目补齐全部字段。
+func (f *fakeSub2API) put(id int64, patch map[string]any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if id == f.failPut {
+		return errors.New("boom")
+	}
+	f.puts = append(f.puts, patch)
+	for _, g := range f.groups {
+		if int64(g["id"].(float64)) != id {
+			continue
+		}
+		for field, value := range patch {
+			switch field {
+			case "rate_multiplier", "is_exclusive", "status":
+				g[field] = value
+			case "model_allowlist":
+				allow := value.(map[string]any)
+				if models, _ := allow["models"].([]any); allow["enabled"] == true && len(models) == 0 {
+					return errors.New("model allowlist cannot be enabled with an empty model list")
+				}
+				g[field] = value
+			case "model_pricing":
+				if value == nil {
+					continue
+				}
+				for _, e := range value.([]any) {
+					entry := e.(map[string]any)
+					for _, k := range []string{"cache_read_price", "cache_write_price", "image_input_price", "flex_multiplier"} {
+						if _, ok := entry[k]; !ok {
+							entry[k] = nil
+						}
+					}
+					entry["created_at"], entry["updated_at"] = "0001-01-01T00:00:00Z", "0001-01-01T00:00:00Z"
+				}
+				g[field] = value
+			default:
+				return fmt.Errorf("unexpected field %s", field)
+			}
+		}
+		return nil
+	}
+	return errors.New("group not found")
+}
+
+func (f *fakeSub2API) group(id int64) map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, g := range f.groups {
+		if int64(g["id"].(float64)) == id {
+			return g
+		}
+	}
+	return nil
 }
 
 func newFake(t *testing.T) *fakeSub2API {
 	t.Helper()
 	f := &fakeSub2API{}
+	if err := json.Unmarshal([]byte(seedGroups), &f.groups); err != nil {
+		t.Fatal(err)
+	}
 	answer := func(w http.ResponseWriter, data string) {
 		_, _ = io.WriteString(w, `{"code":0,"message":"ok","data":`+data+`}`)
 	}
@@ -45,17 +123,25 @@ func newFake(t *testing.T) *fakeSub2API {
 			h(w, r)
 		})
 	}
-	admin("/api/v1/admin/groups/all", func(w http.ResponseWriter, r *http.Request) {
+	admin("GET /api/v1/admin/groups/all", func(w http.ResponseWriter, r *http.Request) {
 		f.hits.Add(1)
-		answer(w, `[
-		 {"id":1,"name":"国模","platform":"deepseek","status":"active","rate_multiplier":0.12,"model_allowlist":{"enabled":false,"models":["ignored"]},
-		  "model_pricing":[{"models":["deepseek-v4-pro"],"input_price":0.0000075,"output_price":0.00002,"billing_mode":"token"}]},
-		 {"id":2,"name":"Gemini","platform":"gemini","status":"active","rate_multiplier":0.7,"model_allowlist":{"enabled":true,"models":["gemini-4-*","gemini-lite"]}},
-		 {"id":3,"name":"内部","platform":"openai","status":"active","rate_multiplier":0.1,"is_exclusive":true},
-		 {"id":4,"name":"没账号","platform":"openai","status":"active","rate_multiplier":0.01,"model_allowlist":{"enabled":true,"models":["gpt-6"]}},
-		 {"id":5,"name":"停用","platform":"openai","status":"disabled","rate_multiplier":0.02},
-		 {"id":6,"name":"生图","platform":"openai","status":"active","rate_multiplier":0.5,"image_rate_independent":true,"image_rate_multiplier":1,"image_price_1k":0.03}
-		]`)
+		f.mu.Lock()
+		body, _ := json.Marshal(f.groups)
+		f.mu.Unlock()
+		answer(w, string(body))
+	})
+	admin("PUT /api/v1/admin/groups/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		var patch map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
+			t.Error(err)
+		}
+		if err := f.put(id, patch); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"code":400,"message":"`+err.Error()+`"}`)
+			return
+		}
+		answer(w, `{}`)
 	})
 	admin("/api/v1/admin/accounts", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, `{"total":6,"items":[
@@ -129,7 +215,7 @@ func newService(t *testing.T) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(storage.NewSub2APISites(db), cipher, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return New(storage.NewSub2APISites(db), storage.NewSub2APIChanges(db), cipher, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 func connected(t *testing.T) (*Service, *fakeSub2API) {

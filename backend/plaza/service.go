@@ -2,7 +2,7 @@
 // 供管理页查看，也供门户网站展示。
 //
 // sub2api 自带的模型广场只列绑了渠道的分组；这里用管理接口补全其余分组。
-// 分组、价格、倍率始终以 sub2api 为准，本包只读不写。
+// 分组、价格、倍率始终以 sub2api 为准。修改也直接写进 sub2api，这里只存修改记录。
 package plaza
 
 import (
@@ -39,11 +39,14 @@ type InputError struct{ Message string }
 func (e *InputError) Error() string { return e.Message }
 
 type Service struct {
-	sites  *storage.Sub2APISites
-	cipher *crypto.Cipher
-	http   *http.Client
-	log    *slog.Logger
-	now    func() time.Time
+	sites   *storage.Sub2APISites
+	changes *storage.Sub2APIChanges
+	cipher  *crypto.Cipher
+	http    *http.Client
+	log     *slog.Logger
+	now     func() time.Time
+
+	applyMu sync.Mutex // 同一时间只写一次
 
 	refreshMu sync.Mutex // 同一时间只刷新一次
 
@@ -62,11 +65,11 @@ type cachedPrice struct {
 	at       time.Time
 }
 
-func New(sites *storage.Sub2APISites, cipher *crypto.Cipher, log *slog.Logger) *Service {
+func New(sites *storage.Sub2APISites, changes *storage.Sub2APIChanges, cipher *crypto.Cipher, log *slog.Logger) *Service {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Service{sites: sites, cipher: cipher, http: newHTTPClient(), log: log, now: time.Now, prices: map[string]cachedPrice{}}
+	return &Service{sites: sites, changes: changes, cipher: cipher, http: newHTTPClient(), log: log, now: time.Now, prices: map[string]cachedPrice{}}
 }
 
 func (s *Service) client() (*client, error) {

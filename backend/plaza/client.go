@@ -1,6 +1,7 @@
 package plaza
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,9 +41,24 @@ func (e *statusError) Error() string {
 }
 
 func (c *client) get(ctx context.Context, path string, header http.Header, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
+	return c.do(ctx, http.MethodGet, path, header, nil, out)
+}
+
+func (c *client) do(ctx context.Context, method, path string, header http.Header, in, out any) error {
+	var payload io.Reader
+	if in != nil {
+		body, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		payload = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, payload)
 	if err != nil {
 		return err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	for k, v := range header {
 		req.Header[k] = v
@@ -80,6 +96,9 @@ func (c *client) get(ctx context.Context, path string, header http.Header, out a
 	if envelope.Code.String() != "0" {
 		return fmt.Errorf("sub2api 报错：%s", envelope.Message)
 	}
+	if out == nil {
+		return nil
+	}
 	if err := json.Unmarshal(envelope.Data, out); err != nil {
 		return fmt.Errorf("解析 sub2api 响应 %s：%w", strings.SplitN(path, "?", 2)[0], err)
 	}
@@ -99,9 +118,21 @@ type modelAllowlist struct {
 	Models  []string `json:"models"`
 }
 
+// groupModelPricing 分组单独定的价。raw 保留 sub2api 返回的原样，
+// 改价时在原样上改，不认识的字段不会丢。
 type groupModelPricing struct {
 	Models []string `json:"models"`
 	Pricing
+	raw json.RawMessage
+}
+
+func (p *groupModelPricing) UnmarshalJSON(data []byte) error {
+	type plain groupModelPricing
+	if err := json.Unmarshal(data, (*plain)(p)); err != nil {
+		return err
+	}
+	p.raw = append(json.RawMessage(nil), data...)
+	return nil
 }
 
 type adminGroup struct {
@@ -142,6 +173,14 @@ type adminAccount struct {
 	Credentials struct {
 		ModelMapping map[string]any `json:"model_mapping"`
 	} `json:"credentials"`
+	Extra struct {
+		OpenAIPassthrough any `json:"openai_passthrough"`
+	} `json:"extra"`
+}
+
+// openToAll 账号没有限定模型：什么模型都会转给上游。
+func (a *adminAccount) openToAll() bool {
+	return len(a.Credentials.ModelMapping) == 0 || a.Extra.OpenAIPassthrough == true
 }
 
 type nativeModel struct {
@@ -161,6 +200,11 @@ type nativeGroup struct {
 func (c *client) groups(ctx context.Context) ([]adminGroup, error) {
 	var out []adminGroup
 	return out, c.admin(ctx, "/groups/all?include_inactive=true", &out)
+}
+
+// updateGroup 只传要改的字段，其余的 sub2api 保持不变。
+func (c *client) updateGroup(ctx context.Context, id int64, patch map[string]any) error {
+	return c.do(ctx, http.MethodPut, "/api/v1/admin/groups/"+strconv.FormatInt(id, 10), http.Header{"X-Api-Key": {c.adminKey}}, patch, nil)
 }
 
 func (c *client) accounts(ctx context.Context) ([]adminAccount, error) {
