@@ -1,0 +1,50 @@
+package protocol
+
+import "maps"
+
+// chatUsageToResponses 把 Chat Completions 的 usage 换成 Responses 的写法，流式和非流式共用。
+//
+// 下游按这份 usage 计费：缓存命中的数量丢了，用户就会按原价付缓存的钱。
+// 各家的缓存字段不同（OpenAI 放在 prompt_tokens_details，DeepSeek 用 prompt_cache_hit_tokens），
+// 统一写到 input_tokens_details.cached_tokens；input_tokens 仍是含缓存的总数。
+func chatUsageToResponses(u map[string]any) map[string]any {
+	usage := map[string]any{}
+	if len(u) == 0 {
+		return usage
+	}
+	input, hasInput := asInt(u["prompt_tokens"])
+	if hasInput {
+		usage["input_tokens"] = input
+	}
+	output, hasOutput := asInt(u["completion_tokens"])
+	if hasOutput {
+		usage["output_tokens"] = output
+	}
+	if hasInput || hasOutput {
+		usage["total_tokens"] = input + output
+	}
+
+	details, _ := u["prompt_tokens_details"].(map[string]any)
+	details = maps.Clone(details)
+	if _, ok := details["cached_tokens"]; !ok {
+		for _, key := range []string{"cache_read_input_tokens", "cache_read_tokens", "cached_tokens", "prompt_cache_hit_tokens", "cache_hit_tokens"} {
+			if v, ok := asInt(u[key]); ok && v > 0 {
+				if details == nil {
+					details = map[string]any{}
+				}
+				details["cached_tokens"] = v
+				break
+			}
+		}
+	}
+	if details != nil {
+		usage["input_tokens_details"] = details
+	}
+	if d, ok := u["completion_tokens_details"].(map[string]any); ok {
+		usage["output_tokens_details"] = d
+	}
+	if v, ok := asInt(u["cache_creation_input_tokens"]); ok && v > 0 {
+		usage["cache_creation_input_tokens"] = v
+	}
+	return usage
+}

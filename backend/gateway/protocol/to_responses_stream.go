@@ -930,18 +930,7 @@ func (s *ChatToResponsesStream) emitCompleted(status string) [][]byte {
 		return nil
 	}
 	s.completedSent = true
-	usage := map[string]any{}
-	if s.usage != nil {
-		if v, ok := asInt(s.usage["prompt_tokens"]); ok {
-			usage["input_tokens"] = v
-		}
-		if v, ok := asInt(s.usage["completion_tokens"]); ok {
-			usage["output_tokens"] = v
-		}
-		in, _ := asInt(usage["input_tokens"])
-		out, _ := asInt(usage["output_tokens"])
-		usage["total_tokens"] = in + out
-	}
+	usage := chatUsageToResponses(s.usage)
 	output := s.finished
 	if output == nil {
 		output = []any{}

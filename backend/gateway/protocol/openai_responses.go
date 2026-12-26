@@ -1315,21 +1315,8 @@ func OpenAIChatToResponsesResponseWithToolBridge(body []byte, model string, brid
 		cid, _ := tcm["id"].(string)
 		output = append(output, bridge.outputTool(name, cid, cid, args))
 	}
-	usage := map[string]any{}
-	if u, ok := in["usage"].(map[string]any); ok {
-		if v, ok := asInt(u["prompt_tokens"]); ok {
-			usage["input_tokens"] = v
-		}
-		if v, ok := asInt(u["completion_tokens"]); ok {
-			usage["output_tokens"] = v
-		}
-		if d, ok := u["prompt_tokens_details"]; ok {
-			usage["input_tokens_details"] = d
-		}
-		if d, ok := u["completion_tokens_details"]; ok {
-			usage["output_tokens_details"] = d
-		}
-	}
+	chatUsage, _ := in["usage"].(map[string]any)
+	usage := chatUsageToResponses(chatUsage)
 	out := map[string]any{
 		"id":     id,
 		"object": "response",
