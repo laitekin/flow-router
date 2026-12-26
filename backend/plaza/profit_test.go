@@ -221,29 +221,63 @@ func TestDirectAccounts(t *testing.T) {
 	about(t, "rate", findGroup(t, p, 1).Cost, 3)
 }
 
-// 分组 1 倍率 0.12：deepseek-v4-pro 单独定价（输入 0.75 倍官方价），deepseek-v4-flash 用默认价（0.03 倍）。
+func TestAnAccountsShareOfTheRevenue(t *testing.T) {
+	s, f, db := profitService(t)
+	log := used(7, 1, "g", "deepseek-v4-pro", 100, 1, profitNow.Add(-time.Hour))
+	log.SourceRatio = ptr(0.1)
+	create(t, db, log)
+	f.usage = []soldUsage{
+		{11, 1, "deepseek-v4-pro", "deepseek-v4-pro", usageStat{Requests: 1, InputTokens: 1000, Cost: 300, ActualCost: 30}},
+		{99, 1, "deepseek-v4-pro", "deepseek-v4-pro", usageStat{Requests: 1, InputTokens: 1000, Cost: 100, ActualCost: 10}},
+	}
+	save(t, s, 1, viaKey(11, 7))
+	g := findGroup(t, profit(t, s, 1), 1)
+	about(t, "revenue", g.Revenue, 40)
+	about(t, "unknown", g.Unknown, 10)
+}
+
+// 没单独定价的模型，售价跟着官方价走，官方价打折时不能误报亏本。
+func TestMarginNowIgnoresTimeOfDayDiscounts(t *testing.T) {
+	s, _, _ := profitService(t)
+	save(t, s, 1)
+	rate := 0.12
+	g := &groupRecord{adminGroup: adminGroup{RateMultiplier: &rate}}
+	half := &Pricing{BillingMode: "token", InputPrice: ptr(0.000005), OutputPrice: ptr(0.00001)}
+	official := &OfficialPricing{InputPrice: ptr(0.000005), OutputPrice: ptr(0.00001)}
+	m := &modelRecord{name: "deepseek-v4-pro", pricing: half, official: official}
+	about(t, "default price", s.marginNow(g, m, 0.09, 0.09, 1).Low, 0.25)
+	m.override = true // 单独定的价不会跟着打折，按平时的成本算
+	about(t, "own price", s.marginNow(g, m, 0.09, 0.09, 1).Low, -0.5)
+	m.name, m.official = "no such model", nil
+	if s.marginNow(g, m, 0.09, 0.09, 1) != nil {
+		t.Fatal("nothing to compare with")
+	}
+}
+
+// 分组 1 倍率 0.12：deepseek-v4-pro 单独定价（输入 0.75 倍官方价），deepseek-v4-flash 用默认价。
 func TestMarginNowFlagsLossesNobodyHasHitYet(t *testing.T) {
 	s, _, db := profitService(t)
 	create(t, db,
 		&storage.Channel{ID: 1, Name: "A", Type: "sub2api", SiteURL: "https://a", Username: "u", PasswordCipher: "x"},
-		&storage.RateSnapshot{ChannelID: 1, ModelName: "便宜", Ratio: 0.045},
-		&storage.RateSnapshot{ChannelID: 1, ModelName: "贵", Ratio: 0.09},
+		&storage.RateSnapshot{ChannelID: 1, ModelName: "便宜", Ratio: 0.05},
+		&storage.RateSnapshot{ChannelID: 1, ModelName: "贵", Ratio: 0.1},
 		&storage.GatewayKey{ID: 7, GroupID: 4, Name: "k", KeyHash: "h", KeyPrefix: "p", KeyCipher: "c"},
 		&storage.GatewayRoute{GatewayGroupID: 4, Position: 0, SourceChannelID: 1, SourceGroupName: "便宜", Enabled: true},
 		&storage.GatewayRoute{GatewayGroupID: 4, Position: 1, SourceChannelID: 1, SourceGroupName: "贵", Enabled: true},
 	)
 	save(t, s, 1, viaKey(11, 7))
 	g := findGroup(t, profit(t, s, 1), 1)
-	if len(g.Models) != 1 || canonical(g.Models[0].Name) != "deepseek-v4-flash" {
+	if len(g.Models) != 1 || g.Models[0].Name != "deepseek-v4-pro" {
 		t.Fatalf("only the losing model should be listed: %+v", g.Models)
 	}
-	about(t, "flash low", g.Models[0].Now.Low, 1-0.09/0.0036)
+	about(t, "pro low", g.Models[0].Now.Low, 1-0.1/0.09)
+	about(t, "pro high", g.Models[0].Now.High, 1-0.05/0.09)
 	if g.Now.Low != g.Models[0].Now.Low || g.Requests != 0 {
 		t.Fatalf("group = %+v", g)
 	}
 
 	// 提价后不再亏，也就不用列出来
-	apply(t, s, Edits{Models: []ModelEdit{{GroupID: 1, Model: "deepseek-v4-flash", Price: &PriceEdit{Input: 1.8, Output: 3.6, CacheRead: ptr(0.18), CacheWrite: ptr(1.8)}}}})
+	apply(t, s, Edits{Models: []ModelEdit{{GroupID: 1, Model: "deepseek-v4-pro", Price: &PriceEdit{Input: 1.8, Output: 3.6, CacheRead: ptr(0.18), CacheWrite: ptr(1.8)}}}})
 	if p := profit(t, s, 1); len(p.Groups) != 0 {
 		t.Fatalf("stale after a price change: %+v", p.Groups)
 	}

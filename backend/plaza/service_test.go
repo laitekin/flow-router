@@ -188,6 +188,9 @@ func newFake(t *testing.T) *fakeSub2API {
 				continue
 			}
 			st := u.usageStat
+			if r.URL.Query().Get("account_id") != "" { // 和真实的 sub2api 一样，换成账号倍率口径
+				st.ActualCost = st.Cost * 0.06
+			}
 			if st.Model = u.requested; r.URL.Query().Get("model_source") == "mapping" {
 				st.Model += " -> " + u.upstream
 			}

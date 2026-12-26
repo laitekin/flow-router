@@ -311,6 +311,7 @@ func (c *client) modelUsage(ctx context.Context, q url.Values) ([]usageStat, err
 }
 
 // soldUsage 一个账号在一个分组里卖出去的一个模型。
+// 按账号查询时，sub2api 的 actual_cost 是账号倍率口径，不是用户实付，不能当收入用。
 type soldUsage struct {
 	accountID int64
 	groupID   int64
@@ -371,9 +372,10 @@ func (s *Service) computeProfit(ctx context.Context, days int, loc *time.Locatio
 			group(id).line(st.Model).add(ProfitLine{Requests: st.Requests, Revenue: paid, Unknown: paid})
 		}
 	}
+	paid := paidShare(revenue)
 	costs.assign(sold, func(u soldUsage, cost, guessed float64) {
 		line := group(u.groupID).line(u.requested)
-		line.Unknown -= u.ActualCost * out.CreditPrice
+		line.Unknown -= paid(u) * out.CreditPrice
 		line.Cost += cost
 		line.Guessed += guessed
 	})
@@ -491,6 +493,35 @@ func (s *Service) readUsage(ctx context.Context, c *client, totals []groupUsage,
 	return revenue, sold, failed
 }
 
+// paidShare 一个账号卖出的用量里用户实付多少：按原价占比从分组的实收里拆。
+func paidShare(revenue map[int64][]usageStat) func(soldUsage) float64 {
+	type key struct {
+		group int64
+		model string
+	}
+	totals := map[key]usageStat{}
+	for id, stats := range revenue {
+		for _, st := range stats {
+			k := key{id, canonical(st.Model)}
+			sum := totals[k]
+			sum.Requests += st.Requests
+			sum.Cost += st.Cost
+			sum.ActualCost += st.ActualCost
+			totals[k] = sum
+		}
+	}
+	return func(u soldUsage) float64 {
+		all := totals[key{u.groupID, canonical(u.requested)}]
+		switch {
+		case all.Cost > 0:
+			return all.ActualCost * u.Cost / all.Cost
+		case all.Requests > 0:
+			return all.ActualCost * float64(u.Requests) / float64(all.Requests)
+		}
+		return 0
+	}
+}
+
 type profitBuilder struct{ lines map[string]*ProfitModel }
 
 func (b *profitBuilder) line(model string) *ProfitModel {
@@ -504,8 +535,8 @@ func (b *profitBuilder) line(model string) *ProfitModel {
 func (b *profitBuilder) group() ProfitGroup {
 	out := ProfitGroup{Models: make([]ProfitModel, 0, len(b.lines))}
 	for _, line := range b.lines {
-		// 两次统计之间又有新请求时，未知部分会差一点点
-		if line.Unknown < 1e-9 {
+		// 两次统计之间又有新请求时会差一点点，不算「不知道成本」
+		if line.Unknown < line.Revenue*0.005 {
 			line.Unknown = 0
 		}
 		out.add(line.ProfitLine)
@@ -553,8 +584,18 @@ func (s *Service) marginNow(g *groupRecord, m *modelRecord, low, high, credit fl
 		return nil
 	}
 	list := s.listPrice(m.name)
-	if list.empty() {
-		return nil
+	// sub2api 的官方价可能分时段。没单独定价的，售价跟着它变，成本也要按同一份算；
+	// 单独定价的售价不变，按两份里贵的算。
+	if o := m.official; o != nil {
+		if official := (ListPrice{Input: price(o.InputPrice), Output: price(o.OutputPrice), CacheRead: price(o.CacheReadPrice)}); !official.empty() {
+			if m.override {
+				official = ListPrice{Input: max(official.Input, list.Input), Output: max(official.Output, list.Output), CacheRead: max(official.CacheRead, list.CacheRead)}
+			} else {
+				list.Guess = false
+			}
+			official.Guess = list.Guess
+			list = official
+		}
 	}
 	markup := math.Inf(1)
 	for _, pair := range [][2]float64{
@@ -564,7 +605,7 @@ func (s *Service) marginNow(g *groupRecord, m *modelRecord, low, high, credit fl
 			markup = min(markup, pair[0]*g.rate()*credit/pair[1])
 		}
 	}
-	if math.IsInf(markup, 1) {
+	if math.IsInf(markup, 1) { // 没有官方价可比
 		return nil
 	}
 	return &Margin{Low: 1 - high/markup, High: 1 - low/markup, Guess: list.Guess}
