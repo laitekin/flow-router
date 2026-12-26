@@ -1489,3 +1489,59 @@ export interface Sub2APIChange {
   created_at: string
   groups: { group_id: number; name: string; lines: Sub2APIPlanLine[]; done: boolean }[]
 }
+
+/** 毛利率范围，0.2 表示 20%；low 对应最贵的线路。 */
+export interface Sub2APIMargin {
+  low: number
+  high: number
+  /** 没有官方价，按同系列的价格估的 */
+  guess: boolean
+}
+
+/** 金额单位是元。利润 = revenue − unknown − cost。 */
+export interface Sub2APIProfitLine {
+  requests: number
+  revenue: number
+  /** 收入里不知道成本的部分，不算进利润 */
+  unknown: number
+  cost: number
+  /** 成本里只能估算的部分 */
+  guessed: number
+}
+
+export interface Sub2APIProfitModel extends Sub2APIProfitLine {
+  name: string
+  now: Sub2APIMargin | null
+}
+
+export interface Sub2APIProfitGroup extends Sub2APIProfitModel {
+  id: number
+  active: boolean
+  models: Sub2APIProfitModel[]
+}
+
+export interface Sub2APIProfit {
+  from: string
+  to: string
+  synced_at: string
+  credit_price: number
+  total: Sub2APIProfitLine
+  groups: Sub2APIProfitGroup[]
+}
+
+export interface Sub2APICostSource {
+  account_id: number
+  kind: "gateway" | "upstream" | "rate"
+  gateway_key_id?: number
+  channel_id?: number
+  source_group?: string
+  rate?: number
+}
+
+export interface Sub2APICostSettings {
+  credit_price: number
+  sources: Sub2APICostSource[]
+  accounts: { id: number; name: string; groups: string[] }[]
+  keys: { id: number; name: string; group_name: string }[]
+  upstreams: { channel_id: number; channel_name: string; group: string; ratio: number }[]
+}

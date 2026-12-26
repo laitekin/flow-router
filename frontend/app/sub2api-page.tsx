@@ -10,6 +10,7 @@ import { ModelsTab } from "@/components/sub2api/models-tab"
 import { moveItem, pendingIssues } from "@/components/sub2api/overview-utils"
 import { PendingTab } from "@/components/sub2api/pending-tab"
 import { PriceDialog, type PriceTarget } from "@/components/sub2api/price-dialog"
+import { ProfitTab } from "@/components/sub2api/profit-tab"
 import { ReviewDialog } from "@/components/sub2api/review-dialog"
 import { errorText } from "@/components/sub2api/shared"
 import { Badge } from "@/components/ui/badge"
@@ -25,7 +26,7 @@ import type { Sub2APIOverview, Sub2APISite, Sub2APIVendor } from "@/lib/api-type
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-const TABS = ["models", "groups", "pending", "vendors", "history"] as const
+const TABS = ["models", "groups", "profit", "pending", "vendors", "history"] as const
 type TabKey = (typeof TABS)[number]
 
 export default function Sub2APIPage() {
@@ -190,12 +191,14 @@ function Workspace({ site, onSiteChange }: { site: Sub2APISite; onSiteChange: (s
           <TabsList>
             <TabsTrigger value="models">模型 {overview.models.length}</TabsTrigger>
             <TabsTrigger value="groups">分组 {overview.groups.length}</TabsTrigger>
+            <TabsTrigger value="profit">利润</TabsTrigger>
             <TabsTrigger value="pending">待处理{pendingCount > 0 ? <Badge variant="secondary" className="px-1.5 tabular-nums">{pendingCount}</Badge> : null}</TabsTrigger>
             <TabsTrigger value="vendors">厂商排序</TabsTrigger>
             <TabsTrigger value="history">修改记录</TabsTrigger>
           </TabsList>
           <TabsContent value="models"><ModelsTab overview={overview} draft={draft} onDraft={setDraft} onPrice={setPricing} /></TabsContent>
           <TabsContent value="groups"><GroupsTab groups={overview.groups} draft={draft} onDraft={setDraft} /></TabsContent>
+          <TabsContent value="profit"><ProfitTab /></TabsContent>
           <TabsContent value="pending"><PendingTab overview={overview} issues={issues} draft={draft} onDraft={setDraft} onPrice={setPricing} /></TabsContent>
           <TabsContent value="vendors">
             <VendorsTab key={overview.vendors.map((v) => v.key + v.label).join()} vendors={overview.vendors} onSaved={() => void load(false)} />
