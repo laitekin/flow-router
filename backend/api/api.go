@@ -141,6 +141,7 @@ func Register(r *gin.Engine, d *Deps) {
 		registerGatewayAdmin(api, d)
 		registerBalanceAlerts(api, d)
 		registerSub2APISite(api, d)
+		registerSub2APIUsers(api, d)
 	}
 
 	if d.Frontend != nil {

@@ -173,7 +173,10 @@ func registerPublicPlaza(r *gin.Engine, d *Deps) {
 
 func failPlaza(c *gin.Context, err error) {
 	var input *plaza.InputError
+	var remote *plaza.RemoteError
 	switch {
+	case errors.As(err, &remote):
+		fail(c, remote.Status, err)
 	case errors.As(err, &input):
 		fail(c, http.StatusBadRequest, err)
 	case errors.Is(err, plaza.ErrNotConfigured), errors.Is(err, plaza.ErrChanged):

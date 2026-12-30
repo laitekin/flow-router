@@ -48,6 +48,8 @@ type Service struct {
 
 	applyMu sync.Mutex // 同一时间只写一次
 
+	userChanges *storage.Sub2APIUserChanges
+
 	costs     *storage.Sub2APICosts
 	listPrice func(model string) ListPrice
 	profitMu  sync.Mutex

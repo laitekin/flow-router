@@ -34,6 +34,7 @@ func newHTTPClient() *http.Client {
 type statusError struct {
 	status  int
 	message string
+	reason  string // sub2api 的错误码，如 USER_NOT_FOUND
 }
 
 func (e *statusError) Error() string {
@@ -80,6 +81,7 @@ func (c *client) do(ctx context.Context, method, path string, header http.Header
 	var envelope struct {
 		Code    *json.Number    `json:"code"`
 		Message string          `json:"message"`
+		Reason  string          `json:"reason"`
 		Data    json.RawMessage `json:"data"`
 	}
 	decodeErr := json.Unmarshal(body, &envelope)
@@ -88,7 +90,7 @@ func (c *client) do(ctx context.Context, method, path string, header http.Header
 		if message == "" {
 			message = http.StatusText(resp.StatusCode)
 		}
-		return &statusError{resp.StatusCode, message}
+		return &statusError{resp.StatusCode, message, envelope.Reason}
 	}
 	if decodeErr != nil || envelope.Code == nil {
 		return errors.New("对方的响应不是 sub2api 的格式，请检查地址")
@@ -97,6 +99,10 @@ func (c *client) do(ctx context.Context, method, path string, header http.Header
 		return fmt.Errorf("sub2api 报错：%s", envelope.Message)
 	}
 	if out == nil {
+		return nil
+	}
+	if raw, ok := out.(*json.RawMessage); ok { // 原样交给调用方，没有内容也不算错
+		*raw = envelope.Data
 		return nil
 	}
 	if err := json.Unmarshal(envelope.Data, out); err != nil {
