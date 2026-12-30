@@ -2,7 +2,7 @@
 
 export type NavIcon =
   | "dashboard" | "dispatch" | "channels" | "rates" | "providers"
-  | "recharge" | "groups" | "usage" | "prices" | "store" | "alerts" | "settings"
+  | "recharge" | "groups" | "usage" | "prices" | "store" | "users" | "alerts" | "settings"
 
 export interface NavItem {
   to: string
@@ -38,9 +38,10 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: "对外销售",
+    label: "站点运营",
     items: [
-      { to: "/sub2api", label: "sub2api 管理", description: "你的 sub2api 在卖哪些模型、什么价格", icon: "store" },
+      { to: "/sub2api", label: "商品与价格", description: "你的 sub2api 在卖哪些模型、什么价格", icon: "store" },
+      { to: "/sub2api/users", label: "用户管理", description: "你的 sub2api 的用户、余额和权限", icon: "users" },
     ],
   },
   {

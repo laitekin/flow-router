@@ -214,6 +214,16 @@ func TestUserErrorsAreReadable(t *testing.T) {
 	}
 }
 
+func TestChangeWithoutDetailsIsAnEmptyList(t *testing.T) {
+	s, _ := connectedUsers(t)
+	if err := s.ReorderAttributes(context.Background(), []int64{2, 1}); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := json.Marshal(lastChange(t, s)); !strings.Contains(string(out), `"lines":[]`) {
+		t.Fatalf("change = %s", out)
+	}
+}
+
 func TestWritesNeedALog(t *testing.T) {
 	s, f := connectedUsers(t)
 	s.userChanges = nil

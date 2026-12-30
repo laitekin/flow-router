@@ -22,6 +22,7 @@ const RechargePage = lazy(() => import('@/app/recharge-page'))
 const ChannelDetailPage = lazy(() => import('@/app/channel-detail-page'))
 const SettingsPage = lazy(() => import('@/app/settings-page'))
 const Sub2APIPage = lazy(() => import('@/app/sub2api-page'))
+const Sub2APIUsersPage = lazy(() => import('@/app/sub2api-users-page'))
 const GatewayPage = lazy(() => import('@/components/gateway/gateway-page').then((m) => ({ default: m.GatewayPage })))
 const DispatchHealthPanel = lazy(() => import('@/components/monitor/dispatch-health-panel').then((m) => ({ default: m.DispatchHealthPanel })))
 const BottomPanels = lazy(() => import('@/components/monitor/bottom-panels').then((m) => ({ default: m.BottomPanels })))
@@ -57,6 +58,7 @@ const router = createBrowserRouter(
       <Route path="gateway/usage" element={<GatewayPage section="usage" />} />
       <Route path="gateway/prices" element={<GatewayPage section="prices" />} />
       <Route path="sub2api" element={<Sub2APIPage />} />
+      <Route path="sub2api/users" element={<Sub2APIUsersPage />} />
       <Route path="alerts" element={<BottomPanels full />} />
       <Route path="settings" element={<SettingsPage />} />
       {/* 旧地址 */}

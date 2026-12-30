@@ -812,8 +812,11 @@ func (s *Service) UserChanges(userID int64, before uint) ([]UserChangeView, erro
 	}
 	out := make([]UserChangeView, len(list))
 	for i, c := range list {
-		out[i] = UserChangeView{Sub2APIUserChange: c, Lines: []UserChangeLine{}}
+		out[i] = UserChangeView{Sub2APIUserChange: c}
 		_ = json.Unmarshal([]byte(c.Detail), &out[i].Lines)
+		if out[i].Lines == nil {
+			out[i].Lines = []UserChangeLine{} // 没有明细的操作，如调整字段顺序
+		}
 	}
 	return out, nil
 }
