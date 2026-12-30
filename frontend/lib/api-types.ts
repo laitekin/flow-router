@@ -380,6 +380,14 @@ export interface ChannelRedeemResult {
   validity_days?: number
 }
 
+/** 上游卖兑换码的店铺 */
+export interface ChannelShop {
+  title: string
+  url: string
+  /** false：对方禁止嵌入，只能新开标签页 */
+  embeddable: boolean
+}
+
 export type RechargePaymentMethod = "alipay" | "wxpay"
 export type SubscriptionPaymentMethod =
   | "balance"

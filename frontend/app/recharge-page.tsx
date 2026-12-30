@@ -4,6 +4,7 @@ import { ArrowUpRight, Check, Loader2, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { LoadingPanel } from "@/components/load-boundary"
 import { indexBalanceAlerts } from "@/components/monitor/balance-runway"
+import { ChannelShopDialog } from "@/components/monitor/channel-shop-dialog"
 import { ChannelAvatar, RunwayMeter, TypeLabel } from "@/components/monitor/channel-bits"
 import { channelHost, filterAndSortChannels, type AlertIndex } from "@/components/monitor/channel-list-utils"
 import { PaymentQR, openFormInNewTab } from "@/components/monitor/payment-launch"
@@ -16,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Panel } from "@/components/ui/panel"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { apiFetch } from "@/lib/api"
-import type { Channel, ChannelRechargeLaunch, RechargePaymentMethod } from "@/lib/api-types"
+import type { Channel, ChannelRechargeLaunch, ChannelShop, RechargePaymentMethod } from "@/lib/api-types"
 import { dateTime, decimal, formatCompactNumber, money } from "@/lib/format"
 import { useBalanceAlerts, useChannelRequests, useChannels } from "@/lib/queries"
 import { useTriggerRefresh } from "@/lib/refresh-context"
@@ -66,6 +67,14 @@ function RechargeDesk({ channels, alerts, requests }: { channels: Channel[]; ale
   const isMobile = useIsMobile()
   const checkoutRef = useRef<HTMLDivElement>(null)
   const { probes, retry } = useRechargeProbes(channels.map((channel) => channel.id))
+
+  const [shops, setShops] = useState<Record<number, ChannelShop[]>>({})
+  const [buying, setBuying] = useState<Channel | null>(null)
+  // 找不到卡网不影响充值和兑换，失败时不打扰
+  const loadShops = (refresh = false) => {
+    apiFetch<Record<number, ChannelShop[]>>(`/channels/shops${refresh ? "?refresh=1" : ""}`).then(setShops).catch(() => {})
+  }
+  useEffect(() => loadShops(), [])
 
   const amount = Number(amountText)
   const selected = channels.find((channel) => channel.id === Number(params.get("channel")))
@@ -153,7 +162,7 @@ function RechargeDesk({ channels, alerts, requests }: { channels: Channel[]; ale
           title="充到哪个渠道"
           hint={<span className="max-sm:hidden">{checking > 0 ? `正在检查 ${checking} 个渠道是否支持…` : "常用的排在前面"}</span>}
           action={
-            <Button variant="ghost" size="sm" disabled={checking > 0} onClick={() => retry(channels.map((channel) => channel.id))}>
+            <Button variant="ghost" size="sm" disabled={checking > 0} onClick={() => { retry(channels.map((channel) => channel.id)); loadShops(true) }}>
               <RefreshCw className={cn("size-4", checking > 0 && "animate-spin")} />重新检查
             </Button>
           }
@@ -163,14 +172,14 @@ function RechargeDesk({ channels, alerts, requests }: { channels: Channel[]; ale
               const probe = probes[channel.id]
               const reason = probe?.state === "ready" ? rechargeBlocker(probe.info, amount, method) : null
               return (
-                <li key={channel.id}>
+                <li key={channel.id} className="flex items-center">
                   <button
                     type="button"
                     disabled={reason != null}
                     aria-pressed={selected?.id === channel.id}
                     onClick={() => select(channel)}
                     className={cn(
-                      "flex w-full items-center gap-3 px-5 py-3 text-left outline-none transition-colors focus-visible:bg-muted",
+                      "flex min-w-0 flex-1 items-center gap-3 py-3 pr-3 pl-5 text-left outline-none transition-colors focus-visible:bg-muted",
                       reason ? "cursor-not-allowed opacity-45" : "hover:bg-muted/50",
                       selected?.id === channel.id && !reason && "bg-muted",
                     )}
@@ -182,19 +191,20 @@ function RechargeDesk({ channels, alerts, requests }: { channels: Channel[]; ale
                       {probe?.state !== "ready" ? <Loader2 className="size-4 animate-spin" aria-label="检查中" /> : reason ?? <Radio checked={selected?.id === channel.id} />}
                     </span>
                   </button>
+                  <ShopButton shops={shops[channel.id]} onClick={() => setBuying(channel)} />
                 </li>
               )
             })}
           </ul>
           {unavailable.length > 0 ? (
             <>
-              <p className="border-y border-border bg-muted/60 px-5 py-2 text-xs text-muted-foreground">这些渠道暂时不能在这里充值</p>
+              <p className="border-y border-border bg-muted/60 px-5 py-2 text-xs text-muted-foreground">这些渠道不能扫码充值，可以买卡或用兑换码</p>
               <ul className="divide-y divide-border">
                 {unavailable.map((channel) => {
                   const probe = probes[channel.id]
                   const message = probe?.state === "error" ? probe.message : undefined
                   return (
-                    <li key={channel.id} className="flex items-center gap-3 px-5 py-3">
+                    <li key={channel.id} className="flex items-center gap-1 py-3 pl-5">
                       <span className="flex min-w-0 flex-1 items-center gap-3 opacity-55" aria-disabled title={message}>
                         <ChannelSummary channel={channel} note={message ? `读取失败：${message}` : "上游没有开通支付宝或微信"} />
                       </span>
@@ -204,6 +214,7 @@ function RechargeDesk({ channels, alerts, requests }: { channels: Channel[]; ale
                       <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
                         <a href={rechargeURLOf(channel)} target="_blank" rel="noopener noreferrer">去站点<ArrowUpRight className="size-3.5" /></a>
                       </Button>
+                      <ShopButton shops={shops[channel.id]} onClick={() => setBuying(channel)} />
                     </li>
                   )
                 })}
@@ -227,7 +238,7 @@ function RechargeDesk({ channels, alerts, requests }: { channels: Channel[]; ale
                 {info?.amount_label === "充值数量" ? "这是充值数量，实付金额以支付页为准" : `用${PAYMENT_LABEL[method]}付款`}
               </p>
               {selected && isUnavailable(selectedProbe) ? (
-                <p className="mt-3 text-sm text-warning">{selected.name} 不能在这里充值，请换一个渠道或去它的站点充值。</p>
+                <p className="mt-3 text-sm text-warning">{selected.name} 不能扫码充值，请换一个渠道，或在列表里买卡、用兑换码。</p>
               ) : blocker ? (
                 <p className="mt-3 text-sm text-warning">{blocker}</p>
               ) : null}
@@ -241,7 +252,17 @@ function RechargeDesk({ channels, alerts, requests }: { channels: Channel[]; ale
           )}
         </Panel>
       </div>
+      {buying ? <ChannelShopDialog key={buying.id} channel={buying} shops={shops[buying.id] ?? []} onClose={() => setBuying(null)} /> : null}
     </div>
+  )
+}
+
+/** 有卡网的渠道可以买了再兑换；没有的只能填兑换码。 */
+function ShopButton({ shops, onClick }: { shops?: ChannelShop[]; onClick: () => void }) {
+  return (
+    <Button variant={shops?.length ? "outline" : "ghost"} size="sm" className="mr-4 h-8 w-16 shrink-0 px-0 text-xs" onClick={onClick}>
+      {shops?.length ? "买卡" : "兑换码"}
+    </Button>
   )
 }
 

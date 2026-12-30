@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,6 +25,7 @@ func registerChannels(g *gin.RouterGroup, d *Deps) {
 	gp.POST("", func(c *gin.Context) { createChannel(c, d) })
 	gp.POST("/sync-all", func(c *gin.Context) { syncAllChannels(c, d) })
 	registerChannelOnboard(gp, d)
+	gp.GET("/shops", func(c *gin.Context) { channelShops(c, d) })
 	gp.GET("/:id", func(c *gin.Context) { getChannel(c, d) })
 	gp.PUT("/:id", func(c *gin.Context) { updateChannel(c, d) })
 	gp.DELETE("/:id", func(c *gin.Context) { deleteChannel(c, d) })
@@ -397,6 +400,33 @@ func refreshRates(c *gin.Context, d *Deps) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+type shopFinder interface {
+	Shops(ctx context.Context, announcements []storage.UpstreamAnnouncement, refresh bool) (map[uint][]channel.Shop, error)
+}
+
+// channelShops 各渠道的卡网店铺：{ 渠道 ID: [店铺] }。
+func channelShops(c *gin.Context, d *Deps) {
+	finder, ok := d.ChannelSvc.(shopFinder)
+	if !ok {
+		fail(c, http.StatusNotImplemented, errors.New("shop lookup is not available"))
+		return
+	}
+	var notes []storage.UpstreamAnnouncement
+	if d.Announcements != nil {
+		var err error
+		if notes, err = d.Announcements.ListLatest(500); err != nil {
+			fail(c, http.StatusInternalServerError, err)
+			return
+		}
+	}
+	shops, err := finder.Shops(c.Request.Context(), notes, c.Query("refresh") == "1")
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": shops})
 }
 
 func redeemChannel(c *gin.Context, d *Deps) {

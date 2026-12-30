@@ -47,6 +47,8 @@ type Service struct {
 
 	// previewTickets 快速导入「连接预览」得到的临时会话（见 onboard.go）。
 	previewTickets sync.Map
+
+	shops shopCache
 }
 
 func NewService(
