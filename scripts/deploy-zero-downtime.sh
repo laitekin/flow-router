@@ -11,7 +11,7 @@
 # 可选环境变量：
 #   APP_DIR=/opt/flow-router            部署根目录（默认取脚本上级目录）
 #   DEFAULT_IMAGE_REPO=ghcr.io/laitekin/flow-router
-#   DRAIN_MAX_SECONDS=120               切流后等待旧槽位 SSE 长连接自然结束的最长秒数
+#   DRAIN_MAX_SECONDS=660               切流后等待旧槽位 SSE 长连接自然结束的最长秒数
 #   HEALTH_WAIT_SECONDS=60              等待新槽位就绪的最长秒数
 #   NO_PULL=1                           强制跳过 docker pull（仅用本地镜像）
 
@@ -30,7 +30,7 @@ PREV_IMAGE_FILE="$STATE_DIR/previous_image"
 LOCK_FILE="$APP_DIR/.deploy.lock"
 
 DEFAULT_IMAGE_REPO="${DEFAULT_IMAGE_REPO:-ghcr.io/laitekin/flow-router}"
-DRAIN_MAX_SECONDS="${DRAIN_MAX_SECONDS:-120}"
+DRAIN_MAX_SECONDS="${DRAIN_MAX_SECONDS:-660}"
 HEALTH_WAIT_SECONDS="${HEALTH_WAIT_SECONDS:-60}"
 NO_PULL="${NO_PULL:-0}"
 
