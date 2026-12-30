@@ -796,6 +796,11 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 				if err := processEvent(pendingLines); err != nil && !result.ClientDisconnected {
 					// write error already flagged disconnect
 				}
+				// 首个真正的模型事件即说明上游已接下请求并建好缓存，不必等整条流结束；
+				// ping 与直接报错的流不算。
+				if result.Committed && lastEventName != "ping" && (!terminal || success) {
+					rt.rememberClaudeSession(c)
+				}
 				pendingLines = pendingLines[:0]
 				if terminal {
 					result.Body = append([]byte(nil), usageBuf.Bytes()...)

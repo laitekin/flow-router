@@ -95,7 +95,10 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		return
 	}
 	var softPreferredRoute uint
-	if pinnedRoute == 0 && len(softRefs) > 0 {
+	if pinnedRoute == 0 {
+		softPreferredRoute = rt.resolveClaudeSession(c, key.ID, group.ID, claudeSessionRef(c.Request.Header, kind, requestedModel, body))
+	}
+	if pinnedRoute == 0 && softPreferredRoute == 0 && len(softRefs) > 0 {
 		if pref, prefErr := rt.Routes.ResolveSoftContextRoute(key.ID, group.ID, softRefs); prefErr != nil {
 			if rt.Log != nil {
 				rt.Log.Warn("resolve soft context affinity failed", "group_id", group.ID, "err", prefErr)
@@ -451,6 +454,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 					}
 				}
 				if success {
+					rt.rememberClaudeSession(c)
 					_ = rt.Routes.NoteSuccessForPauseError(route.ID)
 					if !onlyClientDisconnect {
 						_ = rt.Routes.NoteModelSuccess(route.ID, requestedModel, start)
@@ -622,6 +626,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 			}
 			c.Status(status)
 			rt.captureContext(c, clientBody)
+			rt.rememberClaudeSession(c)
 			_, _ = c.Writer.Write(clientBody)
 			// 成功：立刻恢复调度；连续成功达到阈值后自动清除错误残留展示
 			_ = rt.Routes.NoteSuccessForPauseError(route.ID)
