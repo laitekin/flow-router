@@ -206,6 +206,7 @@ func AllModels() []any {
 		&PlazaVendor{},
 		&Sub2APIChange{},
 		&Sub2APICostSource{},
+		&Sub2APIUserChange{},
 	}
 }
 
