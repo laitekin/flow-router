@@ -70,3 +70,39 @@ func (r *GatewayRoutes) RememberContextRoute(keyID, groupID, routeID uint, refs 
 	}
 	return r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
 }
+
+// ResolveSessionRoute returns the route a conversation last ran on and when that
+// binding expires. A zero route means there is no live binding.
+func (r *GatewayRoutes) ResolveSessionRoute(keyID, groupID uint, ref string) (uint, time.Time, error) {
+	if ref == "" {
+		return 0, time.Time{}, nil
+	}
+	var row GatewayContextAffinity
+	err := r.db.
+		Where("key_id = ? AND group_id = ? AND fingerprint = ? AND expires_at > ?", keyID, groupID, ref, time.Now()).
+		Limit(1).
+		Find(&row).Error
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	return row.RouteID, row.ExpiresAt, nil
+}
+
+// BindSessionRoute points a conversation at routeID for ttl. Unlike
+// RememberContextRoute, whose references are unique per response, the same ref
+// is written on every turn, so an existing binding must be replaced: after a
+// failover the conversation has to follow its cache to the new route.
+func (r *GatewayRoutes) BindSessionRoute(keyID, groupID, routeID uint, ref string, ttl time.Duration) error {
+	if ref == "" || routeID == 0 {
+		return nil
+	}
+	now := time.Now()
+	if err := r.db.Where("expires_at < ?", now).Delete(&GatewayContextAffinity{}).Error; err != nil {
+		return err
+	}
+	row := GatewayContextAffinity{KeyID: keyID, GroupID: groupID, RouteID: routeID, Fingerprint: ref, ExpiresAt: now.Add(ttl)}
+	return r.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "key_id"}, {Name: "group_id"}, {Name: "fingerprint"}},
+		DoUpdates: clause.AssignmentColumns([]string{"route_id", "expires_at"}),
+	}).Create(&row).Error
+}

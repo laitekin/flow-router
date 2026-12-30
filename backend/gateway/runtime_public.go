@@ -222,7 +222,8 @@ func (rt *Runtime) HandleCountTokens(c *gin.Context) {
 		}
 		rt.applyRouteUserAgent(target, auth.Group, &route)
 		status, _, respBody, _, ferr := rt.forwardOnce(
-			c.Request.Context(), c, target, "/v1/messages/count_tokens",
+			c.Request.Context(), c, target,
+			"/v1/messages/count_tokens"+anthropicForwardQuery(c, protocol.KindAnthropic, protocol.KindAnthropic),
 			http.MethodPost, c.Request.Header, body, false, protocol.KindAnthropic, 0,
 		)
 		if ferr == nil && status >= 200 && status < 300 && len(respBody) > 0 {

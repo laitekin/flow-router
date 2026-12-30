@@ -661,6 +661,11 @@ export function GroupFormDialog({
                   <strong className="text-foreground/80">本请求最后一条可试渠道不会套用首字超时</strong>
                   ，会老实等到上游正常响应或转发总超时。
                 </p>
+                <p>
+                  这里填的是短请求的基准值。请求体超过 200KB / 800KB / 2MB 时自动加
+                  30 / 60 / 120 秒，且开启 thinking 或 high 以上推理时再加 30 秒，
+                  上限见系统设置「首字超时放宽上限」。
+                </p>
                 <p className="rounded-md border border-amber-200/80 bg-amber-50/80 px-2 py-1.5 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                   注意：中间渠道超时断开后仍会顺延，上游可能已对中断请求计费，
                   <strong>可能造成重复请求与费用增加</strong>

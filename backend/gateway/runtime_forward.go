@@ -95,7 +95,10 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		return
 	}
 	var softPreferredRoute uint
-	if pinnedRoute == 0 && len(softRefs) > 0 {
+	if pinnedRoute == 0 {
+		softPreferredRoute = rt.resolveClaudeSession(c, key.ID, group.ID, claudeSessionRef(c.Request.Header, kind, requestedModel, body))
+	}
+	if pinnedRoute == 0 && softPreferredRoute == 0 && len(softRefs) > 0 {
 		if pref, prefErr := rt.Routes.ResolveSoftContextRoute(key.ID, group.ID, softRefs); prefErr != nil {
 			if rt.Log != nil {
 				rt.Log.Warn("resolve soft context affinity failed", "group_id", group.ID, "err", prefErr)
@@ -181,6 +184,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 	if ftTimeoutSec > 0 {
 		firstTokenTimeout = time.Duration(ftTimeoutSec) * time.Second
 	}
+	forwardCfg := rt.gatewayRuntime()
 	if sameRouteRetries < 0 {
 		sameRouteRetries = 0
 	}
@@ -263,7 +267,10 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		// 没有下家时关闭首字超时，最后一枪老实等上游，而不是再掐 30s 直接 502。
 		remainingAfter := SortRoutes(routes, groupsByChannel, group.RateSortDirection, time.Now(), exclude)
 		attemptFTTimeout := rt.effectiveFirstTokenTimeout(
-			firstTokenTimeout,
+			rt.scaleFirstTokenTimeout(
+				firstTokenTimeout, len(body), attemptReasoningEffort, thinkingEnabled,
+				forwardCfg.FirstTokenMaxTimeout(), forwardCfg.ForwardTimeout(),
+			),
 			retryEnabled, failoverEnabled,
 			failoversDone, failoverMax,
 			len(remainingAfter) > 0,
@@ -336,7 +343,9 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				return
 			}
 
-			upstreamFullURL := target.BaseURL + upstreamPath
+			// 仅发请求用的路径带 query；upstreamPath 本身保持干净（用量记录、按路径判断都依赖它）。
+			requestPath := upstreamPath + anthropicForwardQuery(c, kind, upstreamKind)
+			upstreamFullURL := target.BaseURL + requestPath
 			usageMeta := usageRecordMeta{
 				InboundEndpoint:   path,
 				UpstreamEndpoint:  upstreamPath,
@@ -366,7 +375,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 			if stream {
 				// 真流式：边读上游 SSE 边写客户端。Committed 后禁止 retry/failover。
 				res := rt.forwardStreamWithToolBridge(
-					c.Request.Context(), c, target, upstreamPath, c.Request.Method, forwardHeaders, fwdBody,
+					c.Request.Context(), c, target, requestPath, c.Request.Method, forwardHeaders, fwdBody,
 					kind, upstreamKind, upstreamModel, converted, attemptFTTimeout, toolBridge,
 				)
 				status = res.Status
@@ -380,7 +389,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				clientDisconnected = res.ClientDisconnected
 			} else {
 				status, respHeaders, respBody, firstTokenMS, fwdErr = rt.forwardOnce(
-					c.Request.Context(), c, target, upstreamPath, c.Request.Method, forwardHeaders, fwdBody, false, upstreamKind, attemptFTTimeout,
+					c.Request.Context(), c, target, requestPath, c.Request.Method, forwardHeaders, fwdBody, false, upstreamKind, attemptFTTimeout,
 				)
 			}
 			duration := time.Since(start).Milliseconds()
@@ -445,6 +454,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 					}
 				}
 				if success {
+					rt.rememberClaudeSession(c)
 					_ = rt.Routes.NoteSuccessForPauseError(route.ID)
 					if !onlyClientDisconnect {
 						_ = rt.Routes.NoteModelSuccess(route.ID, requestedModel, start)
@@ -499,8 +509,8 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 					errInfo.Summary = fmt.Sprintf("首字超时（%ds）：未在限定时间内收到上游首字节，已主动断开", appliedSec)
 					var detail strings.Builder
 					fmt.Fprintf(&detail,
-						"first token timeout\nmethod: %s\nurl: %s\ntimeout: %ds\nwaited: %dms\nnote: 上游可能已开始计费；将走重试/顺延，可能增加费用\n",
-						c.Request.Method, upstreamFullURL, appliedSec, duration,
+						"first token timeout\nmethod: %s\nurl: %s\ntimeout: %ds\nconfigured: %ds\nrequest_bytes: %d\nreasoning_effort: %s\nthinking: %v\nwaited: %dms\nnote: 上游可能已开始计费；将走重试/顺延，可能增加费用\n",
+						c.Request.Method, upstreamFullURL, appliedSec, ftTimeoutSec, len(body), attemptReasoningEffort, thinkingEnabled, duration,
 					)
 					// 保留已拿到的上游响应头（若有）
 					rt.appendUpstreamHeadersToDetail(&detail, rt.formatHeadersPlain(respHeaders, gwCfg.UsageErrorHeaderValueRunes))
@@ -616,6 +626,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 			}
 			c.Status(status)
 			rt.captureContext(c, clientBody)
+			rt.rememberClaudeSession(c)
 			_, _ = c.Writer.Write(clientBody)
 			// 成功：立刻恢复调度；连续成功达到阈值后自动清除错误残留展示
 			_ = rt.Routes.NoteSuccessForPauseError(route.ID)

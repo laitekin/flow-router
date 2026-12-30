@@ -167,7 +167,7 @@ func (rt *Runtime) forwardStreamWithToolBridge(
 	upCtx, upCancel := context.WithTimeout(upBase, gwCfg.ForwardTimeout())
 	defer upCancel()
 
-	// 可取消：仅首字超时 / 未 commit 的客户端断开时 abort
+	// 可取消：仅首字超时 / 未 commit 的客户端断开（含等响应头阶段）时 abort
 	reqCtx, abortReq := context.WithCancel(upCtx)
 	defer abortReq()
 
@@ -178,7 +178,18 @@ func (rt *Runtime) forwardStreamWithToolBridge(
 
 	client := rt.httpClientForTarget(target.Channel, target.Provider)
 	start := time.Now()
+	// 等响应头期间上游请求与客户端 context 已解耦，且主循环尚未开始监听 clientDone：
+	// 这里单独盯住客户端断开并立即中止上游，否则上游迟迟不回响应头时会空等到 ForwardTimeout。
+	// 响应头到手后即停止监听，交回主循环（已 commit 的流断开后仍要 drain 计费，不能 abort）。
+	stopClientWatch := context.AfterFunc(clientCtx, abortReq)
 	resp, err := rt.doHTTPWithFirstTokenDeadline(reqCtx, abortReq, client, req, start, firstTokenTimeout)
+	if !stopClientWatch() {
+		// 客户端已离开：无论 Do 结果如何都按客户端取消返回，避免误判为上游失败而顺延/冷却。
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		return streamAttemptResult{Err: clientCtx.Err(), ClientDisconnected: true}
+	}
 	if err != nil {
 		return streamAttemptResult{Err: err}
 	}
@@ -784,6 +795,11 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 				terminal, success, terminalMessage := rt.upstreamSSETerminal(eventName, eventData, upKind)
 				if err := processEvent(pendingLines); err != nil && !result.ClientDisconnected {
 					// write error already flagged disconnect
+				}
+				// 首个真正的模型事件即说明上游已接下请求并建好缓存，不必等整条流结束；
+				// ping 与直接报错的流不算。
+				if result.Committed && lastEventName != "ping" && (!terminal || success) {
+					rt.rememberClaudeSession(c)
 				}
 				pendingLines = pendingLines[:0]
 				if terminal {
