@@ -336,7 +336,9 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				return
 			}
 
-			upstreamFullURL := target.BaseURL + upstreamPath
+			// 仅发请求用的路径带 query；upstreamPath 本身保持干净（用量记录、按路径判断都依赖它）。
+			requestPath := upstreamPath + anthropicForwardQuery(c, kind, upstreamKind)
+			upstreamFullURL := target.BaseURL + requestPath
 			usageMeta := usageRecordMeta{
 				InboundEndpoint:   path,
 				UpstreamEndpoint:  upstreamPath,
@@ -366,7 +368,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 			if stream {
 				// 真流式：边读上游 SSE 边写客户端。Committed 后禁止 retry/failover。
 				res := rt.forwardStreamWithToolBridge(
-					c.Request.Context(), c, target, upstreamPath, c.Request.Method, forwardHeaders, fwdBody,
+					c.Request.Context(), c, target, requestPath, c.Request.Method, forwardHeaders, fwdBody,
 					kind, upstreamKind, upstreamModel, converted, attemptFTTimeout, toolBridge,
 				)
 				status = res.Status
@@ -380,7 +382,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				clientDisconnected = res.ClientDisconnected
 			} else {
 				status, respHeaders, respBody, firstTokenMS, fwdErr = rt.forwardOnce(
-					c.Request.Context(), c, target, upstreamPath, c.Request.Method, forwardHeaders, fwdBody, false, upstreamKind, attemptFTTimeout,
+					c.Request.Context(), c, target, requestPath, c.Request.Method, forwardHeaders, fwdBody, false, upstreamKind, attemptFTTimeout,
 				)
 			}
 			duration := time.Since(start).Milliseconds()
