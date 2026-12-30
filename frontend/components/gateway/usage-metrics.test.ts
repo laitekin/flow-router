@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 
 import type { GatewayUsageLog } from "@/lib/api-types"
-import { cacheHitRate, formatHitRate, shortRequestID, usageToCSV } from "./usage-metrics.ts"
+import { cacheHitRate, cacheLifetimes, formatHitRate, pricePerMillion, shortRequestID, tierLabel, usageToCSV } from "./usage-metrics.ts"
 
 const tokens = (input_tokens: number, cache_read_tokens: number, cache_creation_tokens: number) => ({ input_tokens, cache_read_tokens, cache_creation_tokens })
 
@@ -33,4 +33,15 @@ test("csv quotes separators and defuses spreadsheet formulas", () => {
   assert.ok(csv.includes(",'=1+1,"))
   assert.ok(csv.endsWith('"bad, ""x""\nline"'))
   assert.ok(csv.includes(",50.0%,"))
+})
+
+test("cache writes are split by how long they are kept", () => {
+  assert.deepEqual(cacheLifetimes({ cache_creation_5m_tokens: 0, cache_creation_1h_tokens: 7 }), [["1h", 7]])
+  assert.deepEqual(cacheLifetimes({}), [])
+})
+
+test("unit prices and tiers", () => {
+  assert.equal(pricePerMillion(0.0003, 100), "$3")
+  assert.equal(pricePerMillion(0, 100), null)
+  assert.deepEqual([undefined, "default", "priority", "flex"].map(tierLabel), ["Standard", "Standard", "Fast", "Flex"])
 })

@@ -20,6 +20,8 @@ test("filters survive a round trip", () => {
 
 test("preset ranges are recomputed on open, custom times are kept", () => {
   assert.equal(parse("usage_range=1h").from, "2026-12-24T11:00:00")
+  const yesterday = parse("usage_range=yesterday")
+  assert.deepEqual([yesterday.from, yesterday.to], ["2026-12-23T00:00:00", "2026-12-23T23:59:59"])
   const custom = parse("usage_from=2026-12-01T08:00&usage_to=2026-12-01T09:00")
   assert.deepEqual([custom.range, custom.from, custom.to], ["", "2026-12-01T08:00", "2026-12-01T09:00"])
   assert.equal(serializeUsageFilters(custom).get("usage_from"), "2026-12-01T08:00")

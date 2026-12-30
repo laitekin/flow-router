@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, ChevronsUpDown, Loader2, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { DateRangePicker } from "@/components/ui/date-range-picker"
 import {
   Command,
   CommandEmpty,
@@ -600,6 +601,16 @@ export function UsagePanel({
               </button>
             ))}
           </div>
+          <DateRangePicker
+            value={null}
+            onChange={({ from, to }) => {
+              const range = { from: `${from}T00:00:00`, to: `${to}T23:59:59` }
+              setUsageRange("")
+              setUsageFrom(range.from)
+              setUsageTo(range.to)
+              runQuery({ range: "", ...range })
+            }}
+          />
           <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
             <Input
               type="datetime-local"
