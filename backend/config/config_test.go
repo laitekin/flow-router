@@ -45,6 +45,12 @@ func TestGatewayConfigWithDefaults(t *testing.T) {
 	if cfg.RouteBatchConcurrency != DefaultGatewayRouteBatchConcurrency {
 		t.Fatalf("batch concurrency = %d", cfg.RouteBatchConcurrency)
 	}
+	if got := cfg.FirstTokenMaxTimeout().Seconds(); got != DefaultGatewayFirstTokenMaxTimeoutSeconds {
+		t.Fatalf("first token max timeout = %v", got)
+	}
+	if got := (GatewayConfig{FirstTokenMaxTimeoutSeconds: 999}).FirstTokenMaxTimeout().Seconds(); got != 300 {
+		t.Fatalf("first token max timeout should clamp to 300, got %v", got)
+	}
 	custom := GatewayConfig{RouteBatchConcurrency: 16, ForwardTimeoutSeconds: 120}.WithDefaults()
 	if custom.RouteBatchConcurrency != 16 || custom.ForwardTimeoutSeconds != 120 {
 		t.Fatalf("custom = %#v", custom)

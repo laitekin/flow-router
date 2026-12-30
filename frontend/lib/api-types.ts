@@ -337,6 +337,7 @@ export interface SystemGatewayConfig {
   streamKeepaliveSeconds: number
   streamIdleTimeoutSeconds: number
   streamMaxLineBytes: number
+  firstTokenMaxTimeoutSeconds: number
 }
 
 export interface SystemConfig {

@@ -201,6 +201,8 @@ const (
 	DefaultGatewayStreamKeepaliveSeconds     = 15
 	DefaultGatewayStreamIdleTimeoutSeconds   = 120
 	DefaultGatewayStreamMaxLineBytes         = 8 << 20
+	// 经 Cloudflare 代理的入口约 120s 收不到首字节就会断开客户端，默认留出顺延余量。
+	DefaultGatewayFirstTokenMaxTimeoutSeconds = 100
 )
 
 type UpstreamConfig struct {
@@ -280,6 +282,9 @@ type GatewayConfig struct {
 	StreamIdleTimeoutSeconds int `mapstructure:"streamIdleTimeoutSeconds" yaml:"streamIdleTimeoutSeconds" json:"streamIdleTimeoutSeconds"`
 	// StreamMaxLineBytes 上游单条 SSE 行最大字节数。
 	StreamMaxLineBytes int `mapstructure:"streamMaxLineBytes" yaml:"streamMaxLineBytes" json:"streamMaxLineBytes"`
+	// FirstTokenMaxTimeoutSeconds 首字超时按请求大小/推理档位放宽后的上限（秒，≤300）。
+	// 仅限制自动放宽的部分；组配置的首字超时更大时以组配置为准。
+	FirstTokenMaxTimeoutSeconds int `mapstructure:"firstTokenMaxTimeoutSeconds" yaml:"firstTokenMaxTimeoutSeconds" json:"firstTokenMaxTimeoutSeconds"`
 }
 
 func (g GatewayConfig) WithDefaults() GatewayConfig {
@@ -322,6 +327,12 @@ func (g GatewayConfig) WithDefaults() GatewayConfig {
 	if g.StreamMaxLineBytes <= 0 {
 		g.StreamMaxLineBytes = DefaultGatewayStreamMaxLineBytes
 	}
+	if g.FirstTokenMaxTimeoutSeconds <= 0 {
+		g.FirstTokenMaxTimeoutSeconds = DefaultGatewayFirstTokenMaxTimeoutSeconds
+	}
+	if g.FirstTokenMaxTimeoutSeconds > 300 {
+		g.FirstTokenMaxTimeoutSeconds = 300
+	}
 	return g
 }
 
@@ -348,6 +359,11 @@ func (g GatewayConfig) StreamKeepalive() time.Duration {
 func (g GatewayConfig) StreamIdleTimeout() time.Duration {
 	g = g.WithDefaults()
 	return time.Duration(g.StreamIdleTimeoutSeconds) * time.Second
+}
+
+func (g GatewayConfig) FirstTokenMaxTimeout() time.Duration {
+	g = g.WithDefaults()
+	return time.Duration(g.FirstTokenMaxTimeoutSeconds) * time.Second
 }
 
 func (g GatewayConfig) StreamMaxLineSize() int {
@@ -578,6 +594,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("gateway.streamKeepaliveSeconds", DefaultGatewayStreamKeepaliveSeconds)
 	v.SetDefault("gateway.streamIdleTimeoutSeconds", DefaultGatewayStreamIdleTimeoutSeconds)
 	v.SetDefault("gateway.streamMaxLineBytes", DefaultGatewayStreamMaxLineBytes)
+	v.SetDefault("gateway.firstTokenMaxTimeoutSeconds", DefaultGatewayFirstTokenMaxTimeoutSeconds)
 
 	v.SetDefault("log.level", "info")
 	v.SetDefault("log.format", "text")

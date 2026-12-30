@@ -1027,6 +1027,7 @@ x-api-key: sk-...
 - 失败路由可写入临时不可调度截止时间（冷却秒数，默认来自 `gateway.tempPauseSeconds` / 组配置）。
 - 组级：`retry_count`、`failover_max`、`cooldown_seconds`。
 - **首字超时**：配置后，仅当「本请求仍可切换到其它路由」时启用；最后一条可试路由会关闭首字掐断，避免无意义超时。
+  组配置是短请求的基准值：请求体 ≥200KiB / 800KiB / 2MiB 时自动放宽 30 / 60 / 120 秒，且开启 thinking 或 high 以上推理时再加 30 秒，放宽后不超过 `gateway.firstTokenMaxTimeoutSeconds`（默认 100，最大 300；组配置更大时以组配置为准）。
 - 流式一旦已向客户端提交有效 SSE，一般不再切换路由（避免半截双流）。
 
 ### 模型列表模式

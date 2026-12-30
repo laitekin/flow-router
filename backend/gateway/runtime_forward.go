@@ -181,6 +181,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 	if ftTimeoutSec > 0 {
 		firstTokenTimeout = time.Duration(ftTimeoutSec) * time.Second
 	}
+	forwardCfg := rt.gatewayRuntime()
 	if sameRouteRetries < 0 {
 		sameRouteRetries = 0
 	}
@@ -263,7 +264,10 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		// 没有下家时关闭首字超时，最后一枪老实等上游，而不是再掐 30s 直接 502。
 		remainingAfter := SortRoutes(routes, groupsByChannel, group.RateSortDirection, time.Now(), exclude)
 		attemptFTTimeout := rt.effectiveFirstTokenTimeout(
-			firstTokenTimeout,
+			rt.scaleFirstTokenTimeout(
+				firstTokenTimeout, len(body), attemptReasoningEffort, thinkingEnabled,
+				forwardCfg.FirstTokenMaxTimeout(), forwardCfg.ForwardTimeout(),
+			),
 			retryEnabled, failoverEnabled,
 			failoversDone, failoverMax,
 			len(remainingAfter) > 0,
@@ -501,8 +505,8 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 					errInfo.Summary = fmt.Sprintf("首字超时（%ds）：未在限定时间内收到上游首字节，已主动断开", appliedSec)
 					var detail strings.Builder
 					fmt.Fprintf(&detail,
-						"first token timeout\nmethod: %s\nurl: %s\ntimeout: %ds\nwaited: %dms\nnote: 上游可能已开始计费；将走重试/顺延，可能增加费用\n",
-						c.Request.Method, upstreamFullURL, appliedSec, duration,
+						"first token timeout\nmethod: %s\nurl: %s\ntimeout: %ds\nconfigured: %ds\nrequest_bytes: %d\nreasoning_effort: %s\nthinking: %v\nwaited: %dms\nnote: 上游可能已开始计费；将走重试/顺延，可能增加费用\n",
+						c.Request.Method, upstreamFullURL, appliedSec, ftTimeoutSec, len(body), attemptReasoningEffort, thinkingEnabled, duration,
 					)
 					// 保留已拿到的上游响应头（若有）
 					rt.appendUpstreamHeadersToDetail(&detail, rt.formatHeadersPlain(respHeaders, gwCfg.UsageErrorHeaderValueRunes))

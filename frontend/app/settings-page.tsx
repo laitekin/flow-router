@@ -71,6 +71,7 @@ const defaultGatewayConfig: SystemGatewayConfig = {
   streamKeepaliveSeconds: 15,
   streamIdleTimeoutSeconds: 120,
   streamMaxLineBytes: 8 * 1024 * 1024,
+  firstTokenMaxTimeoutSeconds: 100,
 };
 
 function patchGateway(
@@ -1039,6 +1040,22 @@ export default function SettingsPage() {
                   onChange={(e) =>
                     setForm((prev) =>
                       patchGateway(prev, "streamIdleTimeoutSeconds", num(e.target.value)),
+                    )
+                  }
+                />
+              </Field>
+              <Field
+                label="首字超时放宽上限（秒）"
+                description={`长上下文 / 高推理请求会自动放宽组的首字超时，最多放宽到该值（≤300），默认 ${defaultGatewayConfig.firstTokenMaxTimeoutSeconds}。入口经 Cloudflare 代理时不要超过 110。`}
+              >
+                <Input
+                  type="number"
+                  min={1}
+                  max={300}
+                  value={String(form.gateway?.firstTokenMaxTimeoutSeconds ?? defaultGatewayConfig.firstTokenMaxTimeoutSeconds)}
+                  onChange={(e) =>
+                    setForm((prev) =>
+                      patchGateway(prev, "firstTokenMaxTimeoutSeconds", num(e.target.value)),
                     )
                   }
                 />

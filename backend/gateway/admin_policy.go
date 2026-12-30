@@ -63,6 +63,60 @@ func (svc *Service) effectiveFirstTokenTimeout(
 	return configured
 }
 
+// 首字超时按请求体大小放宽的档位。Claude 对话约 4.3 字节/token：
+// 200 KiB ≈ 50K、800 KiB ≈ 200K、2 MiB ≈ 500K token。
+const (
+	firstTokenBodyMedium = 200 << 10
+	firstTokenBodyLarge  = 800 << 10
+	firstTokenBodyHuge   = 2 << 20
+
+	firstTokenReasoningExtra = 30 * time.Second
+)
+
+// scaleFirstTokenTimeout 在组配置基准上，按请求体大小与推理档位放宽首字超时。
+//
+// 超长上下文 / 高推理请求的正常首字本就慢，被固定阈值掐断后顺延到别的号池，
+// 会丢掉 prompt cache 并按全量重写计费。小请求保持基准值，不拖慢故障切换；
+// 推理加成也只给中等以上请求（Claude Code 几乎总是开着 thinking）。
+//
+// ceiling 是放宽后的上限；组配置本身更大时以组配置为准。结果始终小于 forwardTimeout。
+func (svc *Service) scaleFirstTokenTimeout(
+	configured time.Duration,
+	bodyBytes int,
+	reasoningEffort string,
+	thinkingEnabled bool,
+	ceiling, forwardTimeout time.Duration,
+) time.Duration {
+	if configured <= 0 {
+		return 0
+	}
+	timeout := configured
+	switch {
+	case bodyBytes >= firstTokenBodyHuge:
+		timeout += 120 * time.Second
+	case bodyBytes >= firstTokenBodyLarge:
+		timeout += 60 * time.Second
+	case bodyBytes >= firstTokenBodyMedium:
+		timeout += 30 * time.Second
+	}
+	if bodyBytes >= firstTokenBodyMedium && (thinkingEnabled || isHighReasoningEffort(reasoningEffort)) {
+		timeout += firstTokenReasoningExtra
+	}
+	timeout = min(timeout, max(configured, ceiling))
+	if forwardTimeout > time.Second && timeout >= forwardTimeout {
+		timeout = forwardTimeout - time.Second
+	}
+	return timeout
+}
+
+func isHighReasoningEffort(effort string) bool {
+	switch strings.ToLower(strings.TrimSpace(effort)) {
+	case "high", "xhigh", "max":
+		return true
+	}
+	return false
+}
+
 // errFirstTokenTimeout 首字超时，按传输类错误走重试/顺延。
 var errFirstTokenTimeout = errors.New("first token timeout")
 

@@ -44,6 +44,10 @@ func newAnthropicTestGateway(t *testing.T, tweak func(*storage.GatewayGroup), ha
 	if err := gr.Create(group); err != nil {
 		t.Fatal(err)
 	}
+	// GORM 会把零值写成列默认 30s；显式关掉冷却，与线上 Claude Max 组一致。
+	if err := db.Model(group).Update("cooldown_seconds", 0).Error; err != nil {
+		t.Fatal(err)
+	}
 	routes := make([]storage.GatewayRoute, 0, len(handlers))
 	providerIDs := make([]uint, 0, len(handlers))
 	for i, h := range handlers {
