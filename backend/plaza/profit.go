@@ -20,7 +20,7 @@ const (
 	profitFreshFor = 2 * time.Minute
 	profitTimeout  = 60 * time.Second
 	profitWorkers  = 4
-	maxProfitDays  = 30
+	maxProfitDays  = 92
 )
 
 // ListPrice 网关价目表里的官方原价，每 token 美元。上游按「官方原价 × 分组倍率」扣费。
@@ -49,6 +49,14 @@ type ProfitLine struct {
 	Unknown  float64 `json:"unknown"` // 收入里不知道成本的部分，不算进利润
 	Cost     float64 `json:"cost"`
 	Guessed  float64 `json:"guessed"` // 成本里只能估算的部分：不知道当时的上游倍率，或者没有官方价
+
+	// 用量和额度来自 sub2api，额度单位是美元
+	InputTokens         int64   `json:"input_tokens"`
+	OutputTokens        int64   `json:"output_tokens"`
+	CacheReadTokens     int64   `json:"cache_read_tokens"`
+	CacheCreationTokens int64   `json:"cache_creation_tokens"`
+	ListCredits         float64 `json:"list_credits"` // 乘分组倍率之前的标准价
+	PaidCredits         float64 `json:"paid_credits"` // 实际扣用户的额度
 }
 
 func (l *ProfitLine) add(o ProfitLine) {
@@ -57,6 +65,12 @@ func (l *ProfitLine) add(o ProfitLine) {
 	l.Unknown += o.Unknown
 	l.Cost += o.Cost
 	l.Guessed += o.Guessed
+	l.InputTokens += o.InputTokens
+	l.OutputTokens += o.OutputTokens
+	l.CacheReadTokens += o.CacheReadTokens
+	l.CacheCreationTokens += o.CacheCreationTokens
+	l.ListCredits += o.ListCredits
+	l.PaidCredits += o.PaidCredits
 }
 
 // Margin 毛利率范围，0.2 表示 20%。多条线路倍率不同时，Low 对应最贵的一条。
@@ -242,18 +256,27 @@ func (s *Service) dropProfit() {
 	s.profits = nil
 }
 
-// Profit 最近 days 天（含今天）的利润。日期按 tz 时区划分，和 sub2api 后台的统计一致。
-func (s *Service) Profit(ctx context.Context, days int, tz string) (*Profit, error) {
-	if days < 1 || days > maxProfitDays {
-		return nil, &InputError{fmt.Sprintf("最多看 %d 天", maxProfitDays)}
-	}
+// Profit 从 from 到 to（YYYY-MM-DD，含首尾两天）的利润。日期按 tz 时区划分，和 sub2api 后台的统计一致。
+func (s *Service) Profit(ctx context.Context, from, to, tz string) (*Profit, error) {
 	loc, err := time.LoadLocation(tz)
 	if err != nil || tz == "" || tz == "Local" {
 		return nil, &InputError{"时区不对"}
 	}
+	first, fromErr := time.ParseInLocation(time.DateOnly, from, loc)
+	last, toErr := time.ParseInLocation(time.DateOnly, to, loc)
+	switch {
+	case fromErr != nil || toErr != nil:
+		return nil, &InputError{"日期格式不对"}
+	case last.Before(first):
+		return nil, &InputError{"结束日期不能早于开始日期"}
+	case first.After(s.now()):
+		return nil, &InputError{"不能看还没到的日期"}
+	case !last.Before(first.AddDate(0, 0, maxProfitDays)):
+		return nil, &InputError{fmt.Sprintf("一次最多看 %d 天", maxProfitDays)}
+	}
 	s.profitMu.Lock() // 一次只算一份：要查十几次 sub2api
 	defer s.profitMu.Unlock()
-	key := strconv.Itoa(days) + "|" + tz
+	key := from + "|" + to + "|" + tz
 	s.mu.Lock()
 	hit, epoch := s.profits[key], s.epoch
 	s.mu.Unlock()
@@ -262,7 +285,7 @@ func (s *Service) Profit(ctx context.Context, days int, tz string) (*Profit, err
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), profitTimeout)
 	defer cancel()
-	out, err := s.computeProfit(ctx, days, loc)
+	out, err := s.computeProfit(ctx, first, last)
 	if err != nil {
 		return nil, err
 	}
@@ -271,6 +294,11 @@ func (s *Service) Profit(ctx context.Context, days int, tz string) (*Profit, err
 	if s.epoch == epoch {
 		if s.profits == nil {
 			s.profits = map[string]*Profit{}
+		}
+		for k, old := range s.profits { // 日期可以任选，过期的不留着
+			if s.now().Sub(old.SyncedAt) >= profitFreshFor {
+				delete(s.profits, k)
+			}
 		}
 		s.profits[key] = out
 	}
@@ -320,7 +348,7 @@ type soldUsage struct {
 	usageStat
 }
 
-func (s *Service) computeProfit(ctx context.Context, days int, loc *time.Location) (*Profit, error) {
+func (s *Service) computeProfit(ctx context.Context, from, last time.Time) (*Profit, error) {
 	site, err := s.requireSite()
 	if err != nil {
 		return nil, err
@@ -334,16 +362,18 @@ func (s *Service) computeProfit(ctx context.Context, days int, loc *time.Locatio
 		return nil, err
 	}
 	now := s.now()
-	y, m, d := now.In(loc).Date()
-	from := time.Date(y, m, d-days+1, 0, 0, 0, 0, loc)
-	out := &Profit{From: from, To: now, SyncedAt: now, CreditPrice: creditPrice(site), Groups: []ProfitGroup{}}
+	to := last.AddDate(0, 0, 1)
+	if to.After(now) {
+		to = now
+	}
+	out := &Profit{From: from, To: to, SyncedAt: now, CreditPrice: creditPrice(site), Groups: []ProfitGroup{}}
 
-	costs, err := s.loadCosts(site, from, now)
+	costs, err := s.loadCosts(site, from, to)
 	if err != nil {
 		return nil, err
 	}
 	period := func(extra ...string) url.Values {
-		q := url.Values{"start_date": {from.Format("2006-01-02")}, "end_date": {now.In(loc).Format("2006-01-02")}, "timezone": {loc.String()}}
+		q := url.Values{"start_date": {from.Format(time.DateOnly)}, "end_date": {last.Format(time.DateOnly)}, "timezone": {from.Location().String()}}
 		for i := 0; i+1 < len(extra); i += 2 {
 			q.Set(extra[i], extra[i+1])
 		}
@@ -369,7 +399,12 @@ func (s *Service) computeProfit(ctx context.Context, days int, loc *time.Locatio
 	for id, stats := range revenue {
 		for _, st := range stats {
 			paid := st.ActualCost * out.CreditPrice
-			group(id).line(st.Model).add(ProfitLine{Requests: st.Requests, Revenue: paid, Unknown: paid})
+			group(id).line(st.Model).add(ProfitLine{
+				Requests: st.Requests, Revenue: paid, Unknown: paid,
+				InputTokens: st.InputTokens, OutputTokens: st.OutputTokens,
+				CacheReadTokens: st.CacheReadTokens, CacheCreationTokens: st.CacheCreationTokens,
+				ListCredits: st.Cost, PaidCredits: st.ActualCost,
+			})
 		}
 	}
 	paid := paidShare(revenue)

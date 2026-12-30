@@ -1033,6 +1033,8 @@ export interface GatewayUsageLog {
   rate_multiplier: number
   billing_rate_multiplier: number
   account_rate_multiplier?: number
+  /** 请求当时上游分组的真实倍率；旧记录和找不到源分组时没有 */
+  source_ratio?: number | null
   stream: boolean
   status_code: number
   success: boolean
@@ -1507,6 +1509,14 @@ export interface Sub2APIProfitLine {
   cost: number
   /** 成本里只能估算的部分 */
   guessed: number
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_creation_tokens: number
+  /** 乘分组倍率之前的标准价，美元额度 */
+  list_credits: number
+  /** 实际扣用户的额度，美元 */
+  paid_credits: number
 }
 
 export interface Sub2APIProfitModel extends Sub2APIProfitLine {
