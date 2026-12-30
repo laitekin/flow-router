@@ -1050,6 +1050,8 @@ func cacheCreationCost(tokens UsageTokens, price5m, price1h, multiplier float64)
 	if tokens.CacheCreation5mTokens == 0 && tokens.CacheCreation1hTokens == 0 {
 		return float64(tokens.CacheCreationTokens) * price5m * multiplier
 	}
-	return (float64(tokens.CacheCreation5mTokens)*price5m +
+	// 没标明时长的部分按 5 分钟算，不能漏掉
+	rest := max(0, tokens.CacheCreationTokens-tokens.CacheCreation5mTokens-tokens.CacheCreation1hTokens)
+	return (float64(tokens.CacheCreation5mTokens+rest)*price5m +
 		float64(tokens.CacheCreation1hTokens)*price1h) * multiplier
 }

@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/bejix/upstream-ops/backend/plaza"
 	"github.com/bejix/upstream-ops/backend/storage"
@@ -106,12 +105,7 @@ func registerSub2APISite(g *gin.RouterGroup, d *Deps) {
 		c.JSON(http.StatusOK, gin.H{"data": change})
 	})
 	gp.GET("/profit", func(c *gin.Context) {
-		days, err := strconv.Atoi(c.DefaultQuery("days", "7"))
-		if err != nil {
-			fail(c, http.StatusBadRequest, err)
-			return
-		}
-		view, err := d.Plaza.Profit(c.Request.Context(), days, c.Query("tz"))
+		view, err := d.Plaza.Profit(c.Request.Context(), c.Query("from"), c.Query("to"), c.Query("tz"))
 		if err != nil {
 			failPlaza(c, err)
 			return

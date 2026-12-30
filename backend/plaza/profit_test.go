@@ -73,7 +73,12 @@ func save(t *testing.T, s *Service, credit float64, sources ...storage.Sub2APICo
 
 func profit(t *testing.T, s *Service, days int) *Profit {
 	t.Helper()
-	out, err := s.Profit(context.Background(), days, "Asia/Shanghai")
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := profitNow.In(loc)
+	out, err := s.Profit(context.Background(), today.AddDate(0, 0, 1-days).Format(time.DateOnly), today.Format(time.DateOnly), "Asia/Shanghai")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,6 +300,50 @@ func TestProfitIsCachedUntilSettingsChange(t *testing.T) {
 	about(t, "revenue", profit(t, s, 7).Total.Revenue, 18)
 }
 
+// 看过去的某一天时，那天之后的成本不能算进来。
+func TestProfitOfAPastDay(t *testing.T) {
+	s, f, db := profitService(t)
+	at := func(day, hour int) time.Time { // 北京时间
+		return time.Date(2026, 12, day, hour-8, 0, 0, 0, time.UTC)
+	}
+	for _, when := range []time.Time{at(24, 23), at(25, 0), at(25, 23), at(26, 0)} {
+		log := used(7, 1, "g", "deepseek-v4-pro", 100, 1, when)
+		log.SourceRatio = ptr(0.1)
+		create(t, db, log)
+	}
+	sale := soldBy(11, 1, "deepseek-v4-pro", "deepseek-v4-pro", 2, 1000, 50)
+	sale.OutputTokens, sale.CacheReadTokens, sale.CacheCreationTokens, sale.Cost = 200, 3000, 40, 400
+	f.usage = []soldUsage{sale}
+	save(t, s, 0.5, viaKey(11, 7))
+	p, err := s.Profit(context.Background(), "2026-12-25", "2026-12-25", "Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	about(t, "cost", p.Total.Cost, 20)
+	if want := at(26, 0); !p.To.Equal(want) {
+		t.Fatalf("to = %v, want %v", p.To, want)
+	}
+	got := p.Total
+	if got.InputTokens != 1000 || got.OutputTokens != 200 || got.CacheReadTokens != 3000 || got.CacheCreationTokens != 40 || got.ListCredits != 400 || got.PaidCredits != 50 {
+		t.Fatalf("usage = %+v", got)
+	}
+}
+
+func TestProfitDates(t *testing.T) {
+	s, _, _ := profitService(t)
+	for name, days := range map[string][2]string{
+		"missing": {"", ""}, "backwards": {"2026-12-26", "2026-12-25"}, "future": {"2026-12-27", "2026-12-27"},
+		"too long": {"2026-09-25", "2026-12-26"}, "not a date": {"2026-13-01", "2026-13-02"},
+	} {
+		if _, err := s.Profit(context.Background(), days[0], days[1], "Asia/Shanghai"); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	if _, err := s.Profit(context.Background(), "2026-09-26", "2026-12-26", "Asia/Shanghai"); err != nil {
+		t.Errorf("92 days: %v", err)
+	}
+}
+
 func TestCostSettings(t *testing.T) {
 	s, _, db := profitService(t)
 	create(t, db,
@@ -326,7 +375,7 @@ func TestCostSettings(t *testing.T) {
 		t.Error("a zero price was accepted")
 	}
 	for _, tz := range []string{"", "Local", "Nowhere/None"} {
-		if _, err := s.Profit(context.Background(), 1, tz); err == nil {
+		if _, err := s.Profit(context.Background(), "2026-12-26", "2026-12-26", tz); err == nil {
 			t.Errorf("timezone %q was accepted", tz)
 		}
 	}

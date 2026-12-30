@@ -8,6 +8,13 @@ export function marginOf(line: Sub2APIProfitLine): number | null {
   return known > 0 ? profitOf(line) / known : null
 }
 
+export const tokensOf = (line: Sub2APIProfitLine) => line.input_tokens + line.output_tokens + line.cache_read_tokens + line.cache_creation_tokens
+
+export const share = (part: number, whole: number): number | null => (whole > 0 ? part / whole : null)
+
+/** 缓存读取占全部输入的比例。 */
+export const hitRate = (line: Sub2APIProfitLine) => share(line.cache_read_tokens, line.input_tokens + line.cache_read_tokens + line.cache_creation_tokens)
+
 /** 金额小到显示成 ±0.00 时当作不赚不亏，免得一堆零头标红。 */
 export const lostMoney = (line: Sub2APIProfitLine) => profitOf(line) <= -0.005
 

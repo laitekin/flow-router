@@ -1,9 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 
-import { isLosing, lostMoney, marginOf, marginRange, parseSource, percent, profitOf, sourceValue, yuan } from "./profit-utils.ts"
+import { hitRate, isLosing, lostMoney, marginOf, marginRange, parseSource, percent, profitOf, sourceValue, tokensOf, yuan } from "./profit-utils.ts"
 
-const line = (over = {}) => ({ name: "m", requests: 1, revenue: 10, unknown: 0, cost: 8, guessed: 0, now: null, ...over })
+const line = (over = {}) => ({ name: "m", requests: 1, revenue: 10, unknown: 0, cost: 8, guessed: 0, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_creation_tokens: 0, list_credits: 0, paid_credits: 0, now: null, ...over })
 
 test("revenue without a known cost is left out of the profit", () => {
   assert.equal(profitOf(line({ unknown: 4, cost: 3 })), 3)
@@ -16,6 +16,13 @@ test("fractions of a cent are not a loss, but a losing price is", () => {
   assert.equal(lostMoney(line({ cost: 12 })), true)
   assert.equal(isLosing(line({ now: { low: -0.1, high: 0.2, guess: false } })), true)
   assert.equal(isLosing(line({ now: { low: 0, high: 0.2, guess: false } })), false)
+})
+
+test("cache hits are a share of all input, output left out", () => {
+  const used = line({ input_tokens: 10, output_tokens: 500, cache_read_tokens: 80, cache_creation_tokens: 10 })
+  assert.equal(hitRate(used), 0.8)
+  assert.equal(tokensOf(used), 600)
+  assert.equal(hitRate(line()), null)
 })
 
 test("money and percentages", () => {

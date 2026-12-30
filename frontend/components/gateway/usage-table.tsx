@@ -1,10 +1,9 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
+import { Fragment, useEffect, useState, type ReactNode } from "react"
 import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
   ChevronRight,
-  Columns3,
   Copy,
   Download,
   Info,
@@ -28,15 +27,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -53,6 +43,7 @@ import {
 } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { HiddenColumns, HideableHead, useColumnVisibility } from "@/components/ui/column-visibility"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -63,8 +54,9 @@ import {
 } from "@/lib/format"
 import { apiFetch } from "@/lib/api"
 import type { GatewayUsageLog } from "@/lib/api-types"
+import type { ColumnDef } from "@/lib/column-visibility"
 import { cn } from "@/lib/utils"
-import { cacheHitRate, formatHitRate, shortRequestID, usageToCSV } from "./usage-metrics"
+import { cacheHitRate, cacheLifetimes, formatHitRate, pricePerMillion, shortRequestID, tierLabel, usageToCSV } from "./usage-metrics"
 import { formatSourceGroupDisplay } from "./gateway-utils"
 
 /** datetime-local 字符串（本地）→ ISO RFC3339 */
@@ -355,20 +347,24 @@ function UsageCleanupDialog({
   )
 }
 
-/** 访问日志可切换列（展开箭头列固定显示，不在此列）；列划分沿用 sub2api：一列一个信息 */
+/** 访问日志可切换列（展开箭头列固定显示，不在此列）；一列一个信息，和 sub2api 一样 */
 type UsageColId =
   | "status"
   | "key"
   | "account"
   | "model"
   | "reasoning"
+  | "tier"
   | "endpoint"
   | "group"
   | "type"
   | "billing"
   | "cache"
   | "token"
+  | "thinking"
   | "cost"
+  | "price"
+  | "upstream"
   | "latency"
   | "ip"
   | "time"
@@ -377,67 +373,28 @@ type UsageColId =
 // v3：从 v2 的合并列恢复为独立列
 const USAGE_COLS_STORAGE_KEY = "gateway-usage-columns-v3"
 
-const USAGE_COLUMNS: {
-  id: UsageColId
-  label: string
-  defaultVisible: boolean
-}[] = [
-  { id: "status", label: "状态", defaultVisible: true },
-  { id: "model", label: "模型", defaultVisible: true },
-  { id: "reasoning", label: "推理强度", defaultVisible: true },
-  { id: "account", label: "账户", defaultVisible: true },
-  { id: "cache", label: "缓存命中", defaultVisible: true },
-  { id: "token", label: "Token", defaultVisible: true },
-  { id: "cost", label: "费用", defaultVisible: true },
-  { id: "latency", label: "延迟", defaultVisible: true },
-  { id: "time", label: "时间", defaultVisible: true },
-  { id: "key", label: "API 密钥", defaultVisible: true },
-  { id: "group", label: "分组", defaultVisible: true },
-  { id: "endpoint", label: "端点", defaultVisible: true },
-  { id: "type", label: "类型", defaultVisible: true },
-  { id: "billing", label: "计费模式", defaultVisible: true },
-  { id: "ip", label: "IP", defaultVisible: true },
-  { id: "userAgent", label: "User-Agent", defaultVisible: false },
+const USAGE_COLUMNS: readonly ColumnDef<UsageColId>[] = [
+  { id: "status", label: "状态" },
+  { id: "model", label: "模型" },
+  { id: "reasoning", label: "推理强度" },
+  { id: "tier", label: "服务档位", hidden: true },
+  { id: "account", label: "账户" },
+  { id: "cache", label: "缓存命中" },
+  { id: "token", label: "Token" },
+  { id: "thinking", label: "推理 Token", hidden: true },
+  { id: "cost", label: "费用" },
+  { id: "price", label: "单价 / 1M" },
+  { id: "upstream", label: "上游扣费" },
+  { id: "latency", label: "延迟" },
+  { id: "time", label: "时间" },
+  { id: "key", label: "API 密钥" },
+  { id: "group", label: "分组" },
+  { id: "endpoint", label: "端点" },
+  { id: "type", label: "类型" },
+  { id: "billing", label: "计费模式" },
+  { id: "ip", label: "IP" },
+  { id: "userAgent", label: "User-Agent", hidden: true },
 ]
-
-type UsageColVisibility = Record<UsageColId, boolean>
-
-function defaultUsageColVisibility(): UsageColVisibility {
-  return Object.fromEntries(
-    USAGE_COLUMNS.map((c) => [c.id, c.defaultVisible]),
-  ) as UsageColVisibility
-}
-
-function loadUsageColVisibility(): UsageColVisibility {
-  const defaults = defaultUsageColVisibility()
-  if (typeof window === "undefined") return defaults
-  try {
-    const raw = window.localStorage.getItem(USAGE_COLS_STORAGE_KEY)
-    if (!raw) return defaults
-    const parsed = JSON.parse(raw) as Partial<Record<string, boolean>>
-    const next = { ...defaults }
-    for (const col of USAGE_COLUMNS) {
-      if (typeof parsed[col.id] === "boolean") {
-        next[col.id] = parsed[col.id]!
-      }
-    }
-    // 至少保留一列，避免整表空白
-    if (!USAGE_COLUMNS.some((c) => next[c.id])) {
-      return defaults
-    }
-    return next
-  } catch {
-    return defaults
-  }
-}
-
-function saveUsageColVisibility(v: UsageColVisibility) {
-  try {
-    window.localStorage.setItem(USAGE_COLS_STORAGE_KEY, JSON.stringify(v))
-  } catch {
-    /* ignore quota / private mode */
-  }
-}
 
 /** 单元格文本：不截断、不限宽，由整表横向滚动查看完整内容 */
 function CellText({
@@ -1113,6 +1070,53 @@ function CacheCell({ u }: { u: GatewayUsageLog }) {
   )
 }
 
+function TipRow({ label, total, children }: { label: string; total?: boolean; children: ReactNode }) {
+  return (
+    <div className={cn("flex justify-between gap-6", total && "border-t border-background/20 pt-1 font-semibold")}>
+      <span className="opacity-70">{label}</span>
+      <span>{children}</span>
+    </div>
+  )
+}
+
+const exact = (n?: number | null) => (n ?? 0).toLocaleString("en-US")
+
+const COST_PARTS: { label: string; cost: (u: GatewayUsageLog) => number; tokens: (u: GatewayUsageLog) => number }[] = [
+  { label: "输入", cost: (u) => u.input_cost, tokens: (u) => u.input_tokens },
+  { label: "输出", cost: (u) => u.output_cost, tokens: (u) => u.output_tokens },
+  { label: "缓存写入", cost: (u) => u.cache_creation_cost, tokens: (u) => u.cache_creation_tokens },
+  { label: "缓存读取", cost: (u) => u.cache_read_cost, tokens: (u) => u.cache_read_tokens },
+  { label: "图像", cost: (u) => u.image_output_cost ?? 0, tokens: (u) => u.image_output_tokens ?? 0 },
+]
+
+function PerMillion({ cost, tokens }: { cost: number; tokens: number }) {
+  const price = pricePerMillion(cost, tokens)
+  return price ? <span className="ml-2 opacity-60">{price} / 1M</span> : null
+}
+
+/** 这次请求实际用的单价（未乘倍率），由费用除以 Token 算出。 */
+function PriceCell({ u }: { u: GatewayUsageLog }) {
+  const input = pricePerMillion(u.input_cost, u.input_tokens)
+  const output = pricePerMillion(u.output_cost, u.output_tokens)
+  if (!input && !output) return <span className="text-muted-foreground">—</span>
+  return (
+    <div className="grid grid-cols-[max-content_max-content] gap-x-2 gap-y-0.5 text-xs tabular-nums" title="未乘倍率">
+      <span className="text-muted-foreground">入</span><span>{input ?? "—"}</span>
+      <span className="text-muted-foreground">出</span><span>{output ?? "—"}</span>
+    </div>
+  )
+}
+
+function UpstreamCell({ u }: { u: GatewayUsageLog }) {
+  if (u.source_ratio == null) return <span className="text-muted-foreground" title="没有记下当时的上游倍率">—</span>
+  return (
+    <div className="text-sm tabular-nums" title="标准费用 × 请求当时的上游真实倍率，单位是上游额度">
+      <div>{money6((u.total_cost || 0) * u.source_ratio)}</div>
+      <div className="mt-0.5 text-xs text-muted-foreground">倍率 {multiplierText(u.source_ratio)}</div>
+    </div>
+  )
+}
+
 function TokenCell({ u }: { u: GatewayUsageLog }) {
   const reasoning = u.reasoning_tokens ?? 0
   const hit = cacheHitRate(u)
@@ -1139,11 +1143,11 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
             {u.cache_creation_tokens > 0 && (
               <span className="font-medium tabular-nums text-amber-600 dark:text-amber-400" title="缓存写入">
                 写 {formatTokens(u.cache_creation_tokens)}
-                {(u.cache_creation_1h_tokens ?? 0) > 0 && (
-                  <span className="ml-1 rounded bg-orange-100 px-1 text-[11px] text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400">
-                    1h
+                {cacheLifetimes(u).map(([ttl]) => (
+                  <span key={ttl} className="ml-1 rounded bg-orange-100 px-1 text-[11px] text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400">
+                    {ttl}
                   </span>
-                )}
+                ))}
               </span>
             )}
           </div>
@@ -1163,55 +1167,19 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
             <Info className="size-3" />
           </button>
         </TooltipTrigger>
-        <TooltipContent side="left" className="max-w-xs space-y-1 p-3 text-xs">
+        <TooltipContent side="left" className="min-w-52 space-y-1 p-3 tabular-nums">
           <div className="mb-1 font-semibold">Token 明细</div>
-          <div className="flex justify-between gap-6">
-            <span className="text-muted-foreground">输入（不含缓存）</span>
-            <span>{formatTokens(u.input_tokens)}</span>
-          </div>
-          {u.cache_read_tokens > 0 && (
-            <div className="flex justify-between gap-6">
-              <span className="text-muted-foreground">缓存读取</span>
-              <span>
-                {formatTokens(u.cache_read_tokens)}
-                {hit != null ? ` · 命中 ${formatHitRate(hit)}` : ""}
-              </span>
-            </div>
-          )}
-          {u.cache_creation_tokens > 0 && (
-            <div className="flex justify-between gap-6">
-              <span className="text-muted-foreground">缓存创建</span>
-              <span>{formatTokens(u.cache_creation_tokens)}</span>
-            </div>
-          )}
-          {((u.cache_creation_5m_tokens ?? 0) > 0 || (u.cache_creation_1h_tokens ?? 0) > 0) && (
-            <div className="flex justify-between gap-6">
-              <span className="text-muted-foreground">其中 5m / 1h</span>
-              <span>
-                {formatTokens(u.cache_creation_5m_tokens)} / {formatTokens(u.cache_creation_1h_tokens)}
-              </span>
-            </div>
-          )}
-          {(u.image_output_tokens ?? 0) > 0 && (
-            <div className="flex justify-between gap-6">
-              <span className="text-muted-foreground">图像输出</span>
-              <span>{formatTokens(u.image_output_tokens)}</span>
-            </div>
-          )}
-          <div className="flex justify-between gap-6">
-            <span className="text-muted-foreground">输出</span>
-            <span>{formatTokens(u.output_tokens)}</span>
-          </div>
-          {reasoning > 0 && (
-            <div className="flex justify-between gap-6">
-              <span className="text-muted-foreground">其中推理</span>
-              <span>{formatTokens(reasoning)}</span>
-            </div>
-          )}
-          <div className="flex justify-between gap-6 border-t pt-1 font-semibold">
-            <span className="text-muted-foreground">合计</span>
-            <span className="font-semibold">{formatTokens(totalTokens(u))}</span>
-          </div>
+          <TipRow label="输入（不含缓存）">{exact(u.input_tokens)}</TipRow>
+          {u.cache_read_tokens > 0 && <TipRow label="缓存读取">{exact(u.cache_read_tokens)}</TipRow>}
+          {u.cache_creation_tokens > 0 && <TipRow label="缓存写入">{exact(u.cache_creation_tokens)}</TipRow>}
+          {cacheLifetimes(u).map(([ttl, tokens]) => (
+            <TipRow key={ttl} label={`　其中 ${ttl === "1h" ? "1 小时" : "5 分钟"}`}>{exact(tokens)}</TipRow>
+          ))}
+          <TipRow label="输出">{exact(u.output_tokens)}</TipRow>
+          {reasoning > 0 && <TipRow label="　其中推理">{exact(reasoning)}</TipRow>}
+          {(u.image_output_tokens ?? 0) > 0 && <TipRow label="图像输出">{exact(u.image_output_tokens)}</TipRow>}
+          <TipRow label="合计" total>{exact(totalTokens(u))}</TipRow>
+          {hit != null && <TipRow label="缓存命中">{formatHitRate(hit)}</TipRow>}
         </TooltipContent>
       </Tooltip>
     </div>
@@ -1239,62 +1207,25 @@ function CostCell({ u }: { u: GatewayUsageLog }) {
               <Info className="size-3" />
             </button>
           </TooltipTrigger>
-          <TooltipContent side="left" className="max-w-xs space-y-1 p-3 text-xs">
+          <TooltipContent side="left" className="min-w-60 space-y-1 p-3 tabular-nums">
             <div className="mb-1 font-semibold">费用明细</div>
-            {u.input_cost > 0 && (
-              <div className="flex justify-between gap-6">
-                <span className="text-muted-foreground">输入</span>
-                <span>{money6(u.input_cost)}</span>
-              </div>
-            )}
-            {u.output_cost > 0 && (
-              <div className="flex justify-between gap-6">
-                <span className="text-muted-foreground">输出</span>
-                <span>{money6(u.output_cost)}</span>
-              </div>
-            )}
-            {u.cache_creation_cost > 0 && (
-              <div className="flex justify-between gap-6">
-                <span className="text-muted-foreground">缓存创建</span>
-                <span>{money6(u.cache_creation_cost)}</span>
-              </div>
-            )}
-            {u.cache_read_cost > 0 && (
-              <div className="flex justify-between gap-6">
-                <span className="text-muted-foreground">缓存读取</span>
-                <span>{money6(u.cache_read_cost)}</span>
-              </div>
-            )}
-            {(u.image_output_cost ?? 0) > 0 && (
-              <div className="flex justify-between gap-6">
-                <span className="text-muted-foreground">图像</span>
-                <span>{money6(u.image_output_cost)}</span>
-              </div>
-            )}
+            {COST_PARTS.filter((part) => part.cost(u) > 0).map((part) => (
+              <TipRow key={part.label} label={part.label}>
+                {money6(part.cost(u))}
+                <PerMillion cost={part.cost(u)} tokens={part.tokens(u)} />
+              </TipRow>
+            ))}
+            <TipRow label="标准费用" total>{money6(standard)}</TipRow>
+            <TipRow label="服务档位">{tierLabel(u.service_tier)}</TipRow>
+            <TipRow label="路由倍率">{multiplierText(u.rate_multiplier || 1)}</TipRow>
+            <TipRow label="计费倍率">{multiplierText(u.billing_rate_multiplier || 1)}</TipRow>
             {u.account_rate_multiplier != null && u.account_rate_multiplier !== 1 && (
-              <div className="flex justify-between gap-6">
-                <span className="text-muted-foreground">账号倍率</span>
-                <span className="font-semibold">{u.account_rate_multiplier.toFixed(4)}x</span>
-              </div>
+              <TipRow label="账号倍率">{multiplierText(u.account_rate_multiplier)}</TipRow>
             )}
-            <div className="flex justify-between gap-6">
-              <span className="text-muted-foreground">倍率</span>
-              <span className="font-semibold">{(u.rate_multiplier || 1).toFixed(4)}x</span>
-            </div>
-            <div className="flex justify-between gap-6">
-              <span className="text-muted-foreground">计费倍率</span>
-              <span className="font-semibold">
-                {(u.billing_rate_multiplier || 1).toFixed(4)}x
-              </span>
-            </div>
-            <div className="flex justify-between gap-6">
-              <span className="text-muted-foreground">标准费用</span>
-              <span>{money6(standard)}</span>
-            </div>
-            <div className="flex justify-between gap-6 font-semibold">
-              <span className="text-muted-foreground">实收</span>
-              <span className="text-green-400">{money6(actual)}</span>
-            </div>
+            <TipRow label="实收" total>{money6(actual)}</TipRow>
+            {u.source_ratio != null && (
+              <TipRow label={`上游扣费（真实倍率 ${multiplierText(u.source_ratio)}）`}>{money6(standard * u.source_ratio)}</TipRow>
+            )}
           </TooltipContent>
         </Tooltip>
       </div>
@@ -1527,7 +1458,7 @@ function UsageDetailSheet({
             <DetailItem label="推理强度">{formatReasoningEffort(u.reasoning_effort)}</DetailItem>
             <DetailItem label="类型">{requestTypeLabel(u)}</DetailItem>
             <DetailItem label="计费模式">{billingModeLabel(u.billing_mode)}</DetailItem>
-            <DetailItem label="服务档位">{u.service_tier || "—"}</DetailItem>
+            <DetailItem label="服务档位">{tierLabel(u.service_tier)}</DetailItem>
             <DetailItem label="入站端点" mono>{u.inbound_endpoint || "—"}</DetailItem>
             <DetailItem label="上游端点" mono>{u.upstream_endpoint || "—"}</DetailItem>
             <DetailItem label="协议">
@@ -1565,9 +1496,8 @@ function UsageDetailSheet({
               {hit != null ? `（命中 ${formatHitRate(hit)}）` : ""}
             </DetailItem>
             <DetailItem label="缓存写入">{(u.cache_creation_tokens || 0).toLocaleString("en-US")}</DetailItem>
-            <DetailItem label="缓存写 5m / 1h">
-              {(u.cache_creation_5m_tokens ?? 0).toLocaleString("en-US")} / {(u.cache_creation_1h_tokens ?? 0).toLocaleString("en-US")}
-            </DetailItem>
+            <DetailItem label="缓存写入 5 分钟">{exact(u.cache_creation_5m_tokens)}</DetailItem>
+            <DetailItem label="缓存写入 1 小时">{exact(u.cache_creation_1h_tokens)}</DetailItem>
             <DetailItem label="图像输出">{(u.image_output_tokens ?? 0).toLocaleString("en-US")}</DetailItem>
           </DetailSection>
 
@@ -1580,6 +1510,10 @@ function UsageDetailSheet({
             <DetailItem label="计费倍率">{multiplierText(u.billing_rate_multiplier || 1)}</DetailItem>
             <DetailItem label="倍率">{multiplierText(u.rate_multiplier || 1)}</DetailItem>
             <DetailItem label="账号倍率">{multiplierText(u.account_rate_multiplier ?? 1)}</DetailItem>
+            <DetailItem label="上游真实倍率">{multiplierText(u.source_ratio)}</DetailItem>
+            <DetailItem label="上游扣费">{u.source_ratio != null ? money6(standard * u.source_ratio) : "—"}</DetailItem>
+            <DetailItem label="输入单价 / 1M">{pricePerMillion(u.input_cost, u.input_tokens) ?? "—"}</DetailItem>
+            <DetailItem label="输出单价 / 1M">{pricePerMillion(u.output_cost, u.output_tokens) ?? "—"}</DetailItem>
             <DetailItem label="输入">{money6(u.input_cost)}</DetailItem>
             <DetailItem label="输出">{money6(u.output_cost)}</DetailItem>
             <DetailItem label="缓存读取">{money6(u.cache_read_cost)}</DetailItem>
@@ -1645,32 +1579,9 @@ export function GatewayUsageTable({
   const [chainOpen, setChainOpen] = useState<Record<string, boolean>>({})
   const [cleanupOpen, setCleanupOpen] = useState(false)
   const [detailRow, setDetailRow] = useState<GatewayUsageLog | null>(null)
-  const [colVisible, setColVisible] = useState<UsageColVisibility>(() => loadUsageColVisibility())
-
-  const show = useCallback((id: UsageColId) => colVisible[id] !== false, [colVisible])
-
-  const visibleCount = useMemo(() => USAGE_COLUMNS.filter((c) => colVisible[c.id]).length, [colVisible])
-
-  const toggleCol = useCallback((id: UsageColId, next: boolean) => {
-    setColVisible((prev) => {
-      if (!next) {
-        const others = USAGE_COLUMNS.filter((c) => c.id !== id && prev[c.id])
-        if (others.length === 0) {
-          toast.message("至少保留一列")
-          return prev
-        }
-      }
-      const updated = { ...prev, [id]: next }
-      saveUsageColVisibility(updated)
-      return updated
-    })
-  }, [])
-
-  const resetCols = useCallback(() => {
-    const defaults = defaultUsageColVisibility()
-    saveUsageColVisibility(defaults)
-    setColVisible(defaults)
-  }, [])
+  const columns = useColumnVisibility(USAGE_COLS_STORAGE_KEY, USAGE_COLUMNS)
+  const show = (id: UsageColId) => columns.visible[id]
+  const visibleCount = USAGE_COLUMNS.filter((c) => show(c.id)).length
 
   // request_id → 本页内全部尝试（按 attempt / id 排序）
   const chainByReq = (() => {
@@ -1725,19 +1636,12 @@ export function GatewayUsageTable({
     toast.success(`已导出本页 ${items.length} 条记录`)
   }
 
-  const head = (id: UsageColId, label: string) =>
-    show(id) ? (
-      <TableHead key={id} className="whitespace-nowrap text-xs font-medium text-muted-foreground">
-        {label}
-      </TableHead>
-    ) : null
-
   return (
     <TooltipProvider delayDuration={200}>
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            悬停 Token / 费用 / 延迟查看明细，点击行查看全部字段
+            悬停小感叹号看 Token 和费用明细，点一行看全部字段
           </p>
           <div className="flex items-center gap-2">
             <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5" disabled={items.length === 0} onClick={exportCSV}>
@@ -1754,35 +1658,10 @@ export function GatewayUsageTable({
               <Trash2 className="size-3.5" />
               清理
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5">
-                  <Columns3 className="size-3.5" />
-                  列显示
-                  <span className="tabular-nums text-muted-foreground">
-                    {visibleCount}/{USAGE_COLUMNS.length}
-                  </span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuLabel>选择展示列</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                {USAGE_COLUMNS.map((col) => (
-                  <DropdownMenuCheckboxItem
-                    key={col.id}
-                    checked={colVisible[col.id]}
-                    onCheckedChange={(checked) => toggleCol(col.id, checked === true)}
-                    onSelect={(e) => e.preventDefault()}
-                  >
-                    {col.label}
-                  </DropdownMenuCheckboxItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={resetCols}>恢复默认</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
         </div>
+
+        <HiddenColumns columns={USAGE_COLUMNS} state={columns} />
 
         <UsageCleanupDialog open={cleanupOpen} onOpenChange={setCleanupOpen} onCleaned={onCleaned} />
 
@@ -1800,7 +1679,7 @@ export function GatewayUsageTable({
             <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur supports-[backdrop-filter]:bg-muted/50">
               <TableRow className="hover:bg-transparent">
                 {hasToggle ? <TableHead className="w-9 px-0 pl-2" /> : null}
-                {USAGE_COLUMNS.map((col) => head(col.id, col.label))}
+                {USAGE_COLUMNS.map((col) => (show(col.id) ? <HideableHead key={col.id} label={col.label} onHide={() => columns.hide(col.id)} /> : null))}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1900,6 +1779,12 @@ export function GatewayUsageTable({
                         </TableCell>
                       )}
 
+                      {show("tier") && (
+                        <TableCell className="text-xs">
+                          <CellText text={tierLabel(u.service_tier)} />
+                        </TableCell>
+                      )}
+
                       {show("account") && (
                         <TableCell className="text-sm">
                           <AccountCell u={u} />
@@ -1918,9 +1803,27 @@ export function GatewayUsageTable({
                         </TableCell>
                       )}
 
+                      {show("thinking") && (
+                        <TableCell className="text-sm tabular-nums">
+                          {u.reasoning_tokens ? exact(u.reasoning_tokens) : "—"}
+                        </TableCell>
+                      )}
+
                       {show("cost") && (
                         <TableCell>
                           <CostCell u={u} />
+                        </TableCell>
+                      )}
+
+                      {show("price") && (
+                        <TableCell>
+                          <PriceCell u={u} />
+                        </TableCell>
+                      )}
+
+                      {show("upstream") && (
+                        <TableCell>
+                          <UpstreamCell u={u} />
                         </TableCell>
                       )}
 
