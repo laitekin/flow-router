@@ -169,3 +169,8 @@
     }
   }
 }
+
+/* 告警弹窗会在右上角停一阵；打开对话框时先让开，免得挡住里面的内容。 */
+body:has([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"]) .web-alert {
+  visibility: hidden;
+}

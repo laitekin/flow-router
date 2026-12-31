@@ -80,7 +80,8 @@ createRoot(document.getElementById('root')!).render(
           <RefreshProvider>
             <RouterProvider router={router} />
           </RefreshProvider>
-          <Toaster richColors closeButton position="top-right" />
+          {/* 让开顶栏，告警弹窗不挡上面的按钮 */}
+          <Toaster richColors closeButton position="top-right" offset={{ top: 76 }} mobileOffset={{ top: 72 }} />
         </AuthGate>
       </AuthProvider>
     </ThemeProvider>

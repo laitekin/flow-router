@@ -8,6 +8,7 @@ import { CommandPalette } from "@/components/layout/command-palette"
 import { LoadBoundary, LoadingPanel } from "@/components/load-boundary"
 import { indexBalanceAlerts } from "@/components/monitor/balance-runway"
 import { needsAttention } from "@/components/monitor/channel-list-utils"
+import { useWebAlerts } from "@/components/monitor/use-web-alerts"
 import { AddChannelProvider } from "@/lib/add-channel-context"
 import { SIDEBAR_COLLAPSED_STORAGE_KEY } from "@/lib/navigation"
 import { useBalanceAlerts, useChannels } from "@/lib/queries"
@@ -19,9 +20,12 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "1")
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const channels = useChannels().data ?? []
-  const alerts = indexBalanceAlerts(useBalanceAlerts().data?.items)
+  const channelsData = useChannels().data
+  const channels = channelsData ?? []
+  const balanceAlerts = useBalanceAlerts().data?.items
+  const alerts = indexBalanceAlerts(balanceAlerts)
   const attentionCount = channels.filter((channel) => needsAttention(channel, alerts)).length
+  useWebAlerts(channelsData ?? undefined, balanceAlerts)
 
   useEffect(() => {
     setMobileOpen(false)
