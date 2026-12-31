@@ -28,6 +28,7 @@ type AnthropicToOpenAIStream struct {
 	toolIndex map[int]int
 	nextTool  int
 	finish    any
+	usage     map[string]any
 }
 
 func NewAnthropicToOpenAIStream(model string) *AnthropicToOpenAIStream {
@@ -65,6 +66,7 @@ func (s *AnthropicToOpenAIStream) Feed(eventName, data string) [][]byte {
 			if m, ok := msg["model"].(string); ok && m != "" {
 				s.Model = m
 			}
+			s.mergeUsage(msg["usage"])
 		}
 		if !s.RoleSent {
 			s.RoleSent = true
@@ -166,37 +168,30 @@ func (s *AnthropicToOpenAIStream) Feed(eventName, data string) [][]byte {
 				s.finish = finish
 			}
 		}
-		usageDelta := map[string]any{}
-		if u, ok := payload["usage"].(map[string]any); ok {
-			if v, ok := asInt(u["output_tokens"]); ok {
-				usageDelta["completion_tokens"] = v
-			}
-			if v, ok := asInt(u["input_tokens"]); ok {
-				usageDelta["prompt_tokens"] = v
-			}
+		s.mergeUsage(payload["usage"])
+		var usage map[string]any
+		if len(s.usage) > 0 {
+			usage = anthropicUsageToChat(s.usage)
 		}
-		chunkMap := map[string]any{
-			"id":      s.MsgID,
-			"object":  "chat.completion.chunk",
-			"created": 0,
-			"model":   s.Model,
-			"choices": []any{
-				map[string]any{
-					"index":         0,
-					"delta":         map[string]any{},
-					"finish_reason": finish,
-				},
-			},
-		}
-		if len(usageDelta) > 0 {
-			chunkMap["usage"] = usageDelta
-		}
-		raw, _ := json.Marshal(chunkMap)
-		out = append(out, openAISSEFrame(raw))
+		out = append(out, openAISSEFrame(openaiFinishChunk(s.MsgID, s.Model, finish, usage)))
 	case "message_stop", "error":
 		// message_stop: Close 负责 [DONE]
 	}
 	return out
+}
+
+// mergeUsage 累积用量：输入和缓存通常只在 message_start 里，输出在 message_delta 里。
+// 后到的 0 不覆盖已有的值。
+func (s *AnthropicToOpenAIStream) mergeUsage(raw any) {
+	u, _ := raw.(map[string]any)
+	for _, key := range []string{"input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"} {
+		if v, ok := asInt(u[key]); ok && (v > 0 || s.usage[key] == nil) {
+			if s.usage == nil {
+				s.usage = map[string]any{}
+			}
+			s.usage[key] = v
+		}
+	}
 }
 
 // Close 结束流并输出 [DONE]（仅一次）。

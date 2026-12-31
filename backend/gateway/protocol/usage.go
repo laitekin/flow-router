@@ -66,3 +66,48 @@ func chatUsageToAnthropic(u map[string]any) map[string]any {
 		"cache_creation_input_tokens": created,
 	}
 }
+
+// responsesUsageToChat 是 chatUsageToResponses 的反向；两边的输入总数都含缓存。
+func responsesUsageToChat(u map[string]any) map[string]any {
+	usage := map[string]any{}
+	input, hasInput := asInt(u["input_tokens"])
+	if hasInput {
+		usage["prompt_tokens"] = input
+	}
+	output, hasOutput := asInt(u["output_tokens"])
+	if hasOutput {
+		usage["completion_tokens"] = output
+	}
+	if hasInput || hasOutput {
+		usage["total_tokens"] = input + output
+	}
+	if d, ok := u["input_tokens_details"].(map[string]any); ok {
+		usage["prompt_tokens_details"] = d
+	}
+	if d, ok := u["output_tokens_details"].(map[string]any); ok {
+		usage["completion_tokens_details"] = d
+	}
+	if v, ok := asInt(u["cache_creation_input_tokens"]); ok && v > 0 {
+		usage["cache_creation_input_tokens"] = v
+	}
+	return usage
+}
+
+// anthropicUsageToChat 是 chatUsageToAnthropic 的反向：把缓存读写加回输入总数。
+func anthropicUsageToChat(u map[string]any) map[string]any {
+	input, _ := asInt(u["input_tokens"])
+	output, _ := asInt(u["output_tokens"])
+	cached, _ := asInt(u["cache_read_input_tokens"])
+	created, _ := asInt(u["cache_creation_input_tokens"])
+	input += cached + created
+	usage := map[string]any{
+		"prompt_tokens":         input,
+		"completion_tokens":     output,
+		"total_tokens":          input + output,
+		"prompt_tokens_details": map[string]any{"cached_tokens": cached},
+	}
+	if created > 0 {
+		usage["cache_creation_input_tokens"] = created
+	}
+	return usage
+}

@@ -1527,11 +1527,14 @@ func responsesObjectToOpenAIChat(in map[string]any, model string) ([]byte, error
 		}
 	}
 	id, _ := in["id"].(string)
-	text, toolCalls := extractResponsesOutput(in)
+	text, reasoning, toolCalls := extractResponsesOutput(in)
 
 	msg := map[string]any{
 		"role":    "assistant",
 		"content": text,
+	}
+	if reasoning != "" {
+		msg["reasoning_content"] = reasoning
 	}
 	if len(toolCalls) > 0 {
 		msg["tool_calls"] = toolCalls
@@ -1540,27 +1543,8 @@ func responsesObjectToOpenAIChat(in map[string]any, model string) ([]byte, error
 		}
 	}
 
-	usage := map[string]any{}
-	if u, ok := in["usage"].(map[string]any); ok {
-		if v, ok := asInt(u["input_tokens"]); ok {
-			usage["prompt_tokens"] = v
-		}
-		if v, ok := asInt(u["output_tokens"]); ok {
-			usage["completion_tokens"] = v
-		}
-		pt, _ := asInt(usage["prompt_tokens"])
-		ct, _ := asInt(usage["completion_tokens"])
-		if pt > 0 || ct > 0 {
-			usage["total_tokens"] = pt + ct
-		}
-		// 透传细节
-		if d, ok := u["input_tokens_details"]; ok {
-			usage["prompt_tokens_details"] = d
-		}
-		if d, ok := u["output_tokens_details"]; ok {
-			usage["completion_tokens_details"] = d
-		}
-	}
+	responsesUsage, _ := in["usage"].(map[string]any)
+	usage := responsesUsageToChat(responsesUsage)
 
 	finish := responsesFinishReason(in, len(toolCalls) > 0)
 	out := map[string]any{
@@ -1662,29 +1646,14 @@ func responsesObjectToAnthropic(in map[string]any, model string) ([]byte, error)
 		}
 		switch item["type"] {
 		case "reasoning":
-			var thinking string
-			if summary, ok := item["summary"].([]any); ok {
-				var parts []string
-				for _, s := range summary {
-					sm, _ := s.(map[string]any)
-					if sm == nil {
-						continue
-					}
-					if t, _ := sm["type"].(string); t == "summary_text" || t == "" {
-						if txt, ok := sm["text"].(string); ok && txt != "" {
-							parts = append(parts, txt)
-						}
-					}
-				}
-				thinking = strings.Join(parts, "")
-			}
+			thinking := responsesReasoningText(item)
 			if thinking == "" {
 				if t, ok := item["content"].(string); ok {
 					thinking = t
 				}
 			}
 			if thinking != "" {
-				blocks = append(blocks, map[string]any{"type": "thinking", "thinking": thinking})
+				blocks = append(blocks, map[string]any{"type": "thinking", "thinking": thinking, "signature": ""})
 			}
 		case "message":
 			if c, ok := item["content"].([]any); ok {
@@ -2000,14 +1969,13 @@ func AnthropicMessageToSSE(messageJSON []byte) []byte {
 	return JoinSSEFrames(frames)
 }
 
-func extractResponsesOutput(in map[string]any) (text string, toolCalls []any) {
+func extractResponsesOutput(in map[string]any) (text, reasoning string, toolCalls []any) {
 	// 优先 output_text 便捷字段
 	if t, ok := in["output_text"].(string); ok && strings.TrimSpace(t) != "" {
 		text = t
 	}
 	outputs, _ := in["output"].([]any)
 	var parts []string
-	var thinkingParts []string
 	for _, raw := range outputs {
 		item, _ := raw.(map[string]any)
 		if item == nil {
@@ -2016,18 +1984,7 @@ func extractResponsesOutput(in map[string]any) (text string, toolCalls []any) {
 		typ, _ := item["type"].(string)
 		switch typ {
 		case "reasoning":
-			// chat 路径无原生 thinking 字段时，把 summary 拼进 content 前缀（可选可见）
-			if summary, ok := item["summary"].([]any); ok {
-				for _, s := range summary {
-					sm, _ := s.(map[string]any)
-					if sm == nil {
-						continue
-					}
-					if txt, ok := sm["text"].(string); ok && txt != "" {
-						thinkingParts = append(thinkingParts, txt)
-					}
-				}
-			}
+			reasoning = joinNonEmpty(reasoning, responsesReasoningText(item), "\n")
 		case "message":
 			if text == "" {
 				if c, ok := item["content"].([]any); ok {
@@ -2077,11 +2034,11 @@ func extractResponsesOutput(in map[string]any) (text string, toolCalls []any) {
 	if text == "" && len(parts) > 0 {
 		text = strings.Join(parts, "")
 	}
-	// 仅有 reasoning 无 message 时，把 summary 作为可见文本，避免空 content
-	if text == "" && len(thinkingParts) > 0 {
-		text = strings.Join(thinkingParts, "")
+	// 仅有 reasoning、没有正文也没有工具调用时，把它作为可见文本，避免空 content
+	if text == "" && len(toolCalls) == 0 {
+		text = reasoning
 	}
-	return text, toolCalls
+	return text, reasoning, toolCalls
 }
 
 func responsesFinishReason(in map[string]any, hasToolCalls bool) string {

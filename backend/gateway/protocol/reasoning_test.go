@@ -344,3 +344,91 @@ func TestMessagesToChat_ToolResultsComeBeforeText(t *testing.T) {
 	}
 	assertShape(t, out, []string{"assistant|||a,", "tool||ra|a", "user||reminder|"})
 }
+
+// 拼出 Chat 客户端看到的思考、正文和最后一次用量。
+func readChatStream(t *testing.T, frames [][]byte) (reasoning, text string, usage any) {
+	t.Helper()
+	for _, f := range decodeFrames(t, frames) {
+		if u, ok := f.data["usage"]; ok {
+			usage = u
+		}
+		delta, _ := f.data["choices"].([]any)[0].(map[string]any)["delta"].(map[string]any)
+		r, _ := delta["reasoning_content"].(string)
+		c, _ := delta["content"].(string)
+		reasoning, text = reasoning+r, text+c
+	}
+	return
+}
+
+var chatUsageWithCache = map[string]any{
+	"prompt_tokens": 100.0, "completion_tokens": 20.0, "total_tokens": 120.0,
+	"prompt_tokens_details": map[string]any{"cached_tokens": 80.0},
+}
+
+const responsesReasoningBody = `{"id":"r","status":"completed","output":[
+	{"type":"reasoning","summary":[{"type":"summary_text","text":"why"}]},
+	{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hi"}]}],
+	"usage":{"input_tokens":100,"output_tokens":20,"input_tokens_details":{"cached_tokens":80}}}`
+
+func TestStreamToChat_KeepsThinkingAndUsage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		conv interface {
+			Feed(string, string) [][]byte
+			Close() [][]byte
+		}
+		events []string
+	}{
+		"responses": {NewResponsesToOpenAIStream("m"), []string{
+			`{"type":"response.created","response":{"id":"r"}}`,
+			`{"type":"response.reasoning_summary_text.delta","delta":"why"}`,
+			`{"type":"response.output_text.delta","delta":"hi"}`,
+			`{"type":"response.completed","response":` + responsesReasoningBody + `}`,
+		}},
+		"responses, only the final event": {NewResponsesToOpenAIStream("m"), []string{
+			`{"type":"response.completed","response":` + responsesReasoningBody + `}`,
+		}},
+		"messages": {NewAnthropicToOpenAIStream("m"), []string{
+			`{"type":"message_start","message":{"id":"r","usage":{"input_tokens":20,"cache_read_input_tokens":80,"output_tokens":1}}}`,
+			`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"why"}}`,
+			`{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"hi"}}`,
+			`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":0,"output_tokens":20}}`,
+		}},
+	} {
+		var frames [][]byte
+		for _, data := range tc.events {
+			frames = append(frames, tc.conv.Feed("", data)...)
+		}
+		frames = append(frames, tc.conv.Close()...)
+		reasoning, text, usage := readChatStream(t, frames)
+		if reasoning != "why" || text != "hi" || !reflect.DeepEqual(usage, chatUsageWithCache) {
+			t.Fatalf("%s: reasoning=%q text=%q usage=%v", name, reasoning, text, usage)
+		}
+	}
+}
+
+func TestResponseToChat_KeepsThinkingAndUsage(t *testing.T) {
+	fromResponses, err := ResponsesToOpenAIChatResponse([]byte(responsesReasoningBody), "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	messagesBody := `{"id":"r","type":"message","stop_reason":"end_turn","content":[{"type":"thinking","thinking":"why","signature":"s"},{"type":"text","text":"hi"}],
+		"usage":{"input_tokens":20,"cache_read_input_tokens":80,"output_tokens":20}}`
+	fromMessages, err := AnthropicToOpenAIResponse([]byte(messagesBody), "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, out := range [][]byte{fromResponses, fromMessages} {
+		m := decodeObject(t, out)
+		msg := m["choices"].([]any)[0].(map[string]any)["message"].(map[string]any)
+		if msg["reasoning_content"] != "why" || msg["content"] != "hi" || !reflect.DeepEqual(m["usage"], chatUsageWithCache) {
+			t.Fatalf("got %s", out)
+		}
+	}
+
+	// Claude 上游 → Responses 客户端也经过这里：输入总数要含缓存
+	resp := ConvertResponse(KindOpenAIResponses, KindAnthropic, []byte(messagesBody), "m")
+	usage := decodeObject(t, resp)["usage"].(map[string]any)
+	if usage["input_tokens"] != 100.0 || usage["input_tokens_details"].(map[string]any)["cached_tokens"] != 80.0 {
+		t.Fatalf("usage=%v", usage)
+	}
+}

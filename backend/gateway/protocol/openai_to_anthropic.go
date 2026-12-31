@@ -199,20 +199,12 @@ func AnthropicToOpenAIResponse(body []byte, model string) ([]byte, error) {
 			msg["content"] = nil
 		}
 	}
+	if thinking := anthropicThinkingText(in["content"]); thinking != "" {
+		msg["reasoning_content"] = thinking
+	}
 	usage := map[string]any{}
 	if u, ok := in["usage"].(map[string]any); ok {
-		inTok, _ := asInt(u["input_tokens"])
-		outTok, _ := asInt(u["output_tokens"])
-		usage["prompt_tokens"] = inTok
-		usage["completion_tokens"] = outTok
-		usage["total_tokens"] = inTok + outTok
-		// 保留 cache 扩展
-		if v, ok := asInt(u["cache_creation_input_tokens"]); ok {
-			usage["cache_creation_input_tokens"] = v
-		}
-		if v, ok := asInt(u["cache_read_input_tokens"]); ok {
-			usage["cache_read_input_tokens"] = v
-		}
+		usage = anthropicUsageToChat(u)
 	}
 	if model == "" {
 		if m, ok := in["model"].(string); ok {
@@ -262,6 +254,19 @@ func openaiChunk(id, model string, delta map[string]any, finish any) []byte {
 		},
 	}
 	raw, _ := json.Marshal(m)
+	return raw
+}
+
+// openaiFinishChunk 是带 finish_reason 的收尾 chunk，有用量时一并带上。
+func openaiFinishChunk(id, model string, finish any, usage map[string]any) []byte {
+	raw := openaiChunk(id, model, map[string]any{}, finish)
+	if len(usage) == 0 {
+		return raw
+	}
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	m["usage"] = usage
+	raw, _ = json.Marshal(m)
 	return raw
 }
 
