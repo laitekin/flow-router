@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/bejix/upstream-ops/backend/config"
+	"github.com/bejix/upstream-ops/backend/gateway/protocol"
 	"github.com/bejix/upstream-ops/backend/storage"
 )
 
@@ -730,7 +731,7 @@ func (c *PricingCatalog) priceOrFallback(name string) ModelPricing {
 //
 // 约定（对齐 sub2api RecordUsage）：
 //   - 从上游解析时，InputTokens 可能是「总输入」（含 cache 明细）
-//   - 落库 / 计费前应调用 SplitOpenAIUsageBuckets，使 InputTokens 与
+//   - 落库 / 计费前应调用 usageBuckets，使 InputTokens 与
 //     CacheRead / CacheCreation 互斥，避免双重计费
 type UsageTokens struct {
 	InputTokens           int
@@ -760,6 +761,15 @@ func SplitOpenAIUsageBuckets(raw UsageTokens) UsageTokens {
 	return out
 }
 
+// usageBuckets 把上游用量整理成互斥桶，供计费和落库。
+// 只有 OpenAI 系的总输入含缓存；Anthropic 的 input_tokens 本来就不含，再减会把它减成 0。
+func usageBuckets(raw UsageTokens, upstream protocolKind) UsageTokens {
+	if protocol.NormalizeKind(upstream) == protocol.KindAnthropic {
+		return raw
+	}
+	return SplitOpenAIUsageBuckets(raw)
+}
+
 // CostBreakdown 费用拆分。
 type CostBreakdown struct {
 	InputCost         float64
@@ -780,7 +790,7 @@ func (p ModelPricing) Cost(tokens UsageTokens, rateMultiplier, billingRateMultip
 
 // CalculateCost base = tokens * unit_price；actual = base × 账号计费倍率。
 //
-// tokens 应为已 SplitOpenAIUsageBuckets 的互斥桶：
+// tokens 应为 usageBuckets 整理过的互斥桶：
 // 输入 / 缓存读 / 缓存写 / 输出 各自乘单价，不再把 cache 算进普通输入。
 //
 // rateMultiplier / billingRateMultiplier 语义：二者均为源分组倍率换算结果
