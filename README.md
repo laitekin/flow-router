@@ -135,6 +135,7 @@ Flow Router focuses on these problems:
 - **Responses WebSocket**: upgrades `/v1/responses` when requested; only Responses-capable routes are eligible (protocol cannot change mid-session).
 - **Responses tools bridge**: when lowering Responses→Chat/Anthropic, preserves custom tools, namespaced tools, and `tool_search` round-trips.
 - **Image / video billing input**: derives request count, size tier, and duration from image/video endpoints and Responses image-generation tool usage for cost estimates.
+- **Plugins** (`/gateway/plugins`): custom logic at five points: admission, outgoing request, full response, stream events, and after completion. Upload one JS file and it runs at once in a sandbox, with rollback. Off by default, bound per gateway group or upstream. The page has a guide to hand to an AI that writes the plugin; see [`docs/gateway-plugins.md`](docs/gateway-plugins.md) (Chinese). Built in: SSE dedupe, for Anthropic upstreams that send every stream event twice.
 - User-Agent modes: `passthrough` / `group` / `custom`; admin model pull and probe fall back to the default UA.
 - Usage logs aligned with sub2api fields (endpoint, protocol, tokens including cache buckets, cost, latency, first-token latency, success/error detail) with list, stats, model filters, and cleanup.
 - Pricing: built-in unit prices (overridable) and `actual_cost = base_cost × account_billing_rate` (via shared rate-conversion rules).

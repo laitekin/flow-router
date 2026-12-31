@@ -82,6 +82,8 @@ func registerGatewayAdmin(g *gin.RouterGroup, d *Deps) {
 		gp.DELETE("/providers/:id", func(c *gin.Context) { deleteGatewayProvider(c, d) })
 		gp.POST("/providers/:id/reveal", func(c *gin.Context) { revealGatewayProvider(c, d) })
 
+		registerGatewayPlugins(gp, d)
+
 		// usage
 		gp.GET("/dispatch/stats", cachedGET(d, statsCacheTTL, func(c *gin.Context) { statsGatewayDispatch(c, d) }))
 		gp.GET("/dispatch/trends", cachedGET(d, statsCacheTTL, func(c *gin.Context) { trendsGatewayDispatch(c, d) }))

@@ -18,6 +18,7 @@ import (
 	"github.com/bejix/upstream-ops/backend/config"
 	"github.com/bejix/upstream-ops/backend/connector"
 	"github.com/bejix/upstream-ops/backend/crypto"
+	"github.com/bejix/upstream-ops/backend/gateway/plugin"
 	"github.com/bejix/upstream-ops/backend/storage"
 )
 
@@ -55,6 +56,8 @@ type Service struct {
 	KV kv.Store
 	// BalanceAlerts 真实请求撞到「余额不足」时实时上报；nil 表示不上报。
 	BalanceAlerts CredentialExhaustedReporter
+	// Plugins 上游插件；nil 表示不启用任何插件。
+	Plugins *plugin.Manager
 
 	// Admin 管理面；嵌入 *Service 共享依赖。
 	Admin *AdminService

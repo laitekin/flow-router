@@ -20,6 +20,8 @@ import type {
   GatewayDispatchTrends,
   GatewayDispatchWindow,
   GatewayGroup,
+  GatewayPlugin,
+  GatewayProviderOption,
   GatewayRoute,
   GatewayUsageStats,
   GatewayUsageSummary,
@@ -307,6 +309,14 @@ export function useChannelBalanceHistory(channelID: number, limit = 700) {
 
 export function useGatewayGroups(enabled = true) {
   return useApi<{ items: GatewayGroup[] | null }>(enabled ? "/gateway/groups" : null)
+}
+
+export function useGatewayPlugins() {
+  return useApi<{ items: GatewayPlugin[] }>("/gateway/plugins")
+}
+
+export function useGatewayProviderOptions() {
+  return useApi<{ items: GatewayProviderOption[] }>("/gateway/providers/options")
 }
 
 export function useGatewayUsageSummary() {

@@ -699,6 +699,85 @@ export interface GatewayProviderPage {
   pages: number
 }
 
+/** 插件的生效范围：all 全部请求，group 网关组，provider 直连渠道，monitor 同步渠道 */
+export interface GatewayPluginBinding {
+  kind: "all" | "group" | GatewayRouteSourceKind
+  id?: number
+}
+
+export type GatewayPluginHook = "admit" | "request" | "response" | "stream" | "done"
+
+export type GatewayPluginValue = string | number | boolean
+
+export interface GatewayPluginConfigField {
+  key: string
+  label: string
+  description?: string
+  type: "string" | "text" | "number" | "boolean" | "select"
+  options?: string[]
+  required?: boolean
+  secret?: boolean
+}
+
+export interface GatewayPluginManifest {
+  id: string
+  name: string
+  version: string
+  description: string
+  author?: string
+  hooks: GatewayPluginHook[]
+  protocols?: string[]
+  network?: string[]
+  config?: GatewayPluginConfigField[]
+}
+
+/** 按上游的检查结果，从当前实例启动起算 */
+export interface GatewayPluginUpstreamStats {
+  kind: string
+  id: number
+  checked: number
+  affected: number
+  changed_events: number
+  clean_streak: number
+  last_affected_at?: string
+}
+
+export interface GatewayPlugin extends GatewayPluginManifest {
+  builtin: boolean
+  revision_id?: number
+  enabled: boolean
+  bindings: GatewayPluginBinding[]
+  values: Record<string, GatewayPluginValue>
+  secrets_set: string[]
+  load_error?: string
+  stats: {
+    calls: number
+    changed: number
+    failures: number
+    last_used_at?: string
+    last_error?: string
+    last_error_at?: string
+    paused_until?: string
+  }
+  upstreams: GatewayPluginUpstreamStats[]
+  logs: { at: string; text: string }[]
+}
+
+export interface GatewayPluginCheck extends GatewayPluginManifest {
+  tests: number
+  current_version?: string
+  enabled: boolean
+  new_network: string[]
+}
+
+export interface GatewayPluginRevision {
+  id: number
+  version: string
+  sha256: string
+  source?: string
+  created_at: string
+}
+
 export interface GatewayProviderOption {
   id: number
   name: string

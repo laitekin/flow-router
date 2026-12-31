@@ -199,6 +199,8 @@ func AllModels() []any {
 		&GatewayModelCooldown{},
 		&GatewayCredentialCooldown{},
 		&GatewayProvider{},
+		&GatewayPlugin{},
+		&GatewayPluginRevision{},
 		&GatewayUsageLog{},
 		&BalanceAlertState{},
 		&ModelPriceOverride{},
