@@ -540,7 +540,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 					lastErr = fwdErr
 				} else {
 					lastStatus = status
-					lastBody = rt.convertErrorBody(respBody, kind, upstreamKind, converted)
+					lastBody = rt.convertErrorBody(status, respBody, kind, upstreamKind, converted)
 					lastErr = fmt.Errorf("upstream status %d: %s", status, errInfo.Summary)
 				}
 				// 最后一次同路由尝试失败才进入冷却（客户端取消 / 重试关闭时不写冷却）
@@ -611,7 +611,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				stopReason = "non_retryable_http_status"
 				audit.FailureClass = "http_error"
 				errInfo := rt.buildUpstreamErrorInfoCfg(rt.gatewayRuntime(), nil, status, respHeaders, respBody, upstreamFullURL, c.Request.Method)
-				clientBody := rt.convertErrorBody(respBody, kind, upstreamKind, converted)
+				clientBody := rt.convertErrorBody(status, respBody, kind, upstreamKind, converted)
 				clientBody = rt.injectUpstreamOpsRequestID(clientBody, reqID)
 				rt.copyResponseHeaders(c.Writer.Header(), respHeaders)
 				c.Writer.Header().Del("Content-Length")

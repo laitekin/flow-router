@@ -4,6 +4,8 @@ package gateway
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/bejix/upstream-ops/backend/gateway/protocol"
@@ -277,47 +279,77 @@ func (svc *Service) parseUsageByKind(body []byte, stream bool, kind protocolKind
 	return ParseUsage(body, stream, kind)
 }
 
-func (svc *Service) convertErrorBody(body []byte, client, upstream protocolKind, converted bool) []byte {
-	if !converted {
-		return body
-	}
+// convertErrorBody 把上游报错换成客户端协议的错误格式，保留上游给的原因。
+// 上游不一定按协议报错：sub2api 直接回 {"code","message"}，CDN 回纯文本或 HTML。
+// 同协议直通和空响应体不处理。
+func (svc *Service) convertErrorBody(status int, body []byte, client, upstream protocolKind, converted bool) []byte {
 	in := protocol.NormalizeKind(client)
-	up := protocol.NormalizeKind(upstream)
-	if in == up {
+	if !converted || in == protocol.NormalizeKind(upstream) || len(bytes.TrimSpace(body)) == 0 {
 		return body
 	}
-	// Anthropic 上游错误 → OpenAI 族客户端
-	if protocol.IsOpenAIFamily(in) && up == protocol.KindAnthropic {
-		if out, err := protocol.AnthropicToOpenAIResponse(body, ""); err == nil {
-			return out
+	var raw map[string]any
+	_ = json.Unmarshal(body, &raw)
+	errObj, _ := raw["error"].(map[string]any)
+	if message, _ := errObj["message"].(string); message != "" && protocol.IsOpenAIFamily(in) && protocol.IsOpenAIFamily(upstream) {
+		return body // 两种 OpenAI 协议的错误格式相同
+	}
+
+	errType, _ := errObj["type"].(string)
+	if errType == "" {
+		errType = errorTypeForStatus(status, body)
+	}
+	out := map[string]any{"type": errType, "message": svc.upstreamErrorMessage(status, body)}
+	for _, code := range []any{errObj["code"], raw["code"]} {
+		if code != nil {
+			out["code"] = code
+			break
 		}
 	}
-	// OpenAI Chat 上游错误 → Anthropic 客户端
-	if in == protocol.KindAnthropic && (up == protocol.KindOpenAIChat || up == protocol.KindOpenAI) {
-		if out, err := protocol.OpenAIToAnthropicResponse(body, ""); err == nil {
-			return out
-		}
+	wrapped := map[string]any{"error": out}
+	if in == protocol.KindAnthropic {
+		wrapped["type"] = "error"
 	}
-	// Responses 上游错误 → Anthropic 客户端（尽量包一层 message 错误）
-	if in == protocol.KindAnthropic && up == protocol.KindOpenAIResponses {
-		if out, err := protocol.OpenAIToAnthropicResponse(body, ""); err == nil {
-			return out
-		}
-		// 裸 OpenAI error JSON
-		var m map[string]any
-		if json.Unmarshal(body, &m) == nil {
-			if errObj, ok := m["error"].(map[string]any); ok {
-				out, _ := json.Marshal(map[string]any{
-					"type": "error",
-					"error": map[string]any{
-						"type":    errObj["type"],
-						"message": errObj["message"],
-					},
-				})
-				return out
-			}
-		}
+	encoded, err := json.Marshal(wrapped)
+	if err != nil {
+		return body
 	}
-	// Responses 上游错误 → Chat 客户端：多数已是 OpenAI error 形态，原样
-	return body
+	return encoded
+}
+
+// upstreamErrorMessage 取上游报错里给人看的那句话；整页 HTML 和认不出的内容只报状态码。
+func (svc *Service) upstreamErrorMessage(status int, body []byte) string {
+	const maxRunes = 2000
+	body = bytes.TrimSpace(body)
+	var raw any
+	if json.Unmarshal(body, &raw) == nil {
+		if message := svc.walkErrorMessage(raw, 0); message != "" {
+			return svc.truncateRunes(message, maxRunes)
+		}
+	} else if !bytes.HasPrefix(body, []byte("<")) {
+		return svc.truncateRunes(string(body), maxRunes)
+	}
+	return fmt.Sprintf("upstream returned HTTP %d", status)
+}
+
+// errorTypeForStatus 上游没给错误类型时按状态码推断，取两种协议都认识的名字。
+func errorTypeForStatus(status int, body []byte) string {
+	if isBalanceExhausted(status, body) {
+		return "billing_error"
+	}
+	switch status {
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
+		return "invalid_request_error"
+	case http.StatusUnauthorized:
+		return "authentication_error"
+	case http.StatusPaymentRequired:
+		return "billing_error"
+	case http.StatusForbidden:
+		return "permission_error"
+	case http.StatusNotFound:
+		return "not_found_error"
+	case http.StatusTooManyRequests:
+		return "rate_limit_error"
+	default:
+		return "api_error"
+	}
 }

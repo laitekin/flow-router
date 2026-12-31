@@ -796,6 +796,12 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 					rt.captureContext(c, []byte(eventData))
 				}
 				terminal, success, terminalMessage := rt.upstreamSSETerminal(eventName, eventData, upKind)
+				if !terminal && converted {
+					// Chat 上游的流中报错只有 data: {"error":…}，没有事件名；转换器认不出，会当成空回复
+					if message := rt.chatStreamError(eventData); message != "" {
+						terminal, terminalMessage = true, message
+					}
+				}
 				if err := processEvent(pendingLines); err != nil && !result.ClientDisconnected {
 					// write error already flagged disconnect
 				}
