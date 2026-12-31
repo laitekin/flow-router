@@ -62,6 +62,9 @@ func AnthropicToOpenAIRequest(body []byte, model string, stream bool) ([]byte, e
 		case "user":
 			// 可能含 tool_result：拆成 chat 的 tool 消息，避免把 tool_result 当 user content 原样塞入。
 			text, toolResults := splitAnthropicUserContent(content)
+			// 工具结果必须紧跟 tool_calls，同一条里的文本（如 Claude Code 的提醒）排在后面，
+			// 否则上游报 insufficient tool messages
+			messages = append(messages, toolResults...)
 			userContent := anthropicUserContentWithoutToolResults(content)
 			if userContent != nil {
 				messages = append(messages, map[string]any{
@@ -79,9 +82,6 @@ func AnthropicToOpenAIRequest(body []byte, model string, stream bool) ([]byte, e
 					"role":    "user",
 					"content": "",
 				})
-			}
-			for _, tr := range toolResults {
-				messages = append(messages, tr)
 			}
 		case "assistant":
 			text, toolCalls := anthropicContentToOpenAI(content)

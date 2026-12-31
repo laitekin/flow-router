@@ -333,3 +333,14 @@ func TestChatResponse_NonStreamReasoningRoundTrip(t *testing.T) {
 	}
 	assertShape(t, out, want)
 }
+
+func TestMessagesToChat_ToolResultsComeBeforeText(t *testing.T) {
+	out, err := AnthropicToOpenAIRequest([]byte(`{"messages":[
+		{"role":"assistant","content":[{"type":"tool_use","id":"a","name":"get","input":{}}]},
+		{"role":"user","content":[{"type":"text","text":"reminder"},{"type":"tool_result","tool_use_id":"a","content":"ra"}]}
+	]}`), "deepseek-v4.1-flash", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertShape(t, out, []string{"assistant|||a,", "tool||ra|a", "user||reminder|"})
+}
