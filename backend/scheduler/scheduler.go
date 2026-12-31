@@ -22,6 +22,7 @@ type Scheduler struct {
 	cron          *cron.Cron
 	monitor       *monitor.Service
 	balanceAlerts balanceAlertTicker
+	cacheWrites   cacheWriteScanner
 	monLogs       *storage.MonitorLogs
 	rates         *storage.Rates
 	notifies      *storage.Notifications
@@ -72,6 +73,14 @@ type balanceAlertTicker interface {
 // SetBalanceAlerts 接入余额分级提醒节拍；须在 Start 之前调用。
 func (s *Scheduler) SetBalanceAlerts(t balanceAlertTicker) { s.balanceAlerts = t }
 
+// cacheWriteScanner 每分钟看一遍 sub2api 的用量，找出换号池造成的大缓存写。
+type cacheWriteScanner interface {
+	ScanCacheWrites(ctx context.Context)
+}
+
+// SetCacheWrites 接入大缓存写扫描；须在 Start 之前调用。
+func (s *Scheduler) SetCacheWrites(c cacheWriteScanner) { s.cacheWrites = c }
+
 // gatewayRateResortService 倍率扫描后重排开启了「渠道分组价格倍率重排」的网关组。
 type gatewayRateResortService interface {
 	ResortRoutesOnRateScan(ctx context.Context)
@@ -119,6 +128,11 @@ func (s *Scheduler) Start() error {
 			return err
 		}
 	}
+	if s.cacheWrites != nil {
+		if _, err := s.cron.AddFunc("41 * * * * *", s.locked("cache_writes", s.runCacheWrites)); err != nil {
+			return err
+		}
+	}
 	if s.cfg.RateCron != "" {
 		if _, err := s.cron.AddFunc(s.cfg.RateCron, s.locked("rates", s.runRates)); err != nil {
 			return err
@@ -150,6 +164,12 @@ func (s *Scheduler) runBalanceAlerts() {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	s.balanceAlerts.Tick(ctx, s.monitor.RefreshBalances)
+}
+
+func (s *Scheduler) runCacheWrites() {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	s.cacheWrites.ScanCacheWrites(ctx)
 }
 
 func (s *Scheduler) runBalance() {

@@ -68,6 +68,8 @@ func notificationEmailTheme(event storage.NotificationEvent) emailTheme {
 		theme = emailTheme{"分组变动", "⇅", "#2563eb", "", "本轮扫描发现以下分组或倍率变动。"}
 	case storage.EventMonitorFailed, storage.EventLoginFailed, storage.EventCaptchaFailed:
 		theme = emailTheme{"监测异常", "×", "#dc2626", "", "本轮监测或渠道认证未能完成。"}
+	case storage.EventCacheWrite:
+		theme = emailTheme{"待补偿", "!", "#d97706", "", "上游换号池，用户被多扣了缓存写入的钱，请核对后补给用户。"}
 	case storage.EventAnnouncement:
 		theme = emailTheme{"渠道公告", "i", "#2563eb", "", "渠道发布了一条新公告。"}
 	}

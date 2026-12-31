@@ -50,6 +50,10 @@ type Service struct {
 
 	userChanges *storage.Sub2APIUserChanges
 
+	cacheWrites *storage.CacheWrites
+	cacheNotify cacheNotifier
+	cacheScanMu sync.Mutex
+
 	costs     *storage.Sub2APICosts
 	listPrice func(model string) ListPrice
 	profitMu  sync.Mutex

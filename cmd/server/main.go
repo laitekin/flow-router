@@ -161,6 +161,7 @@ func main() {
 	gatewaySvc.BalanceAlerts = balanceAlerts
 	plazaSvc := plaza.New(storage.NewSub2APISites(db), storage.NewSub2APIChanges(db), cipher, log)
 	plazaSvc.UseUserChanges(storage.NewSub2APIUserChanges(db))
+	plazaSvc.UseCacheWrites(storage.NewCacheWrites(db), dispatcher.Dispatch)
 	plazaSvc.UseCosts(storage.NewSub2APICosts(db), func(model string) plaza.ListPrice {
 		p := gatewaySvc.Pricing.Resolve(model)
 		return plaza.ListPrice{Input: p.InputPricePerToken, Output: p.OutputPricePerToken, CacheRead: p.CacheReadPricePerToken, CacheWrite: p.CacheCreationPricePerToken,
@@ -171,6 +172,7 @@ func main() {
 		sch := scheduler.New(scfg, monitorSvc, monLogs, rates, notifies, announcements, captchas, cipher, gatewaySvc, pcfg, log)
 		sch.SetKV(kvStore)
 		sch.SetBalanceAlerts(balanceAlerts)
+		sch.SetCacheWrites(plazaSvc)
 		return sch
 	}
 	sch := schedulerFactory(cfg.Scheduler, cfg.Proxy)
