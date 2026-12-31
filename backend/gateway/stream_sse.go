@@ -140,6 +140,18 @@ func sseErrorMessage(payload map[string]any, fallback string) string {
 	return fallback
 }
 
+// chatStreamError 取 chat 流里 {"error":…} 帧的报错信息；普通 chunk 返回空。
+func (rt *Runtime) chatStreamError(data string) string {
+	var payload struct {
+		Error   any   `json:"error"`
+		Choices []any `json:"choices"`
+	}
+	if json.Unmarshal([]byte(data), &payload) != nil || payload.Error == nil || len(payload.Choices) > 0 {
+		return ""
+	}
+	return rt.walkErrorMessage(payload.Error, 0)
+}
+
 func stringValue(v any) string {
 	s, _ := v.(string)
 	return s
