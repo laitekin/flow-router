@@ -327,9 +327,18 @@ func (a *AdminService) ensureSourceAPIKey(ctx context.Context, groupID uint, rou
 	if route.NormalizeSourceKind() == storage.GatewayRouteSourceProvider {
 		return nil
 	}
-	sourceChannel, err := a.Channels.FindByID(route.SourceChannelID)
+	key, err := a.provisionSourceKey(ctx, route)
 	if err != nil {
 		return err
+	}
+	return a.Routes.UpdateSourceKey(route.ID, key.ID, key.Name, key.Cipher)
+}
+
+// provisionSourceKey 在上游找到或新建这条线路的密钥，不写本地库。
+func (a *AdminService) provisionSourceKey(ctx context.Context, route *storage.GatewayRoute) (*storage.GatewaySourceKey, error) {
+	sourceChannel, err := a.Channels.FindByID(route.SourceChannelID)
+	if err != nil {
+		return nil, err
 	}
 	// 统一名：渠道 + 源分组；跨网关组共用
 	keyName := a.stableUpstreamKeyName(route.SourceChannelID, route.SourceGroupID, route.SourceGroupName)
@@ -343,7 +352,7 @@ func (a *AdminService) ensureSourceAPIKey(ctx context.Context, groupID uint, rou
 		Page: 1, PageSize: 100, Search: keyName,
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var key *connector.APIKey
 	key = a.findAPIKeyByName(page.Items, keyName)
@@ -352,7 +361,7 @@ func (a *AdminService) ensureSourceAPIKey(ctx context.Context, groupID uint, rou
 	if key == nil {
 		page, err = a.ChannelAPI.ListAPIKeys(ctx, route.SourceChannelID, connector.APIKeyQuery{Page: 1, PageSize: 100})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		key = a.findAPIKeyByName(page.Items, keyName)
 		if key == nil && route.SourceAPIKeyID > 0 {
@@ -375,7 +384,7 @@ func (a *AdminService) ensureSourceAPIKey(ctx context.Context, groupID uint, rou
 			ExpiredTime:    neverExpire,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		key = updated
 	} else {
@@ -387,18 +396,18 @@ func (a *AdminService) ensureSourceAPIKey(ctx context.Context, groupID uint, rou
 			ExpiredTime:    neverExpire,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
 	secret, err := a.ChannelAPI.RevealAPIKey(ctx, route.SourceChannelID, key.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cipherText, err := a.Cipher.Encrypt(secret)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return a.Routes.UpdateSourceKey(route.ID, key.ID, keyName, cipherText)
+	return &storage.GatewaySourceKey{ID: key.ID, Name: keyName, Cipher: cipherText}, nil
 }
 
 // ClearRoutePause 清除路由暂停。

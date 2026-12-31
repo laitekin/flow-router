@@ -380,3 +380,18 @@ func TestCostSettings(t *testing.T) {
 		}
 	}
 }
+
+// 接线台要知道每个网关密钥供给哪些 sub2api 分组：账号 13 在哪些分组里，密钥 4 就供给哪些分组。
+func TestGatewayUses(t *testing.T) {
+	s, _, _ := profitService(t)
+	save(t, s, 1, storage.Sub2APICostSource{AccountID: 13, Kind: storage.CostFromGateway, GatewayKeyID: 4})
+	got, err := s.GatewayUses(context.Background())
+	if err != nil || len(got) == 0 {
+		t.Fatalf("uses = %+v err = %v", got, err)
+	}
+	for _, use := range got {
+		if use.KeyID != 4 || use.Name == "" || use.RateMultiplier <= 0 {
+			t.Fatalf("use = %+v", use)
+		}
+	}
+}

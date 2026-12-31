@@ -556,7 +556,8 @@ export interface ChannelAPIKeyReveal {
 
 export type GatewayKeyStatus = "active" | "disabled"
 export type GatewayGroupStatus = "active" | "disabled"
-export type GatewayRateSortDirection = "asc" | "desc"
+/** 路由先后：按倍率（asc / desc），或手动排序（manual，在接线台拖动调整） */
+export type GatewayRateSortDirection = "asc" | "desc" | "manual"
 export type GatewayRateConvertMode = "raw" | "multiply_100" | "divide_100" | "custom"
 export type GatewayModelsMode = "auto" | "manual" | "hybrid"
 export type GatewayServiceTier = "all" | "priority" | "flex"

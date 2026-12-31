@@ -25,6 +25,7 @@ const GatewayPluginsPage = lazy(() => import('@/app/gateway-plugins-page'))
 const Sub2APIPage = lazy(() => import('@/app/sub2api-page'))
 const Sub2APIUsersPage = lazy(() => import('@/app/sub2api-users-page'))
 const GatewayPage = lazy(() => import('@/components/gateway/gateway-page').then((m) => ({ default: m.GatewayPage })))
+const SwitchboardPage = lazy(() => import('@/components/gateway/switchboard/switchboard-page').then((m) => ({ default: m.SwitchboardPage })))
 const DispatchHealthPanel = lazy(() => import('@/components/monitor/dispatch-health-panel').then((m) => ({ default: m.DispatchHealthPanel })))
 const BottomPanels = lazy(() => import('@/components/monitor/bottom-panels').then((m) => ({ default: m.BottomPanels })))
 
@@ -55,6 +56,7 @@ const router = createBrowserRouter(
       <Route path="channels/:id" element={<ChannelDetailPage />} />
       <Route path="recharge" element={<RechargePage />} />
       <Route path="providers" element={<GatewayPage section="providers" />} />
+      <Route path="gateway/switchboard" element={<SwitchboardPage />} />
       <Route path="gateway/groups" element={<GatewayPage section="groups" />} />
       <Route path="gateway/usage" element={<GatewayPage section="usage" />} />
       <Route path="gateway/prices" element={<GatewayPage section="prices" />} />

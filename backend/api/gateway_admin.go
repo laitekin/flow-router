@@ -22,6 +22,7 @@ func registerGatewayAdmin(g *gin.RouterGroup, d *Deps) {
 		return
 	}
 	gp := g.Group("/gateway")
+	registerSwitchboard(gp, d)
 	{
 		// groups（reorder 须在 :id 之前注册，避免被当成 id）
 		gp.GET("/groups", func(c *gin.Context) { listGatewayGroups(c, d) })

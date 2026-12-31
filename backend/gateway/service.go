@@ -64,6 +64,8 @@ type Service struct {
 	// Runtime 数据面；嵌入 *Service 共享依赖。
 	Runtime *Runtime
 
+	switchMu sync.Mutex // 接线台一次只应用一份改动
+
 	mu          sync.RWMutex
 	proxyConfig config.ProxyConfig
 	upstream    config.UpstreamConfig

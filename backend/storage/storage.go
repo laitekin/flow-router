@@ -195,6 +195,8 @@ func AllModels() []any {
 		&GatewayGroup{},
 		&GatewayKey{},
 		&GatewayRoute{},
+		&GatewayLineFact{},
+		&GatewaySwitchRecord{},
 		&GatewayContextAffinity{},
 		&GatewayModelCooldown{},
 		&GatewayCredentialCooldown{},
