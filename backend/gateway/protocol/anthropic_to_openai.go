@@ -61,10 +61,13 @@ func AnthropicToOpenAIRequest(body []byte, model string, stream bool) ([]byte, e
 		switch role {
 		case "user":
 			// 可能含 tool_result：拆成 chat 的 tool 消息，避免把 tool_result 当 user content 原样塞入。
-			text, toolResults := splitAnthropicUserContent(content)
+			text, toolResults, toolImages := splitAnthropicUserContent(content)
 			// 工具结果必须紧跟 tool_calls，同一条里的文本（如 Claude Code 的提醒）排在后面，
 			// 否则上游报 insufficient tool messages
 			messages = append(messages, toolResults...)
+			if len(toolImages) > 0 {
+				messages = append(messages, map[string]any{"role": "user", "content": toolImages})
+			}
 			userContent := anthropicUserContentWithoutToolResults(content)
 			if userContent != nil {
 				messages = append(messages, map[string]any{
@@ -312,10 +315,12 @@ func anthropicUserContentWithoutToolResults(content any) any {
 	}
 }
 
-func splitAnthropicUserContent(content any) (text string, toolMsgs []any) {
+// splitAnthropicUserContent 拆出文本、tool 消息和工具返回的图片。
+// chat 的 tool 消息只能放文本，图片由调用方另放一条 user 消息。
+func splitAnthropicUserContent(content any) (text string, toolMsgs, toolImages []any) {
 	arr, ok := content.([]any)
 	if !ok {
-		return contentToPlainText(content), nil
+		return contentToPlainText(content), nil, nil
 	}
 	var texts []string
 	for _, p := range arr {
@@ -330,15 +335,16 @@ func splitAnthropicUserContent(content any) (text string, toolMsgs []any) {
 			}
 		case "tool_result":
 			id, _ := pm["tool_use_id"].(string)
-			c := contentToPlainText(pm["content"])
+			c, images := anthropicToolResultToOutput(pm["content"])
 			toolMsgs = append(toolMsgs, map[string]any{
 				"role":         "tool",
 				"tool_call_id": id,
 				"content":      c,
 			})
+			toolImages = append(toolImages, responsesImagesToChat(images)...)
 		}
 	}
-	return strings.Join(texts, ""), toolMsgs
+	return strings.Join(texts, ""), toolMsgs, toolImages
 }
 
 func openAIMessageToAnthropicBlocks(msg map[string]any) []any {

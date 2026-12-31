@@ -432,3 +432,40 @@ func TestResponseToChat_KeepsThinkingAndUsage(t *testing.T) {
 		t.Fatalf("usage=%v", usage)
 	}
 }
+
+// 工具返回的图片（截图、看图工具）放到这一批工具结果后面的 user 消息里。
+func TestToolResultImagesToChat(t *testing.T) {
+	fromResponses, err := ResponsesToOpenAIChatRequest([]byte(`{"input":[
+		{"type":"function_call","call_id":"a","name":"view","arguments":"{}"},
+		{"type":"function_call","call_id":"b","name":"view","arguments":"{}"},
+		{"type":"function_call_output","call_id":"a","output":[{"type":"input_text","text":"shot"},{"type":"input_image","image_url":"data:image/png;base64,AAAA"}]},
+		{"type":"function_call_output","call_id":"b","output":[{"type":"input_image","image_url":"data:image/png;base64,BBBB"}]},
+		{"role":"user","content":"next"}
+	]}`), "glm-5v-turbo", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertShape(t, fromResponses, []string{"assistant|||a,b,", "tool||shot|a", "tool||(image)|b", "user|||", "user||next|"})
+
+	fromMessages, err := AnthropicToOpenAIRequest([]byte(`{"messages":[
+		{"role":"assistant","content":[{"type":"tool_use","id":"a","name":"view","input":{}},{"type":"tool_use","id":"b","name":"view","input":{}}]},
+		{"role":"user","content":[
+			{"type":"tool_result","tool_use_id":"a","content":[{"type":"text","text":"shot"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]},
+			{"type":"tool_result","tool_use_id":"b","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"BBBB"}}]}]}
+	]}`), "glm-5v-turbo", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertShape(t, fromMessages, []string{"assistant|||a,b,", "tool||shot|a", "tool||(empty)|b", "user|||"})
+
+	for _, out := range [][]byte{fromResponses, fromMessages} {
+		images := decodeObject(t, out)["messages"].([]any)[3].(map[string]any)["content"]
+		want := []any{
+			map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:image/png;base64,AAAA"}},
+			map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:image/png;base64,BBBB"}},
+		}
+		if !reflect.DeepEqual(images, want) {
+			t.Fatalf("images=%v", images)
+		}
+	}
+}

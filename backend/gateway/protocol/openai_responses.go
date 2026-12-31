@@ -889,6 +889,7 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 	var messages []any
 	var pendingToolCalls []any
 	var pendingReasoning string
+	var toolImages []any
 
 	appendAssistant := func(msg map[string]any) {
 		if pendingReasoning != "" {
@@ -909,7 +910,18 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 		pendingToolCalls = nil
 	}
 
+	// 工具返回的图片排在这一批工具结果之后，不能插在结果中间
+	flushToolImages := func() {
+		if len(toolImages) > 0 {
+			messages = append(messages, map[string]any{"role": "user", "content": toolImages})
+			toolImages = nil
+		}
+	}
+
 	for _, raw := range inp {
+		if !isResponsesToolOutput(raw) {
+			flushToolImages()
+		}
 		switch item := raw.(type) {
 		case string:
 			flushToolCalls()
@@ -922,7 +934,7 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 				if tc := responsesFunctionCallToChatToolCallWithToolBridge(item, bridge); tc != nil {
 					pendingToolCalls = append(pendingToolCalls, tc)
 				}
-			case "function_call_output", "tool_result", "custom_tool_call_output", "tool_search_output":
+			case "function_call_output", "tool_result", "custom_tool_call_output", "tool_search_output": // 与 isResponsesToolOutput 一致
 				flushToolCalls()
 				pendingReasoning = ""
 				callID, _ := item["call_id"].(string)
@@ -933,10 +945,12 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 				if output == nil {
 					output = item["content"]
 				}
+				text, images := splitResponsesToolOutput(output)
+				toolImages = append(toolImages, images...)
 				messages = append(messages, map[string]any{
 					"role":         "tool",
 					"tool_call_id": callID,
-					"content":      responsesOutputToChatToolContent(output),
+					"content":      text,
 				})
 			case "reasoning":
 				pendingReasoning = joinNonEmpty(pendingReasoning, responsesReasoningText(item), "\n")
@@ -955,7 +969,50 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 		}
 	}
 	flushToolCalls()
+	flushToolImages()
 	return messages
+}
+
+func isResponsesToolOutput(raw any) bool {
+	item, _ := raw.(map[string]any)
+	switch item["type"] {
+	case "function_call_output", "tool_result", "custom_tool_call_output", "tool_search_output":
+		return true
+	}
+	return false
+}
+
+// splitResponsesToolOutput 拆出工具结果的文本和图片（chat 的 image_url 形态）。
+// 图片不能留在文本里：整段 base64 会被当成文字发给模型。
+func splitResponsesToolOutput(output any) (text string, images []any) {
+	parts, _ := output.([]any)
+	var rest []any
+	for _, raw := range parts {
+		if part, _ := raw.(map[string]any); part["type"] == "input_image" {
+			images = append(images, responsesImagesToChat([]any{part})...)
+			continue
+		}
+		rest = append(rest, raw)
+	}
+	if len(images) == 0 {
+		return responsesOutputToChatToolContent(output), nil
+	}
+	if len(rest) == 0 {
+		return "(image)", images
+	}
+	return responsesOutputToChatToolContent(rest), images
+}
+
+// responsesImagesToChat 把 input_image 换成 chat 的 image_url。
+func responsesImagesToChat(parts []any) []any {
+	var out []any
+	for _, raw := range parts {
+		part, _ := raw.(map[string]any)
+		if url := extractChatImageURL(part); url != "" {
+			out = append(out, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
+		}
+	}
+	return out
 }
 
 func responsesFunctionCallToChatToolCall(item map[string]any) map[string]any {
