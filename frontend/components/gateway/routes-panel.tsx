@@ -283,7 +283,7 @@ export function RoutesPanel({
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Label className="shrink-0 whitespace-nowrap text-sm">
-          倍率排序
+          路由顺序
         </Label>
         <Select value={rateSort} onValueChange={onRateSortChange}>
           <SelectTrigger className="h-9 w-[6.5rem]">
@@ -295,6 +295,9 @@ export function RoutesPanel({
             </SelectItem>
             <SelectItem value="desc" description="高倍率先试">
               降序
+            </SelectItem>
+            <SelectItem value="manual" description="在接线台拖动调整">
+              手动
             </SelectItem>
           </SelectContent>
         </Select>
@@ -341,13 +344,15 @@ export function RoutesPanel({
       </Button>
     </div>
     <p className="text-xs leading-5 text-muted-foreground">
-      列表顺序 = 尝试顺序：按账号计费倍率
-      {rateSort === "desc" ? "从高到低" : "从低到高"}
-      排列。同倍率的路由是同一档（
+      列表顺序 = 尝试顺序：
+      {rateSort === "manual"
+        ? "按接线台里拖好的顺序逐条尝试，倍率只用来算成本。"
+        : `按账号计费倍率${rateSort === "desc" ? "从高到低" : "从低到高"}排列，同倍率的路由是同一档，档内按权重分流。`}
+      （
       <TierBadge tier={0} className="mx-0.5 align-middle" />→
       <TierBadge tier={1} className="mx-0.5 align-middle" />→
       <TierBadge tier={2} className="mx-0.5 align-middle" />
-      …），档内按权重分流，整档失败 / 冷却才顺延到下一档。
+      …）整档失败 / 冷却才顺延到下一档。
       {rateResortEnabled
         ? "已在编辑组中开启「渠道分组价格倍率重排」：倍率扫描结束后会按源分组实时倍率自动重写顺序与计费倍率。"
         : "未开启价格倍率重排时，仅保存路由 / 改排序方向会落库顺序；可在编辑组中开启。"}

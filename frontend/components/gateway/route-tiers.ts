@@ -8,6 +8,8 @@ import type { SoftColor } from "@/lib/soft-tone"
  *  3. 同倍率 = 同一档：按权重加权分流（不是谁先谁后）；同档内列表顺序 = 路由 position
  *  4. 档与档之间是 failover：前一档全部失败 / 冷却才顺延到下一档
  *
+ * 手动排序（manual）的组不看倍率也不分流：每条路由自成一档，先后 = position。
+ *
  * 第 0 档叫「主」，之后依次「备1」「备2」…
  */
 
@@ -32,11 +34,12 @@ export interface TierEntry<T> extends TierInput<T> {
 }
 
 export function assignRouteTiers<T>(inputs: TierInput<T>[], direction: string = "asc"): TierEntry<T>[] {
+  const manual = direction === "manual"
   const dir = direction === "desc" ? -1 : 1
   const active = inputs
     .filter((x) => x.state === "active")
     .sort((a, b) => {
-      if (a.rate !== b.rate) return (a.rate - b.rate) * dir
+      if (!manual && a.rate !== b.rate) return (a.rate - b.rate) * dir
       return a.index - b.index
     })
 
@@ -45,7 +48,7 @@ export function assignRouteTiers<T>(inputs: TierInput<T>[], direction: string = 
   let i = 0
   while (i < active.length) {
     let j = i + 1
-    while (j < active.length && active[j].rate === active[i].rate) j++
+    while (!manual && j < active.length && active[j].rate === active[i].rate) j++
     tier++
     const seg = active.slice(i, j)
     // 后端 weightedPermute：Weight<=0 的只作末位兜底，不参与首选抽签

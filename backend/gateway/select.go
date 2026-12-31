@@ -11,6 +11,22 @@ import (
 	"github.com/bejix/upstream-ops/backend/storage"
 )
 
+// 组内路由的先后由什么决定（GatewayGroup.RateSortDirection）。
+const (
+	RouteOrderAsc    = "asc"    // 低倍率优先
+	RouteOrderDesc   = "desc"   // 高倍率优先
+	RouteOrderManual = "manual" // 手动排的顺序
+)
+
+func normalizeRouteOrder(raw string) string {
+	switch v := strings.ToLower(strings.TrimSpace(raw)); v {
+	case RouteOrderDesc, RouteOrderManual:
+		return v
+	default:
+		return RouteOrderAsc
+	}
+}
+
 // ScoredRoute 排序后的候选路由。
 type ScoredRoute struct {
 	Route         storage.GatewayRoute
@@ -103,7 +119,15 @@ func routeRateLess(a, b storage.GatewayRoute, rateA, rateB float64, desc bool) b
 
 // OrderRoutesByRate 按倍率对全部路由重排（含禁用），用于列表展示与保存落库。
 // 列表顺序 = 排序结果 = 尝试顺序。
+// 手动排序的组保持传入的顺序，只重新编号。
 func OrderRoutesByRate(routes []storage.GatewayRoute, groupsByChannel map[uint][]connector.APIKeyGroup, direction string) []storage.GatewayRoute {
+	if normalizeRouteOrder(direction) == RouteOrderManual {
+		out := append([]storage.GatewayRoute(nil), routes...)
+		for i := range out {
+			out[i].Position = i
+		}
+		return out
+	}
 	if len(routes) <= 1 {
 		return routes
 	}
@@ -134,7 +158,7 @@ func OrderRoutesByRate(routes []storage.GatewayRoute, groupsByChannel map[uint][
 }
 
 // SortRoutes 按倍率方向分档 + 同价内按 Weight 加权随机分流（仅可调度路由，用于运行时选路/failover）。
-// direction: asc 低倍率优先；desc 高倍率优先。
+// direction: asc 低倍率优先；desc 高倍率优先；manual 严格按 Position，不看倍率也不分流。
 //
 // BillingRate 即 RateForRoute 换算结果（原值 / ×100 / ÷100 / 自定义），
 // 不再使用独立字段默认 1，避免计费失真。
@@ -154,6 +178,10 @@ func SortRoutes(routes []storage.GatewayRoute, groupsByChannel map[uint][]connec
 		rate := RateForRoute(&cp, groups)
 		cp.SourceRatio = sourceRatio(&cp, groups)
 		out = append(out, ScoredRoute{Route: cp, EffectiveRate: rate, BillingRate: rate})
+	}
+	if normalizeRouteOrder(direction) == RouteOrderManual {
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Route.Position < out[j].Route.Position })
+		return out
 	}
 	desc := strings.EqualFold(strings.TrimSpace(direction), "desc")
 	sort.SliceStable(out, func(i, j int) bool {

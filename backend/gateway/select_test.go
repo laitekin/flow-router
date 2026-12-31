@@ -236,3 +236,28 @@ func TestSortRoutes_CarriesTheRealRatio(t *testing.T) {
 		t.Fatal("an unknown source group must not get a ratio")
 	}
 }
+
+// 手动排序：倍率再低也不能插队，同倍率也不分流。
+func TestManualRouteOrderIgnoresRate(t *testing.T) {
+	routes := []storage.GatewayRoute{
+		{ID: 1, SourceChannelID: 9, SourceAPIKeyCipher: "x", Enabled: true, Position: 2, RateConvertMode: "custom", RateConvertValue: 0.01, Weight: 100},
+		{ID: 2, SourceChannelID: 9, SourceAPIKeyCipher: "x", Enabled: true, Position: 0, RateConvertMode: "custom", RateConvertValue: 0.5, Weight: 1},
+		{ID: 3, SourceChannelID: 9, SourceAPIKeyCipher: "x", Enabled: false, Position: 1, RateConvertMode: "custom", RateConvertValue: 0.01},
+		{ID: 4, SourceChannelID: 9, SourceAPIKeyCipher: "x", Enabled: true, Position: 3, RateConvertMode: "custom", RateConvertValue: 0.01, Weight: 100},
+	}
+	for range 20 {
+		got := SortRoutes(routes, nil, "manual", time.Now(), nil)
+		if len(got) != 3 || got[0].Route.ID != 2 || got[1].Route.ID != 1 || got[2].Route.ID != 4 {
+			t.Fatalf("order=%v", got)
+		}
+		if got[0].BillingRate != 0.5 || got[1].BillingRate != 0.01 {
+			t.Fatalf("billing rate must stay real: %v", got)
+		}
+	}
+	ordered := OrderRoutesByRate(routes, nil, "manual")
+	for i, r := range ordered {
+		if r.ID != routes[i].ID || r.Position != i {
+			t.Fatalf("saved order changed: %v", ordered)
+		}
+	}
+}

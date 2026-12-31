@@ -527,7 +527,9 @@ export function ModelsPanel({
       </div>
       <ul className="w-full max-w-full space-y-0.5 text-xs leading-5 text-muted-foreground">
         <li>
-          主备按有效倍率{rateDirection === "desc" ? "从高到低" : "从低到高"}自动分档（与网关实际调度一致）：同倍率是同一档、按权重分流；前一档全部失败或冷却才顺延到下一档。想调整主备，改路由倍率或在「渠道路由」里调顺序。
+          {rateDirection === "manual"
+            ? "主备按接线台里的手动顺序：前一条失败或冷却才顺延到下一条。想调整主备，去「接线台」拖动。"
+            : `主备按有效倍率${rateDirection === "desc" ? "从高到低" : "从低到高"}自动分档（与网关实际调度一致）：同倍率是同一档、按权重分流；前一档全部失败或冷却才顺延到下一档。想调整主备，去「接线台」拖动。`}
         </li>
         <li>圆点为最近一次测试结果，点击路由可直接重新测试。</li>
         {modelItems.some((m) => m.source === "custom" && !m.sources?.some((s) => s.route_id)) ? (

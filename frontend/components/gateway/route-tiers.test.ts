@@ -30,3 +30,8 @@ test("zero weight routes are fallback-only within tier", () => {
   assert.equal(out.find((x) => x.item === "a")?.share, 0)
   assert.equal(out.find((x) => x.item === "b")?.share, 1)
 })
+
+test("manual order ignores rate and never splits traffic", () => {
+  const out = assignRouteTiers([mk("a", 1, 9, "active", 0), mk("b", 0.1, 1, "active", 1), mk("c", 0.1, 1, "active", 2)], "manual")
+  assert.deepEqual(out.map((x) => [x.item, x.tier, x.tierSize, x.share]), [["a", 0, 1, 1], ["b", 1, 1, 1], ["c", 2, 1, 1]])
+})

@@ -168,7 +168,7 @@ export function SchedulerWorkbench({
               ["Gateway Key", "鉴权 / 配额"],
               ["Gateway Group", "当前分组"],
               ["Hard filters", "启用 / 密钥 / 暂停"],
-              ["Rate sort", group?.rate_sort_direction === "desc" ? "高倍率优先" : "低倍率优先"],
+              ["Rate sort", { asc: "低倍率优先", desc: "高倍率优先", manual: "手动顺序" }[group?.rate_sort_direction ?? "asc"]],
               ["Failover", group?.failover_enabled === false ? "关闭" : "顺延备用"],
             ].map(([title, value], index) => (
               <div key={title} className="relative rounded-lg border border-border bg-card px-3 py-2.5">

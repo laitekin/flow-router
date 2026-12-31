@@ -17,10 +17,7 @@ func (a *AdminService) CreateGroup(in CreateGroupInput) (*storage.GatewayGroup, 
 	if _, err := a.Groups.FindByName(name); err == nil {
 		return nil, errors.New("name already exists")
 	}
-	dir := strings.ToLower(strings.TrimSpace(in.RateSortDirection))
-	if dir != "desc" {
-		dir = "asc"
-	}
+	dir := normalizeRouteOrder(in.RateSortDirection)
 	mode := strings.ToLower(strings.TrimSpace(in.ModelsMode))
 	if mode != storage.GatewayModelsModeManual && mode != storage.GatewayModelsModeHybrid {
 		mode = storage.GatewayModelsModeAuto
@@ -142,11 +139,7 @@ func (a *AdminService) UpdateGroup(id uint, in UpdateGroupInput) (*storage.Gatew
 		item.Status = st
 	}
 	if in.RateSortDirection != nil {
-		dir := strings.ToLower(strings.TrimSpace(*in.RateSortDirection))
-		if dir != "desc" {
-			dir = "asc"
-		}
-		item.RateSortDirection = dir
+		item.RateSortDirection = normalizeRouteOrder(*in.RateSortDirection)
 	}
 	rateResortTurnedOn := false
 	if in.RateResortEnabled != nil {
