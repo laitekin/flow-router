@@ -183,3 +183,18 @@ func (s *Service) RouteCooldowns(groupID uint) ([]RouteCooldownState, error) {
 func (s *Service) ReleaseRouteCooldown(ctx context.Context, routeID uint, in ReleaseCooldownInput) (*ReleaseCooldownResult, error) {
 	return s.admin().ReleaseRouteCooldown(ctx, routeID, in)
 }
+
+// Switchboard 接线台：当前接线、统计、实测结论和历史。
+func (s *Service) Switchboard(ctx context.Context) (*Switchboard, error) {
+	return s.admin().Switchboard(ctx)
+}
+
+// CheckSwitchLine 用真实请求测一条线路。
+func (s *Service) CheckSwitchLine(ctx context.Context, in SwitchCheckInput) (*SwitchCheckResult, error) {
+	return s.admin().CheckSwitchLine(ctx, in)
+}
+
+// ApplySwitchboard 一次写入几个组的接线。
+func (s *Service) ApplySwitchboard(ctx context.Context, in []SwitchApplyGroup) error {
+	return s.admin().ApplySwitchboard(ctx, in)
+}
