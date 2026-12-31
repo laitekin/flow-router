@@ -167,6 +167,7 @@ func (s *AnthropicToResponsesStream) handleBlockStart(payload map[string]any) []
 				"summary": []any{},
 			},
 		}))
+		frames = append(frames, s.respEvent("response.reasoning_summary_part.added", reasoningSummaryPart(s.outputIndex, s.currentItemID, "")))
 	case "text":
 		if s.currentItemType != "message" {
 			frames = append(frames, s.closeItem()...)
@@ -293,6 +294,7 @@ func (s *AnthropicToResponsesStream) handleBlockStop() [][]byte {
 			"item_id":       s.currentItemID,
 			"text":          s.currentText,
 		}))
+		frames = append(frames, s.respEvent("response.reasoning_summary_part.done", reasoningSummaryPart(s.outputIndex, s.currentItemID, s.currentText)))
 		frames = append(frames, s.closeItem()...)
 		return frames
 	case "function_call":
@@ -826,14 +828,18 @@ func (s *ChatToResponsesStream) ensureReasoning() [][]byte {
 	s.rsItemID = generateResponsesStreamID("rs_")
 	s.rsOutIdx = s.allocOut()
 	s.rsText = ""
-	return [][]byte{s.respEvent("response.output_item.added", map[string]any{
-		"output_index": s.rsOutIdx,
-		"item": map[string]any{
-			"type":    "reasoning",
-			"id":      s.rsItemID,
-			"summary": []any{},
-		},
-	})}
+	return [][]byte{
+		s.respEvent("response.output_item.added", map[string]any{
+			"output_index": s.rsOutIdx,
+			"item": map[string]any{
+				"type":    "reasoning",
+				"id":      s.rsItemID,
+				"summary": []any{},
+			},
+		}),
+		// 部分客户端收到 part.added 才建立 summary 段，缺了会丢掉后面的 delta
+		s.respEvent("response.reasoning_summary_part.added", reasoningSummaryPart(s.rsOutIdx, s.rsItemID, "")),
+	}
 }
 
 func (s *ChatToResponsesStream) closeReasoning() [][]byte {
@@ -848,6 +854,7 @@ func (s *ChatToResponsesStream) closeReasoning() [][]byte {
 		"item_id":       s.rsItemID,
 		"text":          s.rsText,
 	}))
+	frames = append(frames, s.respEvent("response.reasoning_summary_part.done", reasoningSummaryPart(s.rsOutIdx, s.rsItemID, s.rsText)))
 	summary := []any{}
 	if s.rsText != "" {
 		summary = []any{map[string]any{"type": "summary_text", "text": s.rsText}}

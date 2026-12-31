@@ -1279,6 +1279,7 @@ func OpenAIChatToResponsesResponseWithToolBridge(body []byte, model string, brid
 	}
 	id, _ := in["id"].(string)
 	text := ""
+	reasoning := ""
 	var toolCalls []any
 	if choices, ok := in["choices"].([]any); ok && len(choices) > 0 {
 		if ch, ok := choices[0].(map[string]any); ok {
@@ -1292,6 +1293,7 @@ func OpenAIChatToResponsesResponseWithToolBridge(body []byte, model string, brid
 						text = string(b)
 					}
 				}
+				reasoning, _ = msg["reasoning_content"].(string)
 				if tc, ok := msg["tool_calls"].([]any); ok {
 					toolCalls = tc
 				}
@@ -1302,9 +1304,16 @@ func OpenAIChatToResponsesResponseWithToolBridge(body []byte, model string, brid
 	if text != "" {
 		content = append(content, map[string]any{"type": "output_text", "text": text})
 	}
-	output := []any{
-		map[string]any{"type": "message", "role": "assistant", "content": content, "status": "completed"},
+	var output []any
+	if reasoning != "" {
+		output = append(output, map[string]any{
+			"type":    "reasoning",
+			"id":      generateResponsesStreamID("rs_"),
+			"status":  "completed",
+			"summary": []any{map[string]any{"type": "summary_text", "text": reasoning}},
+		})
 	}
+	output = append(output, map[string]any{"type": "message", "role": "assistant", "content": content, "status": "completed"})
 	for _, tc := range toolCalls {
 		tcm, _ := tc.(map[string]any)
 		if tcm == nil {

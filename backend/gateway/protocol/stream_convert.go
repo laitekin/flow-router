@@ -218,9 +218,11 @@ type OpenAIToAnthropicStream struct {
 	done    bool
 
 	// 当前内容块
-	textOpen     bool
-	textIndex    int
-	nextBlockIdx int
+	textOpen      bool
+	textIndex     int
+	thinkingOpen  bool
+	thinkingIndex int
+	nextBlockIdx  int
 	// chat tool index → anthropic content block index
 	toolBlockIdx map[int]int
 	toolOpened   map[int]bool
@@ -294,9 +296,36 @@ func (s *OpenAIToAnthropicStream) FeedData(data string) [][]byte {
 	if delta == nil {
 		return out
 	}
+	// reasoning_content → thinking 块。客户端下一轮要把它带回来，丢了历史思考就断了
+	if thinking, ok := delta["reasoning_content"].(string); ok && thinking != "" {
+		if !s.thinkingOpen {
+			out = append(out, s.closeTextBlocks()...)
+			s.thinkingIndex = s.nextBlockIdx
+			s.nextBlockIdx++
+			s.thinkingOpen = true
+			out = append(out, encodeSSEFrame("content_block_start", map[string]any{
+				"type":  "content_block_start",
+				"index": s.thinkingIndex,
+				"content_block": map[string]any{
+					"type":      "thinking",
+					"thinking":  "",
+					"signature": "",
+				},
+			}))
+		}
+		out = append(out, encodeSSEFrame("content_block_delta", map[string]any{
+			"type":  "content_block_delta",
+			"index": s.thinkingIndex,
+			"delta": map[string]any{
+				"type":     "thinking_delta",
+				"thinking": thinking,
+			},
+		}))
+	}
 	// text
 	if text, ok := delta["content"].(string); ok && text != "" {
 		if !s.textOpen {
+			out = append(out, s.closeTextBlocks()...)
 			s.textIndex = s.nextBlockIdx
 			s.nextBlockIdx++
 			s.textOpen = true
@@ -320,7 +349,7 @@ func (s *OpenAIToAnthropicStream) FeedData(data string) [][]byte {
 	}
 	// tool_calls
 	if tcs, ok := delta["tool_calls"].([]any); ok {
-		// 新 tool 前关闭 text block
+		// 新 tool 前关闭 thinking / text block
 		for _, raw := range tcs {
 			tc, _ := raw.(map[string]any)
 			if tc == nil {
@@ -328,13 +357,7 @@ func (s *OpenAIToAnthropicStream) FeedData(data string) [][]byte {
 			}
 			tIdx, _ := asInt(tc["index"])
 			if !s.toolOpened[tIdx] {
-				if s.textOpen {
-					out = append(out, encodeSSEFrame("content_block_stop", map[string]any{
-						"type":  "content_block_stop",
-						"index": s.textIndex,
-					}))
-					s.textOpen = false
-				}
+				out = append(out, s.closeTextBlocks()...)
 				bIdx := s.nextBlockIdx
 				s.nextBlockIdx++
 				s.toolBlockIdx[tIdx] = bIdx
@@ -374,6 +397,22 @@ func (s *OpenAIToAnthropicStream) FeedData(data string) [][]byte {
 	return out
 }
 
+// closeTextBlocks 关闭当前打开的 thinking / text 块（同一时刻最多一个）。
+func (s *OpenAIToAnthropicStream) closeTextBlocks() [][]byte {
+	index := s.textIndex
+	switch {
+	case s.thinkingOpen:
+		index = s.thinkingIndex
+	case !s.textOpen:
+		return nil
+	}
+	s.thinkingOpen, s.textOpen = false, false
+	return [][]byte{encodeSSEFrame("content_block_stop", map[string]any{
+		"type":  "content_block_stop",
+		"index": index,
+	})}
+}
+
 // Close 写出 stop 系列事件。
 func (s *OpenAIToAnthropicStream) Close() [][]byte {
 	if s == nil || s.done {
@@ -384,13 +423,7 @@ func (s *OpenAIToAnthropicStream) Close() [][]byte {
 		out = append(out, s.EnsureStarted()...)
 	}
 	s.done = true
-	if s.textOpen {
-		out = append(out, encodeSSEFrame("content_block_stop", map[string]any{
-			"type":  "content_block_stop",
-			"index": s.textIndex,
-		}))
-		s.textOpen = false
-	}
+	out = append(out, s.closeTextBlocks()...)
 	for tIdx, bIdx := range s.toolBlockIdx {
 		if s.toolOpened[tIdx] {
 			out = append(out, encodeSSEFrame("content_block_stop", map[string]any{

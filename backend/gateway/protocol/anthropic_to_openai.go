@@ -355,6 +355,9 @@ func splitAnthropicUserContent(content any) (text string, toolMsgs []any) {
 
 func openAIMessageToAnthropicBlocks(msg map[string]any) []any {
 	blocks := make([]any, 0)
+	if thinking, ok := msg["reasoning_content"].(string); ok && thinking != "" {
+		blocks = append(blocks, map[string]any{"type": "thinking", "thinking": thinking, "signature": ""})
+	}
 	if c, ok := msg["content"].(string); ok && c != "" {
 		blocks = append(blocks, map[string]any{"type": "text", "text": c})
 	} else if arr, ok := msg["content"].([]any); ok {

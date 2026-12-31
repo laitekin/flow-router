@@ -149,3 +149,13 @@ func joinNonEmpty(a, b, sep string) string {
 	}
 	return a + sep + b
 }
+
+// reasoningSummaryPart 是 response.reasoning_summary_part.added / done 的载荷。
+func reasoningSummaryPart(outputIndex int, itemID, text string) map[string]any {
+	return map[string]any{
+		"output_index":  outputIndex,
+		"summary_index": 0,
+		"item_id":       itemID,
+		"part":          map[string]any{"type": "summary_text", "text": text},
+	}
+}

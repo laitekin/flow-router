@@ -169,3 +169,167 @@ func TestMessagesToChat_Effort(t *testing.T) {
 		}
 	}
 }
+
+type sseFrame struct {
+	name string
+	data map[string]any
+}
+
+func decodeFrames(t *testing.T, frames [][]byte) []sseFrame {
+	t.Helper()
+	var out []sseFrame
+	for _, ev := range parseSSEEvents(string(JoinSSEFrames(frames))) {
+		if ev.Data == "[DONE]" {
+			continue
+		}
+		data := decodeObject(t, []byte(ev.Data))
+		name, _ := data["type"].(string)
+		out = append(out, sseFrame{name, data})
+	}
+	return out
+}
+
+var chatReasoningChunks = []string{
+	`{"id":"c1","choices":[{"delta":{"role":"assistant","content":"","reasoning_content":"thi"}}]}`,
+	`{"id":"c1","choices":[{"delta":{"reasoning_content":"nk1"}}]}`,
+	`{"id":"c1","choices":[{"delta":{"content":"checking"}}]}`,
+	`{"id":"c1","choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"get","arguments":"{}"}}]}}]}`,
+	`{"id":"c1","choices":[{"delta":{},"finish_reason":"tool_calls"}]}`,
+	`{"id":"c1","choices":[],"usage":{"prompt_tokens":100,"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":80},"completion_tokens_details":{"reasoning_tokens":9}}}`,
+}
+
+// 按客户端的方式拼出 content，再带回下一轮，思考必须原样回到 reasoning_content。
+func TestChatStreamToMessages_ThinkingRoundTrip(t *testing.T) {
+	conv := NewOpenAIToAnthropicStream("deepseek-v4.1-flash")
+	var frames [][]byte
+	for _, chunk := range chatReasoningChunks {
+		frames = append(frames, conv.FeedData(chunk)...)
+	}
+	frames = append(frames, conv.Close()...)
+
+	var blocks []any
+	open := -1
+	for _, f := range decodeFrames(t, frames) {
+		switch f.name {
+		case "content_block_start":
+			if index := int(f.data["index"].(float64)); open != -1 || index != len(blocks) {
+				t.Fatalf("block %d started while %d open, have %d", index, open, len(blocks))
+			}
+			open = len(blocks)
+			blocks = append(blocks, f.data["content_block"])
+		case "content_block_delta":
+			block, delta := blocks[open].(map[string]any), f.data["delta"].(map[string]any)
+			switch delta["type"] {
+			case "thinking_delta":
+				block["thinking"] = block["thinking"].(string) + delta["thinking"].(string)
+			case "text_delta":
+				block["text"] = block["text"].(string) + delta["text"].(string)
+			}
+		case "content_block_stop":
+			if int(f.data["index"].(float64)) != open {
+				t.Fatalf("stop %v while %d open", f.data["index"], open)
+			}
+			open = -1
+		}
+	}
+	if len(blocks) != 3 || open != -1 {
+		t.Fatalf("blocks=%v open=%d", blocks, open)
+	}
+	if _, ok := blocks[0].(map[string]any)["signature"]; !ok {
+		t.Fatalf("thinking block without signature: %v", blocks[0])
+	}
+	next, err := json.Marshal(map[string]any{"messages": []any{
+		map[string]any{"role": "assistant", "content": blocks},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := AnthropicToOpenAIRequest(next, "deepseek-v4.1-flash", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertShape(t, out, []string{"assistant|think1|checking|a,"})
+}
+
+func TestReasoningStreamToResponses_Lifecycle(t *testing.T) {
+	chat := NewChatToResponsesStream("deepseek-v4.1-flash")
+	var fromChat [][]byte
+	for _, chunk := range chatReasoningChunks {
+		fromChat = append(fromChat, chat.FeedData(chunk)...)
+	}
+	fromChat = append(fromChat, chat.Close()...)
+
+	messages := NewAnthropicToResponsesStream("claude-x")
+	var fromMessages [][]byte
+	for _, data := range []string{
+		`{"type":"message_start","message":{"id":"m","model":"claude-x"}}`,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"think1"}}`,
+		`{"type":"content_block_stop","index":0}`,
+		`{"type":"message_stop"}`,
+	} {
+		name, _ := decodeObject(t, []byte(data))["type"].(string)
+		fromMessages = append(fromMessages, messages.Feed(name, data)...)
+	}
+
+	for source, frames := range map[string][][]byte{"chat": fromChat, "messages": fromMessages} {
+		var got []string
+		var item any
+		for _, f := range decodeFrames(t, frames) {
+			if f.data["output_index"] != float64(0) {
+				continue
+			}
+			if n := len(got); n == 0 || got[n-1] != f.name {
+				got = append(got, f.name)
+			}
+			if f.name == "response.output_item.done" {
+				item = f.data["item"]
+			}
+		}
+		want := []string{
+			"response.output_item.added",
+			"response.reasoning_summary_part.added",
+			"response.reasoning_summary_text.delta",
+			"response.reasoning_summary_text.done",
+			"response.reasoning_summary_part.done",
+			"response.output_item.done",
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: got %v", source, got)
+		}
+		if text := responsesReasoningText(item.(map[string]any)); text != "think1" {
+			t.Fatalf("%s: reasoning=%q", source, text)
+		}
+	}
+}
+
+const chatReasoningResponse = `{"id":"c1","choices":[{"message":{"role":"assistant","content":"checking","reasoning_content":"think1",
+	"tool_calls":[{"id":"a","type":"function","function":{"name":"get","arguments":"{}"}}]},"finish_reason":"tool_calls"}],
+	"usage":{"prompt_tokens":100,"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":80}}}`
+
+func TestChatResponse_NonStreamReasoningRoundTrip(t *testing.T) {
+	want := []string{"assistant|think1|checking|a,"}
+
+	resp, err := OpenAIChatToResponsesResponse([]byte(chatReasoningResponse), "deepseek-v4.1-flash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, _ := json.Marshal(map[string]any{"input": decodeObject(t, resp)["output"]})
+	out, err := ResponsesToOpenAIChatRequest(next, "deepseek-v4.1-flash", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertShape(t, out, want)
+
+	msg, err := OpenAIToAnthropicResponse([]byte(chatReasoningResponse), "deepseek-v4.1-flash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, _ = json.Marshal(map[string]any{"messages": []any{
+		map[string]any{"role": "assistant", "content": decodeObject(t, msg)["content"]},
+	}})
+	if out, err = AnthropicToOpenAIRequest(next, "deepseek-v4.1-flash", false); err != nil {
+		t.Fatal(err)
+	}
+	assertShape(t, out, want)
+}
