@@ -207,6 +207,8 @@ func (rt *Runtime) forwardStreamWithToolBridge(
 		return streamAttemptResult{Status: status, Headers: headers, Body: errBody}
 	}
 
+	rt.applyStreamPlugins(target, upstreamKind, resp)
+
 	// 响应头已到：若整体首字预算已耗尽，直接按首字超时断开
 	if _, timedOut := rt.remainingFirstTokenWait(start, firstTokenTimeout); timedOut {
 		ms := time.Since(start).Milliseconds()

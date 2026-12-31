@@ -536,6 +536,7 @@ func (a *AdminService) probeRequest(parent context.Context, client *http.Client,
 		sample.Error = redactProbeSecret(fmt.Sprintf("upstream HTTP %d", resp.StatusCode), msg, target.APIKey)
 		return
 	}
+	a.applyStreamPlugins(target, kind, resp)
 	reader := io.LimitReader(resp.Body, probeMaxResponseBytes)
 	if ct := strings.ToLower(resp.Header.Get("Content-Type")); strings.Contains(ct, "application/json") {
 		var raw map[string]any

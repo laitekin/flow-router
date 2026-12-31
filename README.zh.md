@@ -129,6 +129,7 @@ Flow Router 主要解决这些痛点：
 - **Responses WebSocket**：`/v1/responses` 支持 Upgrade；会话中不可切换协议，仅 Responses 能力路由可接入。
 - **Responses 工具桥接**：Responses→Chat/Anthropic 降级时保留 custom tools、namespaced tools 与 `tool_search` 往返语义。
 - **图片 / 视频计费输入**：从 image/video 接口与 Responses 图片生成工具用量解析请求数、分辨率档位与时长，用于费用估算。
+- **上游插件**（`/gateway/plugins`）：给个别上游的毛病打补丁，默认停用，按上游绑定，开关立即生效；机制见 [`docs/gateway-plugins.md`](docs/gateway-plugins.md)。内置「重复 SSE 事件去重」：修补把每个流式事件连发两遍的 Anthropic 上游。
 - User-Agent：路由级 `passthrough` / `group` / `custom`；管理侧拉模型、探测会回落默认 UA。
 - 使用记录对齐 sub2api 字段：endpoint、协议、tokens（含缓存读写分桶）、费用、延迟、首字延迟、成功/失败与上游错误详情；提供列表、stats、模型筛选项与清理。
 - 计费：内置单价表（可覆盖）+ `actual_cost = base_cost × 账号计费倍率`（共用倍率换算规则）。

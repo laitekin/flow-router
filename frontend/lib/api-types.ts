@@ -699,6 +699,34 @@ export interface GatewayProviderPage {
   pages: number
 }
 
+/** 上游插件绑定的上游：同步渠道或直连渠道 */
+export interface GatewayPluginTarget {
+  source_kind: GatewayRouteSourceKind
+  source_id: number
+}
+
+/** 某个上游的处理情况，从当前实例启动起算 */
+export interface GatewayPluginStats extends GatewayPluginTarget {
+  checked: number
+  affected: number
+  dropped_events: number
+  clean_streak: number
+  last_affected_at?: string
+  last_error?: string
+}
+
+export interface GatewayPlugin {
+  id: string
+  name: string
+  version: string
+  description: string
+  protocols: string[]
+  enabled: boolean
+  enabled_at?: string
+  targets: GatewayPluginTarget[]
+  stats: GatewayPluginStats[]
+}
+
 export interface GatewayProviderOption {
   id: number
   name: string

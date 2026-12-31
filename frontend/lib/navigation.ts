@@ -2,7 +2,7 @@
 
 export type NavIcon =
   | "dashboard" | "dispatch" | "channels" | "rates" | "providers"
-  | "recharge" | "groups" | "usage" | "prices" | "store" | "users" | "alerts" | "settings"
+  | "recharge" | "groups" | "usage" | "prices" | "plugins" | "store" | "users" | "alerts" | "settings"
 
 export interface NavItem {
   to: string
@@ -35,6 +35,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: "/gateway/groups", label: "网关组", description: "密钥、路由与模型映射", icon: "groups" },
       { to: "/gateway/usage", label: "使用记录", description: "每次请求的用量、费用与结果", icon: "usage" },
       { to: "/gateway/prices", label: "价格覆盖", description: "自定义模型计费价格", icon: "prices" },
+      { to: "/gateway/plugins", label: "上游插件", description: "给有毛病的上游打补丁，修好后关掉", icon: "plugins" },
     ],
   },
   {
