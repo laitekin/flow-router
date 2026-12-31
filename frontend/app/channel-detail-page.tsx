@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router-dom"
-import { ArrowUpRight, Check, ChevronsUpDown, LogIn, RefreshCw } from "lucide-react"
+import { ArrowUpRight, Check, ChevronsUpDown, CreditCard, Loader2, LogIn, RefreshCw, Store } from "lucide-react"
 import { toast } from "sonner"
 import { LoadingPanel } from "@/components/load-boundary"
 import { BalanceAlertActions, indexBalanceAlerts } from "@/components/monitor/balance-runway"
@@ -12,6 +12,8 @@ import { parseChannelDetailTab, type AlertIndex, type ChannelDetailTab } from "@
 import { ChannelOverviewTab } from "@/components/monitor/channel-overview-tab"
 import { ChannelRechargeDialog } from "@/components/monitor/channel-recharge-dialog"
 import { ChannelRedeemDialog } from "@/components/monitor/channel-redeem-dialog"
+import { ChannelShopDialog } from "@/components/monitor/channel-shop-dialog"
+import { useChannelShops } from "@/components/monitor/use-channel-shops"
 import { SyncProgressStrip, redeemSummary, useChannelActions } from "@/components/monitor/use-channel-actions"
 import { Amount } from "@/components/ui/amount"
 import { Button } from "@/components/ui/button"
@@ -73,6 +75,8 @@ function ChannelWorkspace({ channel, channels }: { channel: Channel; channels: C
   const { refs, error: refsError } = useChannelRouteRefs()
   const channelRefs = refs ? (refs.get(channel.id) ?? []) : null
   const actions = useChannelActions()
+  const { shops, state: shopsState, search: searchShops } = useChannelShops(channel)
+  const [buying, setBuying] = useState(false)
   const { confirm, dialog: leaveDialog } = useConfirm()
   const sync = actions.syncState[channel.id]
   const enabledRefs = channelRefs?.filter((ref) => ref.route.enabled !== false).length ?? 0
@@ -104,6 +108,7 @@ function ChannelWorkspace({ channel, channels }: { channel: Channel; channels: C
     <div className="space-y-6">
       {actions.dialog}
       {leaveDialog}
+      {buying ? <ChannelShopDialog channel={channel} shops={shops} onClose={() => setBuying(false)} /> : null}
 
       <Panel>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-3 px-5 py-4">
@@ -111,10 +116,12 @@ function ChannelWorkspace({ channel, channels }: { channel: Channel; channels: C
           <h1 className="min-w-0"><ChannelSwitcher channel={channel} channels={channels} alerts={alerts} tab={tab} /></h1>
           <TypeLabel type={channel.type} />
           <ChannelStatusLabel channel={channel} alert={alert} />
-          <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
             <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
               <a href={channel.site_url} target="_blank" rel="noopener noreferrer" aria-label="打开站点"><span className="max-sm:hidden">打开站点</span><ArrowUpRight className="size-4" /></a>
             </Button>
+            <Button asChild variant="outline" size="sm"><Link to="?tab=billing"><CreditCard className="size-4" />充值</Link></Button>
+            {shops.length > 0 ? <Button variant="outline" size="sm" onClick={() => setBuying(true)}><Store className="size-4" />买卡</Button> : null}
             <Button variant="outline" size="sm" disabled={actions.syncing} onClick={() => void actions.startStream(channel, "test-login")}>
               <LogIn className="size-4" />测试登录
             </Button>
@@ -194,7 +201,30 @@ function ChannelWorkspace({ channel, channels }: { channel: Channel; channels: C
               <Panel title={channel.type === "sub2api" && channel.subscription_enabled ? "充值与订阅" : "在线充值"} hint={multiplierNote(channel)}>
                 <div className="p-5"><ChannelRechargeDialog embedded open onOpenChange={noop} channel={channel} /></div>
               </Panel>
-              <Panel title="兑换码">
+              <Panel title="买卡与兑换">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 text-sm">
+                  {shops.length > 0 ? (
+                    <>
+                      <p className="text-muted-foreground">买到卡密后直接在弹窗里兑换</p>
+                      <Button size="sm" onClick={() => setBuying(true)}><Store className="size-4" />买卡</Button>
+                    </>
+                  ) : shopsState === "loading" ? (
+                    <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" />正在找这个渠道的卡网…</p>
+                  ) : shopsState === "error" ? (
+                    <>
+                      <p className="text-muted-foreground">没能读取卡网信息</p>
+                      <Button variant="outline" size="sm" onClick={searchShops}>重试</Button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="min-w-0 flex-1 text-muted-foreground">没找到这个渠道的卡网。知道地址的话，填到配置里的「充值链接」就会出现买卡按钮。</p>
+                      <div className="flex gap-2">
+                        <Button variant="ghost" size="sm" onClick={searchShops}>重新查找</Button>
+                        <Button asChild variant="outline" size="sm"><Link to="?tab=config">去填写</Link></Button>
+                      </div>
+                    </>
+                  )}
+                </div>
                 <div className="p-5"><ChannelRedeemDialog embedded open onOpenChange={noop} channel={channel} onSuccess={(result) => toast.success(redeemSummary(result))} /></div>
               </Panel>
             </div>
