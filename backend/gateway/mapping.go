@@ -3,6 +3,8 @@ package gateway
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/bejix/upstream-ops/backend/gateway/protocol"
 )
 
 // ModelMap 模型名映射（客户端 → 上游）；键 "*" 表示通配。
@@ -232,54 +234,14 @@ func ApplyThinkingEnabledEffortFallback(effort string, thinkingEnabled bool, mod
 // Kimi/GLM/MiniMax/Qwen-thinking 等无 effort 档位的国产模型，thinking 开启时 usage 记 "high"；
 // DeepSeek 虽属 passback 族但有原生 reasoning_effort，不注入默认值。
 func defaultEffortForThinkingEnabled(model string) string {
-	if !isPassbackRequiredThinkingModel(model) {
+	if !protocol.RequiresReasoningPassback(model) {
 		return ""
 	}
-	id := modelIDBase(model)
+	id := protocol.ModelIDBase(model)
 	if strings.HasPrefix(id, "deepseek-") {
 		return ""
 	}
 	return "high"
-}
-
-// isPassbackRequiredThinkingModel 对齐 sub2api ResolveThinkingProtocol == PassbackRequired。
-func isPassbackRequiredThinkingModel(model string) bool {
-	id := modelIDBase(model)
-	if id == "" {
-		return false
-	}
-	switch {
-	case strings.HasPrefix(id, "deepseek-"),
-		strings.HasPrefix(id, "kimi-"),
-		strings.HasPrefix(id, "moonshot-"),
-		strings.HasPrefix(id, "glm-"):
-		return true
-	}
-	// MiniMax M 系列：minimax-m2 / minimax-m2.5 等
-	if strings.HasPrefix(id, "minimax-m") {
-		return true
-	}
-	// Qwen thinking 变体：qwen-/qwen2-/qwen3-/qwen4- + 含 -thinking
-	if (strings.HasPrefix(id, "qwen-") ||
-		strings.HasPrefix(id, "qwen2-") ||
-		strings.HasPrefix(id, "qwen3-") ||
-		strings.HasPrefix(id, "qwen4-")) && strings.Contains(id, "-thinking") {
-		return true
-	}
-	return false
-}
-
-// modelIDBase 取 provider/model 的最后一段并 lower。
-func modelIDBase(model string) string {
-	id := strings.TrimSpace(model)
-	if id == "" {
-		return ""
-	}
-	if strings.Contains(id, "/") {
-		parts := strings.Split(id, "/")
-		id = parts[len(parts)-1]
-	}
-	return strings.ToLower(strings.TrimSpace(id))
 }
 
 // normalizeOpenAIReasoningEffort 对齐 sub2api：仅保留已知档位；

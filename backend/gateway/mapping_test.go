@@ -1,6 +1,10 @@
 package gateway
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/bejix/upstream-ops/backend/gateway/protocol"
+)
 
 func TestRewriteModelInBody(t *testing.T) {
 	in := []byte(`{"model":"a","stream":true}`)
@@ -348,7 +352,7 @@ func TestIsPassbackRequiredThinkingModel(t *testing.T) {
 		"provider/kimi-k2.5":          true,
 	}
 	for model, want := range cases {
-		if got := isPassbackRequiredThinkingModel(model); got != want {
+		if got := protocol.RequiresReasoningPassback(model); got != want {
 			t.Fatalf("%s: got %v want %v", model, got, want)
 		}
 	}

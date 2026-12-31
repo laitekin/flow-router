@@ -95,9 +95,13 @@ func AnthropicToOpenAIRequest(body []byte, model string, stream bool) ([]byte, e
 					m["content"] = nil
 				}
 			}
+			if thinking := anthropicThinkingText(content); thinking != "" {
+				m["reasoning_content"] = thinking
+			}
 			messages = append(messages, m)
 		}
 	}
+	finishReasoningPassback(messages, model)
 	out["messages"] = messages
 
 	if tools, ok := in["tools"].([]any); ok && len(tools) > 0 {
@@ -122,11 +126,10 @@ func AnthropicToOpenAIRequest(body []byte, model string, stream bool) ([]byte, e
 		out["tool_choice"] = convertToolChoiceAnthropicToOpenAI(tc)
 	}
 
-	// thinking → reasoning_effort
-	if thinking, ok := in["thinking"].(map[string]any); ok {
-		if typ, _ := thinking["type"].(string); typ == "enabled" {
-			budget, _ := asInt(thinking["budget_tokens"])
-			out["reasoning_effort"] = budgetToEffort(budget)
+	// thinking / output_config.effort → reasoning_effort；明确关闭思考时不带档位
+	if thinking, _ := in["thinking"].(map[string]any); thinking["type"] != "disabled" {
+		if effort := anthropicReasoningEffort(in); effort != "" {
+			out["reasoning_effort"] = effort
 		}
 	}
 
@@ -430,6 +433,24 @@ func convertToolChoiceAnthropicToOpenAI(tc any) any {
 	default:
 		return "auto"
 	}
+}
+
+// anthropicReasoningEffort 取 Messages 请求的思考档位：output_config.effort 优先
+// （Claude Code 用 adaptive 思考时只带它），否则由 thinking.budget_tokens 推算；没有则返回空。
+func anthropicReasoningEffort(in map[string]any) string {
+	if oc, ok := in["output_config"].(map[string]any); ok {
+		if effort, ok := oc["effort"].(string); ok && strings.TrimSpace(effort) != "" {
+			if effort == "max" {
+				return "xhigh"
+			}
+			return effort
+		}
+	}
+	if thinking, ok := in["thinking"].(map[string]any); ok && thinking["type"] == "enabled" {
+		budget, _ := asInt(thinking["budget_tokens"])
+		return budgetToEffort(budget)
+	}
+	return ""
 }
 
 func budgetToEffort(budget int) string {

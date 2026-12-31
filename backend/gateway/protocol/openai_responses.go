@@ -492,24 +492,7 @@ func AnthropicToResponsesRequest(body []byte, model string, stream bool) ([]byte
 	}
 
 	// thinking / output_config.effort → reasoning
-	effort := ""
-	if oc, ok := in["output_config"].(map[string]any); ok {
-		if e, ok := oc["effort"].(string); ok && strings.TrimSpace(e) != "" {
-			effort = e
-		}
-	}
-	if effort == "" {
-		if thinking, ok := in["thinking"].(map[string]any); ok {
-			if typ, _ := thinking["type"].(string); typ == "enabled" {
-				budget, _ := asInt(thinking["budget_tokens"])
-				effort = budgetToEffort(budget)
-			}
-		}
-	}
-	if effort != "" {
-		if effort == "max" {
-			effort = "xhigh"
-		}
+	if effort := anthropicReasoningEffort(in); effort != "" {
 		out["reasoning"] = map[string]any{"effort": effort, "summary": "auto"}
 	}
 
@@ -840,6 +823,7 @@ func ResponsesToOpenAIChatRequestWithToolBridge(body []byte, model string, strea
 		messages = append(messages, map[string]any{"role": "user", "content": inp})
 	case []any:
 		messages = append(messages, responsesInputArrayToChatMessagesWithToolBridge(inp, bridge)...)
+		finishReasoningPassback(messages, model)
 	default:
 		if inp != nil {
 			messages = append(messages, map[string]any{"role": "user", "content": fmt.Sprint(inp)})
@@ -895,7 +879,8 @@ func ResponsesToOpenAIChatRequestWithToolBridge(body []byte, model string, strea
 }
 
 // responsesInputArrayToChatMessages 将 Responses input 数组转为 chat messages。
-// 连续 function_call 合并为一条 assistant.tool_calls（对齐 Chat 多工具一轮形态）。
+// 连续 function_call 合并为一条 assistant.tool_calls（对齐 Chat 多工具一轮形态），
+// 同一步的文本也并入这条；reasoning 写到它后面那条 assistant 消息的 reasoning_content。
 func responsesInputArrayToChatMessages(inp []any) []any {
 	return responsesInputArrayToChatMessagesWithToolBridge(inp, ResponsesToolBridge{})
 }
@@ -903,12 +888,20 @@ func responsesInputArrayToChatMessages(inp []any) []any {
 func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge ResponsesToolBridge) []any {
 	var messages []any
 	var pendingToolCalls []any
+	var pendingReasoning string
 
+	appendAssistant := func(msg map[string]any) {
+		if pendingReasoning != "" {
+			msg["reasoning_content"] = pendingReasoning
+			pendingReasoning = ""
+		}
+		messages = appendAssistantChatMessage(messages, msg)
+	}
 	flushToolCalls := func() {
 		if len(pendingToolCalls) == 0 {
 			return
 		}
-		messages = append(messages, map[string]any{
+		appendAssistant(map[string]any{
 			"role":       "assistant",
 			"content":    nil,
 			"tool_calls": pendingToolCalls,
@@ -920,6 +913,7 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 		switch item := raw.(type) {
 		case string:
 			flushToolCalls()
+			pendingReasoning = ""
 			messages = append(messages, map[string]any{"role": "user", "content": item})
 		case map[string]any:
 			typ, _ := item["type"].(string)
@@ -930,6 +924,7 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 				}
 			case "function_call_output", "tool_result", "custom_tool_call_output", "tool_search_output":
 				flushToolCalls()
+				pendingReasoning = ""
 				callID, _ := item["call_id"].(string)
 				if callID == "" {
 					callID, _ = item["tool_use_id"].(string)
@@ -944,11 +939,17 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 					"content":      responsesOutputToChatToolContent(output),
 				})
 			case "reasoning":
-				// skip
+				pendingReasoning = joinNonEmpty(pendingReasoning, responsesReasoningText(item), "\n")
 			default:
 				flushToolCalls()
-				if msgs := responsesMessageItemToChatMessages(item); len(msgs) > 0 {
-					messages = append(messages, msgs...)
+				for _, raw := range responsesMessageItemToChatMessages(item) {
+					msg, _ := raw.(map[string]any)
+					if msg["role"] == "assistant" {
+						appendAssistant(msg)
+						continue
+					}
+					pendingReasoning = ""
+					messages = append(messages, msg)
 				}
 			}
 		}
