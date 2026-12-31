@@ -492,24 +492,7 @@ func AnthropicToResponsesRequest(body []byte, model string, stream bool) ([]byte
 	}
 
 	// thinking / output_config.effort → reasoning
-	effort := ""
-	if oc, ok := in["output_config"].(map[string]any); ok {
-		if e, ok := oc["effort"].(string); ok && strings.TrimSpace(e) != "" {
-			effort = e
-		}
-	}
-	if effort == "" {
-		if thinking, ok := in["thinking"].(map[string]any); ok {
-			if typ, _ := thinking["type"].(string); typ == "enabled" {
-				budget, _ := asInt(thinking["budget_tokens"])
-				effort = budgetToEffort(budget)
-			}
-		}
-	}
-	if effort != "" {
-		if effort == "max" {
-			effort = "xhigh"
-		}
+	if effort := anthropicReasoningEffort(in); effort != "" {
 		out["reasoning"] = map[string]any{"effort": effort, "summary": "auto"}
 	}
 
@@ -840,6 +823,7 @@ func ResponsesToOpenAIChatRequestWithToolBridge(body []byte, model string, strea
 		messages = append(messages, map[string]any{"role": "user", "content": inp})
 	case []any:
 		messages = append(messages, responsesInputArrayToChatMessagesWithToolBridge(inp, bridge)...)
+		finishReasoningPassback(messages, model)
 	default:
 		if inp != nil {
 			messages = append(messages, map[string]any{"role": "user", "content": fmt.Sprint(inp)})
@@ -895,7 +879,8 @@ func ResponsesToOpenAIChatRequestWithToolBridge(body []byte, model string, strea
 }
 
 // responsesInputArrayToChatMessages 将 Responses input 数组转为 chat messages。
-// 连续 function_call 合并为一条 assistant.tool_calls（对齐 Chat 多工具一轮形态）。
+// 连续 function_call 合并为一条 assistant.tool_calls（对齐 Chat 多工具一轮形态），
+// 同一步的文本也并入这条；reasoning 写到它后面那条 assistant 消息的 reasoning_content。
 func responsesInputArrayToChatMessages(inp []any) []any {
 	return responsesInputArrayToChatMessagesWithToolBridge(inp, ResponsesToolBridge{})
 }
@@ -903,12 +888,21 @@ func responsesInputArrayToChatMessages(inp []any) []any {
 func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge ResponsesToolBridge) []any {
 	var messages []any
 	var pendingToolCalls []any
+	var pendingReasoning string
+	var toolImages []any
 
+	appendAssistant := func(msg map[string]any) {
+		if pendingReasoning != "" {
+			msg["reasoning_content"] = pendingReasoning
+			pendingReasoning = ""
+		}
+		messages = appendAssistantChatMessage(messages, msg)
+	}
 	flushToolCalls := func() {
 		if len(pendingToolCalls) == 0 {
 			return
 		}
-		messages = append(messages, map[string]any{
+		appendAssistant(map[string]any{
 			"role":       "assistant",
 			"content":    nil,
 			"tool_calls": pendingToolCalls,
@@ -916,10 +910,22 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 		pendingToolCalls = nil
 	}
 
+	// 工具返回的图片排在这一批工具结果之后，不能插在结果中间
+	flushToolImages := func() {
+		if len(toolImages) > 0 {
+			messages = append(messages, map[string]any{"role": "user", "content": toolImages})
+			toolImages = nil
+		}
+	}
+
 	for _, raw := range inp {
+		if !isResponsesToolOutput(raw) {
+			flushToolImages()
+		}
 		switch item := raw.(type) {
 		case string:
 			flushToolCalls()
+			pendingReasoning = ""
 			messages = append(messages, map[string]any{"role": "user", "content": item})
 		case map[string]any:
 			typ, _ := item["type"].(string)
@@ -928,8 +934,9 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 				if tc := responsesFunctionCallToChatToolCallWithToolBridge(item, bridge); tc != nil {
 					pendingToolCalls = append(pendingToolCalls, tc)
 				}
-			case "function_call_output", "tool_result", "custom_tool_call_output", "tool_search_output":
+			case "function_call_output", "tool_result", "custom_tool_call_output", "tool_search_output": // 与 isResponsesToolOutput 一致
 				flushToolCalls()
+				pendingReasoning = ""
 				callID, _ := item["call_id"].(string)
 				if callID == "" {
 					callID, _ = item["tool_use_id"].(string)
@@ -938,23 +945,74 @@ func responsesInputArrayToChatMessagesWithToolBridge(inp []any, bridge Responses
 				if output == nil {
 					output = item["content"]
 				}
+				text, images := splitResponsesToolOutput(output)
+				toolImages = append(toolImages, images...)
 				messages = append(messages, map[string]any{
 					"role":         "tool",
 					"tool_call_id": callID,
-					"content":      responsesOutputToChatToolContent(output),
+					"content":      text,
 				})
 			case "reasoning":
-				// skip
+				pendingReasoning = joinNonEmpty(pendingReasoning, responsesReasoningText(item), "\n")
 			default:
 				flushToolCalls()
-				if msgs := responsesMessageItemToChatMessages(item); len(msgs) > 0 {
-					messages = append(messages, msgs...)
+				for _, raw := range responsesMessageItemToChatMessages(item) {
+					msg, _ := raw.(map[string]any)
+					if msg["role"] == "assistant" {
+						appendAssistant(msg)
+						continue
+					}
+					pendingReasoning = ""
+					messages = append(messages, msg)
 				}
 			}
 		}
 	}
 	flushToolCalls()
+	flushToolImages()
 	return messages
+}
+
+func isResponsesToolOutput(raw any) bool {
+	item, _ := raw.(map[string]any)
+	switch item["type"] {
+	case "function_call_output", "tool_result", "custom_tool_call_output", "tool_search_output":
+		return true
+	}
+	return false
+}
+
+// splitResponsesToolOutput 拆出工具结果的文本和图片（chat 的 image_url 形态）。
+// 图片不能留在文本里：整段 base64 会被当成文字发给模型。
+func splitResponsesToolOutput(output any) (text string, images []any) {
+	parts, _ := output.([]any)
+	var rest []any
+	for _, raw := range parts {
+		if part, _ := raw.(map[string]any); part["type"] == "input_image" {
+			images = append(images, responsesImagesToChat([]any{part})...)
+			continue
+		}
+		rest = append(rest, raw)
+	}
+	if len(images) == 0 {
+		return responsesOutputToChatToolContent(output), nil
+	}
+	if len(rest) == 0 {
+		return "(image)", images
+	}
+	return responsesOutputToChatToolContent(rest), images
+}
+
+// responsesImagesToChat 把 input_image 换成 chat 的 image_url。
+func responsesImagesToChat(parts []any) []any {
+	var out []any
+	for _, raw := range parts {
+		part, _ := raw.(map[string]any)
+		if url := extractChatImageURL(part); url != "" {
+			out = append(out, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
+		}
+	}
+	return out
 }
 
 func responsesFunctionCallToChatToolCall(item map[string]any) map[string]any {
@@ -1278,6 +1336,7 @@ func OpenAIChatToResponsesResponseWithToolBridge(body []byte, model string, brid
 	}
 	id, _ := in["id"].(string)
 	text := ""
+	reasoning := ""
 	var toolCalls []any
 	if choices, ok := in["choices"].([]any); ok && len(choices) > 0 {
 		if ch, ok := choices[0].(map[string]any); ok {
@@ -1291,6 +1350,7 @@ func OpenAIChatToResponsesResponseWithToolBridge(body []byte, model string, brid
 						text = string(b)
 					}
 				}
+				reasoning, _ = msg["reasoning_content"].(string)
 				if tc, ok := msg["tool_calls"].([]any); ok {
 					toolCalls = tc
 				}
@@ -1301,9 +1361,16 @@ func OpenAIChatToResponsesResponseWithToolBridge(body []byte, model string, brid
 	if text != "" {
 		content = append(content, map[string]any{"type": "output_text", "text": text})
 	}
-	output := []any{
-		map[string]any{"type": "message", "role": "assistant", "content": content, "status": "completed"},
+	var output []any
+	if reasoning != "" {
+		output = append(output, map[string]any{
+			"type":    "reasoning",
+			"id":      generateResponsesStreamID("rs_"),
+			"status":  "completed",
+			"summary": []any{map[string]any{"type": "summary_text", "text": reasoning}},
+		})
 	}
+	output = append(output, map[string]any{"type": "message", "role": "assistant", "content": content, "status": "completed"})
 	for _, tc := range toolCalls {
 		tcm, _ := tc.(map[string]any)
 		if tcm == nil {
@@ -1517,11 +1584,14 @@ func responsesObjectToOpenAIChat(in map[string]any, model string) ([]byte, error
 		}
 	}
 	id, _ := in["id"].(string)
-	text, toolCalls := extractResponsesOutput(in)
+	text, reasoning, toolCalls := extractResponsesOutput(in)
 
 	msg := map[string]any{
 		"role":    "assistant",
 		"content": text,
+	}
+	if reasoning != "" {
+		msg["reasoning_content"] = reasoning
 	}
 	if len(toolCalls) > 0 {
 		msg["tool_calls"] = toolCalls
@@ -1530,27 +1600,8 @@ func responsesObjectToOpenAIChat(in map[string]any, model string) ([]byte, error
 		}
 	}
 
-	usage := map[string]any{}
-	if u, ok := in["usage"].(map[string]any); ok {
-		if v, ok := asInt(u["input_tokens"]); ok {
-			usage["prompt_tokens"] = v
-		}
-		if v, ok := asInt(u["output_tokens"]); ok {
-			usage["completion_tokens"] = v
-		}
-		pt, _ := asInt(usage["prompt_tokens"])
-		ct, _ := asInt(usage["completion_tokens"])
-		if pt > 0 || ct > 0 {
-			usage["total_tokens"] = pt + ct
-		}
-		// 透传细节
-		if d, ok := u["input_tokens_details"]; ok {
-			usage["prompt_tokens_details"] = d
-		}
-		if d, ok := u["output_tokens_details"]; ok {
-			usage["completion_tokens_details"] = d
-		}
-	}
+	responsesUsage, _ := in["usage"].(map[string]any)
+	usage := responsesUsageToChat(responsesUsage)
 
 	finish := responsesFinishReason(in, len(toolCalls) > 0)
 	out := map[string]any{
@@ -1652,29 +1703,14 @@ func responsesObjectToAnthropic(in map[string]any, model string) ([]byte, error)
 		}
 		switch item["type"] {
 		case "reasoning":
-			var thinking string
-			if summary, ok := item["summary"].([]any); ok {
-				var parts []string
-				for _, s := range summary {
-					sm, _ := s.(map[string]any)
-					if sm == nil {
-						continue
-					}
-					if t, _ := sm["type"].(string); t == "summary_text" || t == "" {
-						if txt, ok := sm["text"].(string); ok && txt != "" {
-							parts = append(parts, txt)
-						}
-					}
-				}
-				thinking = strings.Join(parts, "")
-			}
+			thinking := responsesReasoningText(item)
 			if thinking == "" {
 				if t, ok := item["content"].(string); ok {
 					thinking = t
 				}
 			}
 			if thinking != "" {
-				blocks = append(blocks, map[string]any{"type": "thinking", "thinking": thinking})
+				blocks = append(blocks, map[string]any{"type": "thinking", "thinking": thinking, "signature": ""})
 			}
 		case "message":
 			if c, ok := item["content"].([]any); ok {
@@ -1990,14 +2026,13 @@ func AnthropicMessageToSSE(messageJSON []byte) []byte {
 	return JoinSSEFrames(frames)
 }
 
-func extractResponsesOutput(in map[string]any) (text string, toolCalls []any) {
+func extractResponsesOutput(in map[string]any) (text, reasoning string, toolCalls []any) {
 	// 优先 output_text 便捷字段
 	if t, ok := in["output_text"].(string); ok && strings.TrimSpace(t) != "" {
 		text = t
 	}
 	outputs, _ := in["output"].([]any)
 	var parts []string
-	var thinkingParts []string
 	for _, raw := range outputs {
 		item, _ := raw.(map[string]any)
 		if item == nil {
@@ -2006,18 +2041,7 @@ func extractResponsesOutput(in map[string]any) (text string, toolCalls []any) {
 		typ, _ := item["type"].(string)
 		switch typ {
 		case "reasoning":
-			// chat 路径无原生 thinking 字段时，把 summary 拼进 content 前缀（可选可见）
-			if summary, ok := item["summary"].([]any); ok {
-				for _, s := range summary {
-					sm, _ := s.(map[string]any)
-					if sm == nil {
-						continue
-					}
-					if txt, ok := sm["text"].(string); ok && txt != "" {
-						thinkingParts = append(thinkingParts, txt)
-					}
-				}
-			}
+			reasoning = joinNonEmpty(reasoning, responsesReasoningText(item), "\n")
 		case "message":
 			if text == "" {
 				if c, ok := item["content"].([]any); ok {
@@ -2067,11 +2091,11 @@ func extractResponsesOutput(in map[string]any) (text string, toolCalls []any) {
 	if text == "" && len(parts) > 0 {
 		text = strings.Join(parts, "")
 	}
-	// 仅有 reasoning 无 message 时，把 summary 作为可见文本，避免空 content
-	if text == "" && len(thinkingParts) > 0 {
-		text = strings.Join(thinkingParts, "")
+	// 仅有 reasoning、没有正文也没有工具调用时，把它作为可见文本，避免空 content
+	if text == "" && len(toolCalls) == 0 {
+		text = reasoning
 	}
-	return text, toolCalls
+	return text, reasoning, toolCalls
 }
 
 func responsesFinishReason(in map[string]any, hasToolCalls bool) string {

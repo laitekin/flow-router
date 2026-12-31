@@ -61,7 +61,13 @@ func AnthropicToOpenAIRequest(body []byte, model string, stream bool) ([]byte, e
 		switch role {
 		case "user":
 			// 可能含 tool_result：拆成 chat 的 tool 消息，避免把 tool_result 当 user content 原样塞入。
-			text, toolResults := splitAnthropicUserContent(content)
+			text, toolResults, toolImages := splitAnthropicUserContent(content)
+			// 工具结果必须紧跟 tool_calls，同一条里的文本（如 Claude Code 的提醒）排在后面，
+			// 否则上游报 insufficient tool messages
+			messages = append(messages, toolResults...)
+			if len(toolImages) > 0 {
+				messages = append(messages, map[string]any{"role": "user", "content": toolImages})
+			}
 			userContent := anthropicUserContentWithoutToolResults(content)
 			if userContent != nil {
 				messages = append(messages, map[string]any{
@@ -80,9 +86,6 @@ func AnthropicToOpenAIRequest(body []byte, model string, stream bool) ([]byte, e
 					"content": "",
 				})
 			}
-			for _, tr := range toolResults {
-				messages = append(messages, tr)
-			}
 		case "assistant":
 			text, toolCalls := anthropicContentToOpenAI(content)
 			m := map[string]any{
@@ -95,9 +98,13 @@ func AnthropicToOpenAIRequest(body []byte, model string, stream bool) ([]byte, e
 					m["content"] = nil
 				}
 			}
+			if thinking := anthropicThinkingText(content); thinking != "" {
+				m["reasoning_content"] = thinking
+			}
 			messages = append(messages, m)
 		}
 	}
+	finishReasoningPassback(messages, model)
 	out["messages"] = messages
 
 	if tools, ok := in["tools"].([]any); ok && len(tools) > 0 {
@@ -122,11 +129,10 @@ func AnthropicToOpenAIRequest(body []byte, model string, stream bool) ([]byte, e
 		out["tool_choice"] = convertToolChoiceAnthropicToOpenAI(tc)
 	}
 
-	// thinking → reasoning_effort
-	if thinking, ok := in["thinking"].(map[string]any); ok {
-		if typ, _ := thinking["type"].(string); typ == "enabled" {
-			budget, _ := asInt(thinking["budget_tokens"])
-			out["reasoning_effort"] = budgetToEffort(budget)
+	// thinking / output_config.effort → reasoning_effort；明确关闭思考时不带档位
+	if thinking, _ := in["thinking"].(map[string]any); thinking["type"] != "disabled" {
+		if effort := anthropicReasoningEffort(in); effort != "" {
+			out["reasoning_effort"] = effort
 		}
 	}
 
@@ -173,19 +179,7 @@ func OpenAIToAnthropicResponse(body []byte, model string) ([]byte, error) {
 			}
 		}
 	}
-	usage := map[string]any{}
-	if u, ok := in["usage"].(map[string]any); ok {
-		inTok, _ := asInt(u["prompt_tokens"])
-		outTok, _ := asInt(u["completion_tokens"])
-		usage["input_tokens"] = inTok
-		usage["output_tokens"] = outTok
-		if v, ok := asInt(u["cache_creation_input_tokens"]); ok {
-			usage["cache_creation_input_tokens"] = v
-		}
-		if v, ok := asInt(u["cache_read_input_tokens"]); ok {
-			usage["cache_read_input_tokens"] = v
-		}
-	}
+	chatUsage, _ := in["usage"].(map[string]any)
 	out := map[string]any{
 		"id":          id,
 		"type":        "message",
@@ -193,7 +187,7 @@ func OpenAIToAnthropicResponse(body []byte, model string) ([]byte, error) {
 		"model":       model,
 		"content":     content,
 		"stop_reason": stopReason,
-		"usage":       usage,
+		"usage":       chatUsageToAnthropic(chatUsage),
 	}
 	return json.Marshal(out)
 }
@@ -321,10 +315,12 @@ func anthropicUserContentWithoutToolResults(content any) any {
 	}
 }
 
-func splitAnthropicUserContent(content any) (text string, toolMsgs []any) {
+// splitAnthropicUserContent 拆出文本、tool 消息和工具返回的图片。
+// chat 的 tool 消息只能放文本，图片由调用方另放一条 user 消息。
+func splitAnthropicUserContent(content any) (text string, toolMsgs, toolImages []any) {
 	arr, ok := content.([]any)
 	if !ok {
-		return contentToPlainText(content), nil
+		return contentToPlainText(content), nil, nil
 	}
 	var texts []string
 	for _, p := range arr {
@@ -339,19 +335,23 @@ func splitAnthropicUserContent(content any) (text string, toolMsgs []any) {
 			}
 		case "tool_result":
 			id, _ := pm["tool_use_id"].(string)
-			c := contentToPlainText(pm["content"])
+			c, images := anthropicToolResultToOutput(pm["content"])
 			toolMsgs = append(toolMsgs, map[string]any{
 				"role":         "tool",
 				"tool_call_id": id,
 				"content":      c,
 			})
+			toolImages = append(toolImages, responsesImagesToChat(images)...)
 		}
 	}
-	return strings.Join(texts, ""), toolMsgs
+	return strings.Join(texts, ""), toolMsgs, toolImages
 }
 
 func openAIMessageToAnthropicBlocks(msg map[string]any) []any {
 	blocks := make([]any, 0)
+	if thinking, ok := msg["reasoning_content"].(string); ok && thinking != "" {
+		blocks = append(blocks, map[string]any{"type": "thinking", "thinking": thinking, "signature": ""})
+	}
 	if c, ok := msg["content"].(string); ok && c != "" {
 		blocks = append(blocks, map[string]any{"type": "text", "text": c})
 	} else if arr, ok := msg["content"].([]any); ok {
@@ -430,6 +430,24 @@ func convertToolChoiceAnthropicToOpenAI(tc any) any {
 	default:
 		return "auto"
 	}
+}
+
+// anthropicReasoningEffort 取 Messages 请求的思考档位：output_config.effort 优先
+// （Claude Code 用 adaptive 思考时只带它），否则由 thinking.budget_tokens 推算；没有则返回空。
+func anthropicReasoningEffort(in map[string]any) string {
+	if oc, ok := in["output_config"].(map[string]any); ok {
+		if effort, ok := oc["effort"].(string); ok && strings.TrimSpace(effort) != "" {
+			if effort == "max" {
+				return "xhigh"
+			}
+			return effort
+		}
+	}
+	if thinking, ok := in["thinking"].(map[string]any); ok && thinking["type"] == "enabled" {
+		budget, _ := asInt(thinking["budget_tokens"])
+		return budgetToEffort(budget)
+	}
+	return ""
 }
 
 func budgetToEffort(budget int) string {

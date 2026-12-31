@@ -467,6 +467,43 @@ func TestForwardStream_AnthropicToOpenAIConvert(t *testing.T) {
 	}
 }
 
+func TestForwardStream_ChatToMessagesKeepsThinkingAndUsage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, data := range []string{
+			`{"id":"c1","choices":[{"delta":{"reasoning_content":"why"}}]}`,
+			`{"id":"c1","choices":[{"delta":{"content":"Z"}}]}`,
+			`{"id":"c1","choices":[{"delta":{},"finish_reason":"stop"}]}`,
+			`{"id":"c1","choices":[],"usage":{"prompt_tokens":100,"completion_tokens":20,"prompt_cache_hit_tokens":80}}`,
+			`[DONE]`,
+		} {
+			_, _ = io.WriteString(w, "data: "+data+"\n\n")
+		}
+	}))
+	defer upstream.Close()
+
+	rec := &flushRecorder{ResponseRecorder: httptest.NewRecorder()}
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	res := (&Service{}).forwardStream(
+		c.Request.Context(), c, &upstreamTarget{BaseURL: upstream.URL, APIKey: "k"}, "/v1/chat/completions", http.MethodPost,
+		nil, []byte(`{}`), protocol.KindAnthropic, protocol.KindOpenAIChat, "deepseek-v4.1-flash", true, 0,
+	)
+	if res.Err != nil || res.StreamErr != nil || !res.DownstreamComplete {
+		t.Fatalf("result=%+v", res)
+	}
+	out := rec.Body.String()
+	for _, want := range []string{`"thinking":"why"`, `"text":"Z"`, `"cache_read_input_tokens":80`, `"input_tokens":20`, `"output_tokens":20`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %s: %s", want, out)
+		}
+	}
+	if strings.Count(out, "event: message_stop") != 1 {
+		t.Fatalf("message_stop count: %s", out)
+	}
+}
+
 func TestStreamKeepaliveFrame(t *testing.T) {
 	if got := string((&Runtime{Service: &Service{}}).streamKeepaliveFrame(protocol.KindOpenAIChat)); got != ":\n\n" {
 		t.Fatalf("openai keepalive=%q", got)

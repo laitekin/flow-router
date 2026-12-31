@@ -28,6 +28,7 @@ type AnthropicToOpenAIStream struct {
 	toolIndex map[int]int
 	nextTool  int
 	finish    any
+	usage     map[string]any
 }
 
 func NewAnthropicToOpenAIStream(model string) *AnthropicToOpenAIStream {
@@ -65,6 +66,7 @@ func (s *AnthropicToOpenAIStream) Feed(eventName, data string) [][]byte {
 			if m, ok := msg["model"].(string); ok && m != "" {
 				s.Model = m
 			}
+			s.mergeUsage(msg["usage"])
 		}
 		if !s.RoleSent {
 			s.RoleSent = true
@@ -166,37 +168,30 @@ func (s *AnthropicToOpenAIStream) Feed(eventName, data string) [][]byte {
 				s.finish = finish
 			}
 		}
-		usageDelta := map[string]any{}
-		if u, ok := payload["usage"].(map[string]any); ok {
-			if v, ok := asInt(u["output_tokens"]); ok {
-				usageDelta["completion_tokens"] = v
-			}
-			if v, ok := asInt(u["input_tokens"]); ok {
-				usageDelta["prompt_tokens"] = v
-			}
+		s.mergeUsage(payload["usage"])
+		var usage map[string]any
+		if len(s.usage) > 0 {
+			usage = anthropicUsageToChat(s.usage)
 		}
-		chunkMap := map[string]any{
-			"id":      s.MsgID,
-			"object":  "chat.completion.chunk",
-			"created": 0,
-			"model":   s.Model,
-			"choices": []any{
-				map[string]any{
-					"index":         0,
-					"delta":         map[string]any{},
-					"finish_reason": finish,
-				},
-			},
-		}
-		if len(usageDelta) > 0 {
-			chunkMap["usage"] = usageDelta
-		}
-		raw, _ := json.Marshal(chunkMap)
-		out = append(out, openAISSEFrame(raw))
+		out = append(out, openAISSEFrame(openaiFinishChunk(s.MsgID, s.Model, finish, usage)))
 	case "message_stop", "error":
 		// message_stop: Close 负责 [DONE]
 	}
 	return out
+}
+
+// mergeUsage 累积用量：输入和缓存通常只在 message_start 里，输出在 message_delta 里。
+// 后到的 0 不覆盖已有的值。
+func (s *AnthropicToOpenAIStream) mergeUsage(raw any) {
+	u, _ := raw.(map[string]any)
+	for _, key := range []string{"input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"} {
+		if v, ok := asInt(u[key]); ok && (v > 0 || s.usage[key] == nil) {
+			if s.usage == nil {
+				s.usage = map[string]any{}
+			}
+			s.usage[key] = v
+		}
+	}
 }
 
 // Close 结束流并输出 [DONE]（仅一次）。
@@ -218,9 +213,12 @@ type OpenAIToAnthropicStream struct {
 	done    bool
 
 	// 当前内容块
-	textOpen     bool
-	textIndex    int
-	nextBlockIdx int
+	textOpen      bool
+	textIndex     int
+	thinkingOpen  bool
+	thinkingIndex int
+	nextBlockIdx  int
+	usage         map[string]any
 	// chat tool index → anthropic content block index
 	toolBlockIdx map[int]int
 	toolOpened   map[int]bool
@@ -279,6 +277,10 @@ func (s *OpenAIToAnthropicStream) FeedData(data string) [][]byte {
 	if m, ok := payload["model"].(string); ok && m != "" {
 		s.Model = m
 	}
+	// 用量常在最后一个 choices 为空的 chunk 里，要在下面的提前返回之前取
+	if u, ok := payload["usage"].(map[string]any); ok {
+		s.usage = u
+	}
 	choices, _ := payload["choices"].([]any)
 	if len(choices) == 0 {
 		return out
@@ -294,9 +296,36 @@ func (s *OpenAIToAnthropicStream) FeedData(data string) [][]byte {
 	if delta == nil {
 		return out
 	}
+	// reasoning_content → thinking 块。客户端下一轮要把它带回来，丢了历史思考就断了
+	if thinking, ok := delta["reasoning_content"].(string); ok && thinking != "" {
+		if !s.thinkingOpen {
+			out = append(out, s.closeTextBlocks()...)
+			s.thinkingIndex = s.nextBlockIdx
+			s.nextBlockIdx++
+			s.thinkingOpen = true
+			out = append(out, encodeSSEFrame("content_block_start", map[string]any{
+				"type":  "content_block_start",
+				"index": s.thinkingIndex,
+				"content_block": map[string]any{
+					"type":      "thinking",
+					"thinking":  "",
+					"signature": "",
+				},
+			}))
+		}
+		out = append(out, encodeSSEFrame("content_block_delta", map[string]any{
+			"type":  "content_block_delta",
+			"index": s.thinkingIndex,
+			"delta": map[string]any{
+				"type":     "thinking_delta",
+				"thinking": thinking,
+			},
+		}))
+	}
 	// text
 	if text, ok := delta["content"].(string); ok && text != "" {
 		if !s.textOpen {
+			out = append(out, s.closeTextBlocks()...)
 			s.textIndex = s.nextBlockIdx
 			s.nextBlockIdx++
 			s.textOpen = true
@@ -320,7 +349,7 @@ func (s *OpenAIToAnthropicStream) FeedData(data string) [][]byte {
 	}
 	// tool_calls
 	if tcs, ok := delta["tool_calls"].([]any); ok {
-		// 新 tool 前关闭 text block
+		// 新 tool 前关闭 thinking / text block
 		for _, raw := range tcs {
 			tc, _ := raw.(map[string]any)
 			if tc == nil {
@@ -328,13 +357,7 @@ func (s *OpenAIToAnthropicStream) FeedData(data string) [][]byte {
 			}
 			tIdx, _ := asInt(tc["index"])
 			if !s.toolOpened[tIdx] {
-				if s.textOpen {
-					out = append(out, encodeSSEFrame("content_block_stop", map[string]any{
-						"type":  "content_block_stop",
-						"index": s.textIndex,
-					}))
-					s.textOpen = false
-				}
+				out = append(out, s.closeTextBlocks()...)
 				bIdx := s.nextBlockIdx
 				s.nextBlockIdx++
 				s.toolBlockIdx[tIdx] = bIdx
@@ -374,6 +397,22 @@ func (s *OpenAIToAnthropicStream) FeedData(data string) [][]byte {
 	return out
 }
 
+// closeTextBlocks 关闭当前打开的 thinking / text 块（同一时刻最多一个）。
+func (s *OpenAIToAnthropicStream) closeTextBlocks() [][]byte {
+	index := s.textIndex
+	switch {
+	case s.thinkingOpen:
+		index = s.thinkingIndex
+	case !s.textOpen:
+		return nil
+	}
+	s.thinkingOpen, s.textOpen = false, false
+	return [][]byte{encodeSSEFrame("content_block_stop", map[string]any{
+		"type":  "content_block_stop",
+		"index": index,
+	})}
+}
+
 // Close 写出 stop 系列事件。
 func (s *OpenAIToAnthropicStream) Close() [][]byte {
 	if s == nil || s.done {
@@ -384,13 +423,7 @@ func (s *OpenAIToAnthropicStream) Close() [][]byte {
 		out = append(out, s.EnsureStarted()...)
 	}
 	s.done = true
-	if s.textOpen {
-		out = append(out, encodeSSEFrame("content_block_stop", map[string]any{
-			"type":  "content_block_stop",
-			"index": s.textIndex,
-		}))
-		s.textOpen = false
-	}
+	out = append(out, s.closeTextBlocks()...)
 	for tIdx, bIdx := range s.toolBlockIdx {
 		if s.toolOpened[tIdx] {
 			out = append(out, encodeSSEFrame("content_block_stop", map[string]any{
@@ -418,7 +451,7 @@ func (s *OpenAIToAnthropicStream) Close() [][]byte {
 			"stop_reason":   mapFinishReasonToAnthropic(s.Finish),
 			"stop_sequence": nil,
 		},
-		"usage": map[string]any{"output_tokens": 0},
+		"usage": chatUsageToAnthropic(s.usage),
 	}))
 	out = append(out, encodeSSEFrame("message_stop", map[string]any{"type": "message_stop"}))
 	return out

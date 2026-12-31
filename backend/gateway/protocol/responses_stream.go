@@ -213,8 +213,9 @@ func (s *ResponsesToAnthropicStream) handleOutputItemAdded(payload map[string]an
 			"type":  "content_block_start",
 			"index": idx,
 			"content_block": map[string]any{
-				"type":     "thinking",
-				"thinking": "",
+				"type":      "thinking",
+				"thinking":  "",
+				"signature": "",
 			},
 		}))
 		return frames
@@ -342,8 +343,9 @@ func (s *ResponsesToAnthropicStream) handleReasoningDelta(payload map[string]any
 				"type":  "content_block_start",
 				"index": idx,
 				"content_block": map[string]any{
-					"type":     "thinking",
-					"thinking": "",
+					"type":      "thinking",
+					"thinking":  "",
+					"signature": "",
 				},
 			}))
 			blockIdx = idx
@@ -702,6 +704,8 @@ type ResponsesToOpenAIStream struct {
 	toolAnnounced map[string]bool
 	nextTool      int
 	finish        string
+	reasoningSent bool
+	usage         map[string]any
 }
 
 func NewResponsesToOpenAIStream(model string) *ResponsesToOpenAIStream {
@@ -752,6 +756,13 @@ func (s *ResponsesToOpenAIStream) Feed(eventName, data string) [][]byte {
 		frames = append(frames, s.ensureRole()...)
 		frames = append(frames, openAISSEFrame(openaiChunk(s.MsgID, s.Model, map[string]any{"content": delta}, nil)))
 		return frames
+	case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
+		delta, _ := payload["delta"].(string)
+		if delta == "" {
+			return nil
+		}
+		s.reasoningSent = true
+		return append(s.ensureRole(), openAISSEFrame(openaiChunk(s.MsgID, s.Model, map[string]any{"reasoning_content": delta}, nil)))
 	case "response.output_item.added":
 		item, _ := payload["item"].(map[string]any)
 		if item == nil {
@@ -974,6 +985,9 @@ func (s *ResponsesToOpenAIStream) handleCompleted(payload map[string]any) [][]by
 		if id, ok := resp["id"].(string); ok && id != "" {
 			s.MsgID = id
 		}
+		if u, ok := resp["usage"].(map[string]any); ok {
+			s.usage = responsesUsageToChat(u)
+		}
 		if !s.textSent && s.nextTool == 0 && !s.hasTool {
 			// 尝试用缓冲路径拼一帧完整 chunk（通过 extract）
 			if chat, err := responsesObjectToOpenAIChat(resp, s.Model); err == nil {
@@ -999,7 +1013,7 @@ func (s *ResponsesToOpenAIStream) handleCompleted(payload map[string]any) [][]by
 	s.done = true
 	var frames [][]byte
 	frames = append(frames, s.ensureRole()...)
-	frames = append(frames, openAISSEFrame(openaiChunk(s.MsgID, s.Model, map[string]any{}, s.finish)))
+	frames = append(frames, openAISSEFrame(openaiFinishChunk(s.MsgID, s.Model, s.finish, s.usage)))
 	frames = append(frames, []byte("data: [DONE]\n\n"))
 	return frames
 }
@@ -1018,6 +1032,9 @@ func (s *ResponsesToOpenAIStream) emitChatMessageAsChunks(m map[string]any) [][]
 	msg, _ := ch["message"].(map[string]any)
 	if msg == nil {
 		return frames
+	}
+	if reasoning, ok := msg["reasoning_content"].(string); ok && !s.reasoningSent {
+		frames = append(frames, openAISSEFrame(openaiChunk(s.MsgID, s.Model, map[string]any{"reasoning_content": reasoning}, nil)))
 	}
 	if text, ok := msg["content"].(string); ok && text != "" {
 		frames = append(frames, openAISSEFrame(openaiChunk(s.MsgID, s.Model, map[string]any{"content": text}, nil)))
@@ -1054,6 +1071,6 @@ func (s *ResponsesToOpenAIStream) emitChatMessageAsChunks(m map[string]any) [][]
 		}
 	}
 	s.finish = finish
-	frames = append(frames, openAISSEFrame(openaiChunk(s.MsgID, s.Model, map[string]any{}, finish)))
+	frames = append(frames, openAISSEFrame(openaiFinishChunk(s.MsgID, s.Model, finish, s.usage)))
 	return frames
 }

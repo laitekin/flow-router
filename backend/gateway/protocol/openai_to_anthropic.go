@@ -4,6 +4,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -61,6 +64,10 @@ func OpenAIToAnthropicRequest(body []byte, model string, stream bool) ([]byte, e
 			})
 		case "assistant":
 			blocks := contentToAnthropicBlocks(msg["content"])
+			// 只有工具调用时 content 为空，Claude 不接受空文本块
+			if calls, _ := msg["tool_calls"].([]any); len(calls) > 0 && contentToPlainText(msg["content"]) == "" {
+				blocks = slices.DeleteFunc(blocks, func(b any) bool { return b.(map[string]any)["type"] == "text" })
+			}
 			// tool_calls → tool_use blocks
 			if tcs, ok := msg["tool_calls"].([]any); ok {
 				for _, tc := range tcs {
@@ -160,13 +167,8 @@ func OpenAIToAnthropicRequest(body []byte, model string, stream bool) ([]byte, e
 		out["tool_choice"] = convertToolChoiceOpenAIToAnthropic(tc)
 	}
 
-	// reasoning_effort → thinking (best effort)
-	if effort, ok := in["reasoning_effort"].(string); ok && effort != "" {
-		out["thinking"] = map[string]any{
-			"type":          "enabled",
-			"budget_tokens": effortToBudget(effort),
-		}
-	}
+	effort, _ := in["reasoning_effort"].(string)
+	applyClaudeThinking(out, model, strings.ToLower(strings.TrimSpace(effort)))
 
 	return json.Marshal(out)
 }
@@ -199,20 +201,12 @@ func AnthropicToOpenAIResponse(body []byte, model string) ([]byte, error) {
 			msg["content"] = nil
 		}
 	}
+	if thinking := anthropicThinkingText(in["content"]); thinking != "" {
+		msg["reasoning_content"] = thinking
+	}
 	usage := map[string]any{}
 	if u, ok := in["usage"].(map[string]any); ok {
-		inTok, _ := asInt(u["input_tokens"])
-		outTok, _ := asInt(u["output_tokens"])
-		usage["prompt_tokens"] = inTok
-		usage["completion_tokens"] = outTok
-		usage["total_tokens"] = inTok + outTok
-		// 保留 cache 扩展
-		if v, ok := asInt(u["cache_creation_input_tokens"]); ok {
-			usage["cache_creation_input_tokens"] = v
-		}
-		if v, ok := asInt(u["cache_read_input_tokens"]); ok {
-			usage["cache_read_input_tokens"] = v
-		}
+		usage = anthropicUsageToChat(u)
 	}
 	if model == "" {
 		if m, ok := in["model"].(string); ok {
@@ -262,6 +256,19 @@ func openaiChunk(id, model string, delta map[string]any, finish any) []byte {
 		},
 	}
 	raw, _ := json.Marshal(m)
+	return raw
+}
+
+// openaiFinishChunk 是带 finish_reason 的收尾 chunk，有用量时一并带上。
+func openaiFinishChunk(id, model string, finish any, usage map[string]any) []byte {
+	raw := openaiChunk(id, model, map[string]any{}, finish)
+	if len(usage) == 0 {
+		return raw
+	}
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	m["usage"] = usage
+	raw, _ = json.Marshal(m)
 	return raw
 }
 
@@ -437,6 +444,59 @@ func convertToolChoiceOpenAIToAnthropic(tc any) any {
 	return map[string]any{"type": "auto"}
 }
 
+var claudeVersionPattern = regexp.MustCompile(`claude-(?:opus|sonnet|haiku|fable|mythos)-(\d+)(?:[-.](\d{1,2}))?(?:\D|$)`)
+
+// claudeVersion 从模型名取版本号（主版本*100+次版本，如 claude-opus-4-7 → 407）；认不出返回 0。
+func claudeVersion(model string) int {
+	m := claudeVersionPattern.FindStringSubmatch(strings.ToLower(model))
+	if m == nil {
+		return 0
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	return major*100 + minor
+}
+
+// applyClaudeThinking 把 reasoning_effort 换成该 Claude 版本接受的思考参数：
+//   - 4.7 起不接受 budget_tokens 和采样参数，只能用 adaptive + output_config.effort；
+//   - 4.6 两种都行，用 adaptive，但没有 xhigh；
+//   - 更早的用 budget_tokens，它必须小于 max_tokens，且不能同时带采样参数。
+func applyClaudeThinking(out map[string]any, model, effort string) {
+	version := claudeVersion(model)
+	if version >= 407 {
+		delete(out, "temperature")
+		delete(out, "top_p")
+	}
+	if effort == "" {
+		return
+	}
+	if version >= 406 {
+		if effort != "none" { // 新模型不一定能关掉思考，none 只降到最低档
+			out["thinking"] = map[string]any{"type": "adaptive"}
+		}
+		switch {
+		case effort == "none" || effort == "minimal":
+			effort = "low"
+		case effort == "xhigh" && version == 406:
+			effort = "high"
+		}
+		out["output_config"] = map[string]any{"effort": effort}
+		return
+	}
+	if effort == "none" {
+		return
+	}
+	budget := effortToBudget(effort)
+	out["thinking"] = map[string]any{"type": "enabled", "budget_tokens": budget}
+	if maxTokens, _ := asInt(out["max_tokens"]); maxTokens <= budget {
+		out["max_tokens"] = budget + 1000
+	}
+	if LooksLikeClaudeModel(model) {
+		delete(out, "temperature")
+		delete(out, "top_p")
+	}
+}
+
 func effortToBudget(effort string) int {
 	switch strings.ToLower(strings.TrimSpace(effort)) {
 	case "low", "minimal":
@@ -444,7 +504,8 @@ func effortToBudget(effort string) int {
 	case "medium":
 		return 8192
 	case "high", "xhigh", "max":
-		return 32000
+		// 加上正文余量后不能超过老模型 32000 的输出上限
+		return 24000
 	default:
 		return 8192
 	}
