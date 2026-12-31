@@ -176,19 +176,7 @@ func OpenAIToAnthropicResponse(body []byte, model string) ([]byte, error) {
 			}
 		}
 	}
-	usage := map[string]any{}
-	if u, ok := in["usage"].(map[string]any); ok {
-		inTok, _ := asInt(u["prompt_tokens"])
-		outTok, _ := asInt(u["completion_tokens"])
-		usage["input_tokens"] = inTok
-		usage["output_tokens"] = outTok
-		if v, ok := asInt(u["cache_creation_input_tokens"]); ok {
-			usage["cache_creation_input_tokens"] = v
-		}
-		if v, ok := asInt(u["cache_read_input_tokens"]); ok {
-			usage["cache_read_input_tokens"] = v
-		}
-	}
+	chatUsage, _ := in["usage"].(map[string]any)
 	out := map[string]any{
 		"id":          id,
 		"type":        "message",
@@ -196,7 +184,7 @@ func OpenAIToAnthropicResponse(body []byte, model string) ([]byte, error) {
 		"model":       model,
 		"content":     content,
 		"stop_reason": stopReason,
-		"usage":       usage,
+		"usage":       chatUsageToAnthropic(chatUsage),
 	}
 	return json.Marshal(out)
 }

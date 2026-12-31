@@ -223,6 +223,7 @@ type OpenAIToAnthropicStream struct {
 	thinkingOpen  bool
 	thinkingIndex int
 	nextBlockIdx  int
+	usage         map[string]any
 	// chat tool index → anthropic content block index
 	toolBlockIdx map[int]int
 	toolOpened   map[int]bool
@@ -280,6 +281,10 @@ func (s *OpenAIToAnthropicStream) FeedData(data string) [][]byte {
 	}
 	if m, ok := payload["model"].(string); ok && m != "" {
 		s.Model = m
+	}
+	// 用量常在最后一个 choices 为空的 chunk 里，要在下面的提前返回之前取
+	if u, ok := payload["usage"].(map[string]any); ok {
+		s.usage = u
 	}
 	choices, _ := payload["choices"].([]any)
 	if len(choices) == 0 {
@@ -451,7 +456,7 @@ func (s *OpenAIToAnthropicStream) Close() [][]byte {
 			"stop_reason":   mapFinishReasonToAnthropic(s.Finish),
 			"stop_sequence": nil,
 		},
-		"usage": map[string]any{"output_tokens": 0},
+		"usage": chatUsageToAnthropic(s.usage),
 	}))
 	out = append(out, encodeSSEFrame("message_stop", map[string]any{"type": "message_stop"}))
 	return out

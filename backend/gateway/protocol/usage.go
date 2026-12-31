@@ -48,3 +48,21 @@ func chatUsageToResponses(u map[string]any) map[string]any {
 	}
 	return usage
 }
+
+// chatUsageToAnthropic 把 Chat Completions 的 usage 换成 Messages 的写法，流式和非流式共用。
+//
+// 下游同样按它计费。Messages 的 input_tokens 不含缓存，要从 Chat 的总数里减掉。
+func chatUsageToAnthropic(u map[string]any) map[string]any {
+	r := chatUsageToResponses(u)
+	input, _ := asInt(r["input_tokens"])
+	output, _ := asInt(r["output_tokens"])
+	created, _ := asInt(r["cache_creation_input_tokens"])
+	details, _ := r["input_tokens_details"].(map[string]any)
+	cached, _ := asInt(details["cached_tokens"])
+	return map[string]any{
+		"input_tokens":                max(0, input-cached-created),
+		"output_tokens":               output,
+		"cache_read_input_tokens":     cached,
+		"cache_creation_input_tokens": created,
+	}
+}
