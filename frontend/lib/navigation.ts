@@ -2,14 +2,14 @@
 
 export type NavIcon =
   | "dashboard" | "dispatch" | "channels" | "rates" | "providers"
-  | "recharge" | "switchboard" | "groups" | "usage" | "prices" | "plugins" | "store" | "users" | "alerts" | "settings"
+  | "recharge" | "switchboard" | "groups" | "usage" | "prices" | "plugins" | "store" | "users" | "refund" | "alerts" | "settings"
 
 export interface NavItem {
   to: string
   label: string
   description: string
   icon: NavIcon
-  badge?: "channelAlerts"
+  badge?: "channelAlerts" | "cacheWrites"
 }
 
 export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -44,6 +44,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: "/sub2api", label: "商品与价格", description: "你的 sub2api 在卖哪些模型、什么价格", icon: "store" },
       { to: "/sub2api/users", label: "用户管理", description: "你的 sub2api 的用户、余额和权限", icon: "users" },
+      { to: "/sub2api/cache-writes", label: "大缓存写", description: "上游换号池时，哪些用户被多扣了钱、该补多少", icon: "refund", badge: "cacheWrites" },
     ],
   },
   {

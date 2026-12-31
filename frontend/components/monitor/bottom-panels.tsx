@@ -68,6 +68,7 @@ const eventMeta: Record<NotificationEvent, { icon: LucideIcon; cls: string }> = 
   subscription_weekly_remaining_low: { icon: AlertTriangle, cls: "text-warning" },
   subscription_monthly_remaining_low: { icon: AlertTriangle, cls: "text-warning" },
   subscription_expiring: { icon: Clock3, cls: "text-warning" },
+  cache_write: { icon: AlertTriangle, cls: "text-warning" },
 }
 
 const FEED_PREVIEW_SIZE = 6

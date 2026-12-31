@@ -82,3 +82,14 @@ test("a damaged record is ignored", () => {
   assert.deepEqual(parseSeen(null), {})
   assert.deepEqual(parseSeen('{"a":{"rank":1,"at":2},"b":null}'), { a: { rank: 1, at: 2 } })
 })
+
+test("cache rewrites come first and pop up again only for a new one", () => {
+  const summary = { count: 2, users: 1, amount: 12.69, latest_id: 7 }
+  const list = (latest_id: number) => collectWebAlerts([channel({ last_balance: 0 })], [status({ level: "exhausted" })], NOW, { ...summary, latest_id })
+  const [first] = list(7)
+  assert.deepEqual([first.title, first.detail, first.action.to], ["2 笔大缓存写待处理", "涉及 1 个用户，建议共补 $12.69", "/sub2api/cache-writes"])
+  const seen = markSeen([first], {}, NOW)
+  assert.ok(!pendingAlerts(list(7), seen, NOW).pending.some((a) => a.id.startsWith("cache-writes")))
+  assert.ok(pendingAlerts(list(8), seen, NOW).pending.some((a) => a.id === "cache-writes:8"))
+  assert.equal(collectWebAlerts([], [], NOW, { ...summary, count: 0 }).length, 0)
+})
