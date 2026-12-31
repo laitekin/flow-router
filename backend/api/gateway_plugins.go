@@ -2,81 +2,155 @@ package api
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/bejix/upstream-ops/backend/gateway/plugin"
-	"github.com/bejix/upstream-ops/backend/storage"
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
-func listGatewayPlugins(c *gin.Context, d *Deps) {
+// 上传的代码能看到请求内容，也能联网，所以装卸代码要求开启后台登录：
+// 没开登录时整个管理接口都不鉴权，等于谁都能上传。
+var errPluginNeedsAuth = errors.New("上传插件前请先开启后台登录（AUTH_ENABLED=true）")
+
+func registerGatewayPlugins(gp *gin.RouterGroup, d *Deps) {
 	if d.Gateway.Plugins == nil {
-		fail(c, http.StatusServiceUnavailable, errors.New("插件不可用"))
 		return
 	}
+	pg := gp.Group("/plugins")
+	pg.GET("", func(c *gin.Context) { listGatewayPlugins(c, d) })
+	pg.GET("/guide", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"text": plugin.Guide}) })
+	pg.PUT("/:id", func(c *gin.Context) { saveGatewayPlugin(c, d) })
+	pg.GET("/:id/revisions", func(c *gin.Context) { listGatewayPluginRevisions(c, d) })
+	pg.GET("/:id/revisions/:revision", func(c *gin.Context) { getGatewayPluginRevision(c, d) })
+
+	code := pg.Group("", func(c *gin.Context) {
+		if d.Runtime == nil || d.Runtime.CurrentAuth() == nil {
+			fail(c, http.StatusForbidden, errPluginNeedsAuth)
+			c.Abort()
+		}
+	})
+	code.POST("/check", func(c *gin.Context) { checkGatewayPlugin(c, d) })
+	code.POST("", func(c *gin.Context) { installGatewayPlugin(c, d) })
+	code.POST("/:id/revisions/:revision/activate", func(c *gin.Context) { activateGatewayPluginRevision(c, d) })
+	code.DELETE("/:id", func(c *gin.Context) { deleteGatewayPlugin(c, d) })
+}
+
+func failPlugin(c *gin.Context, err error) {
+	var invalid *plugin.InvalidError
+	switch {
+	case errors.Is(err, plugin.ErrNotFound):
+		fail(c, http.StatusNotFound, err)
+	case errors.As(err, &invalid), errors.Is(err, plugin.ErrBuiltin):
+		fail(c, http.StatusBadRequest, err)
+	default:
+		fail(c, http.StatusInternalServerError, err)
+	}
+}
+
+func listGatewayPlugins(c *gin.Context, d *Deps) {
 	items, err := d.Gateway.Plugins.List()
 	if err != nil {
-		fail(c, http.StatusInternalServerError, err)
+		failPlugin(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
-// saveGatewayPlugin 整体写入开关与绑定的上游。
+// saveGatewayPlugin 写入开关和范围；带 config 时一并更新配置。
 func saveGatewayPlugin(c *gin.Context, d *Deps) {
-	if d.Gateway.Plugins == nil {
-		fail(c, http.StatusServiceUnavailable, errors.New("插件不可用"))
-		return
-	}
 	var in struct {
-		Enabled *bool           `json:"enabled" binding:"required"`
-		Targets []plugin.Target `json:"targets"`
+		Enabled  *bool            `json:"enabled" binding:"required"`
+		Bindings []plugin.Binding `json:"bindings"`
+		Config   map[string]any   `json:"config"`
 	}
 	if err := c.ShouldBindJSON(&in); err != nil {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
-	// 停用时不校验：绑定的上游已被删除也必须能关掉
-	if *in.Enabled {
-		for _, target := range in.Targets {
-			if err := checkPluginTarget(d, target); err != nil {
-				status := http.StatusInternalServerError
-				if errors.Is(err, errUnknownPluginTarget) {
-					status = http.StatusBadRequest
-				}
-				fail(c, status, err)
-				return
-			}
-		}
+	if err := d.Gateway.Plugins.Save(c.Param("id"), plugin.Settings{Enabled: *in.Enabled, Bindings: in.Bindings, Config: in.Config}); err != nil {
+		failPlugin(c, err)
+		return
 	}
-	switch err := d.Gateway.Plugins.Save(c.Param("id"), *in.Enabled, in.Targets); {
-	case errors.Is(err, plugin.ErrNotFound):
-		fail(c, http.StatusNotFound, err)
-	case errors.Is(err, plugin.ErrNoTargets):
-		fail(c, http.StatusBadRequest, err)
-	case err != nil:
-		fail(c, http.StatusInternalServerError, err)
-	default:
-		listGatewayPlugins(c, d)
-	}
+	listGatewayPlugins(c, d)
 }
 
-var errUnknownPluginTarget = errors.New("上游不存在")
+func pluginSource(c *gin.Context) (string, bool) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4*plugin.ScriptMaxBytes)
+	var in struct {
+		Source string `json:"source" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return "", false
+	}
+	return in.Source, true
+}
 
-func checkPluginTarget(d *Deps, target plugin.Target) error {
-	var err error
-	switch target.SourceKind {
-	case storage.GatewayRouteSourceMonitor:
-		_, err = d.Gateway.Channels.FindByID(target.SourceID)
-	case storage.GatewayRouteSourceProvider:
-		_, err = d.Gateway.Providers.FindByID(target.SourceID)
-	default:
-		err = gorm.ErrRecordNotFound
+func checkGatewayPlugin(c *gin.Context, d *Deps) {
+	source, ok := pluginSource(c)
+	if !ok {
+		return
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return fmt.Errorf("%w：%s #%d", errUnknownPluginTarget, target.SourceKind, target.SourceID)
+	result, err := d.Gateway.Plugins.Check(source)
+	if err != nil {
+		failPlugin(c, err)
+		return
 	}
-	return err
+	c.JSON(http.StatusOK, result)
+}
+
+func installGatewayPlugin(c *gin.Context, d *Deps) {
+	source, ok := pluginSource(c)
+	if !ok {
+		return
+	}
+	if _, err := d.Gateway.Plugins.Install(source); err != nil {
+		failPlugin(c, err)
+		return
+	}
+	listGatewayPlugins(c, d)
+}
+
+func listGatewayPluginRevisions(c *gin.Context, d *Deps) {
+	items, err := d.Gateway.Plugins.Revisions(c.Param("id"))
+	if err != nil {
+		failPlugin(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func getGatewayPluginRevision(c *gin.Context, d *Deps) {
+	revision, err := parseUintParam(c, "revision")
+	if err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	item, err := d.Gateway.Plugins.Revision(c.Param("id"), revision)
+	if err != nil {
+		failPlugin(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
+func activateGatewayPluginRevision(c *gin.Context, d *Deps) {
+	revision, err := parseUintParam(c, "revision")
+	if err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	if err := d.Gateway.Plugins.Activate(c.Param("id"), revision); err != nil {
+		failPlugin(c, err)
+		return
+	}
+	listGatewayPlugins(c, d)
+}
+
+func deleteGatewayPlugin(c *gin.Context, d *Deps) {
+	if err := d.Gateway.Plugins.Delete(c.Param("id")); err != nil {
+		failPlugin(c, err)
+		return
+	}
+	listGatewayPlugins(c, d)
 }

@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -31,49 +32,73 @@ func twice(events ...string) string {
 	return b.String()
 }
 
-type memRepo struct {
-	rows []storage.GatewayPlugin
-	err  error
-}
+// plainCipher 测试用，只做标记，便于确认写库前确实加密过。
+type plainCipher struct{}
 
-func (r *memRepo) List() ([]storage.GatewayPlugin, error) { return r.rows, r.err }
-func (r *memRepo) Save(string, bool, []Target) error      { return errors.New("not used") }
+func (plainCipher) Encrypt(s string) (string, error) { return "enc:" + s, nil }
+func (plainCipher) Decrypt(s string) (string, error) { return strings.TrimPrefix(s, "enc:"), nil }
 
-var hetune = Target{SourceKind: "provider", SourceID: 1}
-
-func newTestManager(t *testing.T, plugins ...Plugin) *Manager {
-	t.Helper()
-	if len(plugins) == 0 {
-		plugins = Builtin()
+var (
+	hetune = Binding{Kind: BindProvider, ID: 1}
+	info   = Info{
+		Group: Ref{ID: 7, Name: "Claude"}, Key: Ref{ID: 9}, Upstream: &Upstream{Kind: BindProvider, ID: 1, Name: "河图"},
+		Protocol: protocol.KindAnthropic, UpstreamProtocol: protocol.KindAnthropic, Model: "claude-opus-5-6",
 	}
-	m := NewManager(&memRepo{rows: []storage.GatewayPlugin{{
-		PluginKey: plugins[0].Manifest().ID, Enabled: true, TargetsJSON: `[{"source_kind":"provider","source_id":1}]`,
-	}}}, plugins, nil)
-	if err := m.Reload(); err != nil {
+)
+
+func newManager(t *testing.T, builtin ...Plugin) *Manager {
+	t.Helper()
+	db, cleanup, err := storage.OpenTestDB(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(cleanup)
+	return NewManager(Deps{Repo: storage.NewGatewayPlugins(db), Cipher: plainCipher{}, Builtin: builtin})
+}
+
+func enable(t *testing.T, m *Manager, id string, config map[string]any, bindings ...Binding) {
+	t.Helper()
+	if len(bindings) == 0 {
+		bindings = []Binding{{Kind: BindAll}}
+	}
+	if err := m.Save(id, Settings{Enabled: true, Bindings: bindings, Config: config}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newTestManager(t *testing.T) *Manager {
+	t.Helper()
+	m := newManager(t, Builtin()...)
+	enable(t, m, SSEDedupeID, nil, hetune)
 	return m
 }
 
 func through(t *testing.T, m *Manager, in io.Reader) string {
 	t.Helper()
-	out, err := io.ReadAll(m.WrapStream(hetune, protocol.KindAnthropic, io.NopCloser(in)))
+	out, err := io.ReadAll(m.WrapStream(context.Background(), &info, io.NopCloser(in)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(out)
 }
 
-func stats(t *testing.T, m *Manager) TargetStats {
+func status(t *testing.T, m *Manager, id string) Status {
 	t.Helper()
 	list, err := m.List()
-	if err != nil || len(list) != 1 || len(list[0].Stats) != 1 {
-		t.Fatalf("list=%+v err=%v", list, err)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return list[0].Stats[0]
+	for _, st := range list {
+		if st.ID == id {
+			return st
+		}
+	}
+	t.Fatalf("没有插件 %s", id)
+	return Status{}
 }
 
 func TestSSEDedupe(t *testing.T) {
+	t.Parallel()
 	big := delta(strings.Repeat("长", 50_000)) // 比读缓冲大
 	cases := []struct{ name, in, want string }{
 		{"每个事件发两遍", twice(msgStart, blockOpen, delta("先看"), delta("清"), msgStop), msgStart + blockOpen + delta("先看") + delta("清") + msgStop},
@@ -92,6 +117,7 @@ func TestSSEDedupe(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := through(t, newTestManager(t), strings.NewReader(tc.in)); got != tc.want {
 				t.Fatalf("got  %.300q\nwant %.300q", got, tc.want)
 			}
@@ -106,9 +132,10 @@ func TestSSEDedupe(t *testing.T) {
 
 // 每个事件一到就要发出去，不能等第二份。
 func TestWrapStreamDoesNotDelayEvents(t *testing.T) {
+	t.Parallel()
 	pr, pw := io.Pipe()
 	defer pw.Close()
-	body := newTestManager(t).WrapStream(hetune, protocol.KindAnthropic, pr)
+	body := newTestManager(t).WrapStream(context.Background(), &info, pr)
 	buf := make([]byte, 4096)
 	for _, ev := range []string{msgStart + msgStart + blockOpen, blockOpen + delta("好")} {
 		go io.WriteString(pw, ev)
@@ -126,8 +153,9 @@ func TestWrapStreamDoesNotDelayEvents(t *testing.T) {
 }
 
 func TestWrapStreamKeepsReadError(t *testing.T) {
+	t.Parallel()
 	boom := errors.New("connection reset")
-	body := newTestManager(t).WrapStream(hetune, protocol.KindAnthropic,
+	body := newTestManager(t).WrapStream(context.Background(), &info,
 		io.NopCloser(io.MultiReader(strings.NewReader(twice(msgStart)+"event: con"), iotest.ErrReader(boom))))
 	out, err := io.ReadAll(body)
 	if !errors.Is(err, boom) || string(out) != msgStart+"event: con" {
@@ -135,45 +163,61 @@ func TestWrapStreamKeepsReadError(t *testing.T) {
 	}
 }
 
-func TestWrapStreamOnlyTouchesBoundUpstreams(t *testing.T) {
+func TestOnlyBoundRequestsReachPlugins(t *testing.T) {
+	t.Parallel()
 	src := io.NopCloser(strings.NewReader(""))
 	m := newTestManager(t)
-	if m.WrapStream(Target{SourceKind: "monitor", SourceID: 1}, protocol.KindAnthropic, src) != src {
+	wrapped := func(change func(*Info)) bool {
+		i := info
+		change(&i)
+		return m.WrapStream(context.Background(), &i, src) != src
+	}
+	if !wrapped(func(*Info) {}) {
+		t.Fatal("绑定的上游应经过插件")
+	}
+	if wrapped(func(i *Info) { i.Upstream = &Upstream{Kind: BindMonitor, ID: 1} }) {
 		t.Fatal("没绑定的上游不该经过插件")
 	}
-	if m.WrapStream(hetune, protocol.KindOpenAIChat, src) != src {
+	if wrapped(func(i *Info) { i.UpstreamProtocol = protocol.KindOpenAIChat }) {
 		t.Fatal("插件没声明的协议不该经过插件")
 	}
-	if (*Manager)(nil).WrapStream(hetune, protocol.KindAnthropic, src) != src {
-		t.Fatal("没有插件管理器时应原样返回")
+	enable(t, m, SSEDedupeID, nil, Binding{Kind: BindGroup, ID: 7})
+	if !wrapped(func(*Info) {}) || wrapped(func(i *Info) { i.Group.ID = 8 }) {
+		t.Fatal("绑定网关组时应只看网关组")
 	}
-	m.repo.(*memRepo).rows[0].Enabled = false
-	if err := m.Reload(); err != nil {
+	if err := m.Save(SSEDedupeID, Settings{Bindings: []Binding{hetune}}); err != nil {
 		t.Fatal(err)
 	}
-	if m.WrapStream(hetune, protocol.KindAnthropic, src) != src {
+	if wrapped(func(*Info) {}) || !m.Idle() || !(*Manager)(nil).Idle() {
 		t.Fatal("停用后不该经过插件")
 	}
 }
 
-func TestStatsShowWhenUpstreamIsFixed(t *testing.T) {
+func TestUpstreamStatsShowWhenUpstreamIsFixed(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
+	stats := func() UpstreamStats { return status(t, m, SSEDedupeID).Upstreams[0] }
 	through(t, m, strings.NewReader(twice(msgStart, delta("好"), msgStop)))
-	if s := stats(t, m); s.Checked != 1 || s.Affected != 1 || s.DroppedEvents != 3 || s.CleanStreak != 0 || s.LastAffectedAt == nil {
+	if s := stats(); s.Checked != 1 || s.Affected != 1 || s.ChangedEvents != 3 || s.CleanStreak != 0 || s.LastAffectedAt == nil {
 		t.Fatalf("stats=%+v", s)
 	}
 	for range 2 {
 		through(t, m, strings.NewReader(msgStart+delta("好")+msgStop))
 	}
 	through(t, m, strings.NewReader("event: error\ndata: {}\n\n")) // 直接报错不算正常
-	if s := stats(t, m); s.Checked != 3 || s.Affected != 1 || s.CleanStreak != 2 {
+	if s := stats(); s.Checked != 3 || s.Affected != 1 || s.CleanStreak != 2 {
 		t.Fatalf("stats=%+v", s)
 	}
 }
 
+type brokenRepo struct{ Repository }
+
+func (brokenRepo) List() ([]storage.GatewayPlugin, error) { return nil, errors.New("db down") }
+
 func TestReloadFailureKeepsCurrentPlugins(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
-	m.repo.(*memRepo).err = errors.New("db down")
+	m.Repo = brokenRepo{m.Repo}
 	if m.Reload() == nil {
 		t.Fatal("want error")
 	}
@@ -184,16 +228,20 @@ func TestReloadFailureKeepsCurrentPlugins(t *testing.T) {
 
 type panicky struct{ sseDedupe }
 
-func (panicky) NewStreamFilter() StreamFilter { return panicky{} }
-func (panicky) Filter(Event) (bool, Verdict)  { panic("boom") }
+func (panicky) Open(Host) (Hooks, error) {
+	return Hooks{Stream: func(context.Context, *Info) (StreamFilter, error) { return panicky{}, nil }}, nil
+}
+func (panicky) Filter(Event) ([]Event, Verdict, error) { panic("boom") }
 
 func TestPanickingPluginPassesStreamThrough(t *testing.T) {
-	m := newTestManager(t, panicky{})
+	t.Parallel()
+	m := newManager(t, panicky{})
+	enable(t, m, SSEDedupeID, nil)
 	in := twice(msgStart, delta("好"))
 	if got := through(t, m, strings.NewReader(in)); got != in {
 		t.Fatalf("got %q", got)
 	}
-	if s := stats(t, m); s.LastError != "boom" {
+	if s := status(t, m, SSEDedupeID).Stats; s.Failures != 1 || !strings.Contains(s.LastError, "boom") {
 		t.Fatalf("stats=%+v", s)
 	}
 }

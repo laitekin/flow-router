@@ -73,6 +73,11 @@ func (rt *Runtime) HandleResponsesWebSocket(c *gin.Context) {
 	}
 
 	key, group := auth.Key, auth.Group
+	info := rt.pluginInfo(c, key, group, reqID, "/v1/responses", protocol.KindOpenAIResponses, requestedModel, true)
+	if denial := rt.admitRequest(c, info, first); denial != nil {
+		rt.writeWSResponsesFailed(ctx, client, denial.Type, denial.Message)
+		return
+	}
 	first, err = rt.applyResponsesWebSocketSystemPrompt(group, key, first)
 	if err != nil {
 		rt.writeWSResponsesFailed(ctx, client, "invalid_request_error", "system prompt injection failed: "+err.Error())

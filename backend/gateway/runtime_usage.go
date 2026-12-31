@@ -165,6 +165,8 @@ func (rt *Runtime) recordUsage(
 	if success && cost.ActualCost > 0 {
 		_ = rt.Keys.AddQuotaUsed(key.ID, cost.ActualCost)
 	}
+	info := rt.pluginInfo(c, key, group, reqID, meta.InboundEndpoint, protocolKind(meta.InboundProtocol), requestedModel, stream)
+	rt.notifyPlugins(withUpstream(info, target, protocolKind(meta.UpstreamProtocol), upstreamModel, attempt), item)
 }
 
 // buildUpstreamErrorInfo 从转发失败结果拼装可落库的详细错误（截断上限用默认值，便于单测）。

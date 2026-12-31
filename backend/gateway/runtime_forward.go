@@ -67,6 +67,12 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		return
 	}
 	stream := ExtractStreamFlag(metadataBody)
+	pluginInfo := rt.pluginInfo(c, key, group, reqID, path, kind, requestedModel, stream)
+	if denial := rt.admitRequest(c, pluginInfo, metadataBody); denial != nil {
+		stopReason = "rejected_by_plugin"
+		rt.writePluginDenial(c, kind, denial)
+		return
+	}
 	billingInput := billingInputFromRequest(path, metadataBody)
 	serviceTier, reasoningEffort := ExtractMetaFromBody(body)
 	// thinking 是否开启：国产模型无 effort 档位时，按上游映射模型补默认 high（对齐 sub2api）
@@ -343,6 +349,8 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				return
 			}
 
+			target.Plugin = withUpstream(pluginInfo, target, upstreamKind, upstreamModel, attemptNo)
+
 			// 仅发请求用的路径带 query；upstreamPath 本身保持干净（用量记录、按路径判断都依赖它）。
 			requestPath := upstreamPath + anthropicForwardQuery(c, kind, upstreamKind)
 			upstreamFullURL := target.BaseURL + requestPath
@@ -393,6 +401,9 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				)
 			}
 			duration := time.Since(start).Milliseconds()
+			if fwdErr == nil && !streamCommitted {
+				status, respBody = rt.applyResponsePlugins(c.Request.Context(), target, status, respHeaders, respBody)
+			}
 			audit.Status = status
 
 			// 已向客户端写出 SSE：不能再重试/顺延，直接记账并结束本次请求。

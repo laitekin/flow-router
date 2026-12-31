@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/bejix/upstream-ops/backend/gateway/protocol"
@@ -18,12 +19,13 @@ func (sseDedupe) Manifest() Manifest {
 		Name:        "重复 SSE 事件去重",
 		Version:     "1.0.0",
 		Description: "上游把每个流式事件连发两遍时，只留一份。只处理开头就重复的流，正常的流原样放行。",
-		Capability:  CapabilityStreamFilter,
 		Protocols:   []protocol.Kind{protocol.KindAnthropic},
 	}
 }
 
-func (sseDedupe) NewStreamFilter() StreamFilter { return &sseDedupeFilter{} }
+func (sseDedupe) Open(Host) (Hooks, error) {
+	return Hooks{Stream: func(context.Context, *Info) (StreamFilter, error) { return &sseDedupeFilter{}, nil }}, nil
+}
 
 // sseDedupeFilter 先认病、再去重：
 //
@@ -39,7 +41,15 @@ type sseDedupeFilter struct {
 	twin    *Event // 刚发出、还没等到第二份的事件
 }
 
-func (f *sseDedupeFilter) Filter(ev Event) (bool, Verdict) {
+func (f *sseDedupeFilter) Filter(ev Event) ([]Event, Verdict, error) {
+	drop, verdict := f.judge(ev)
+	if drop {
+		return nil, verdict, nil
+	}
+	return []Event{ev}, verdict, nil
+}
+
+func (f *sseDedupeFilter) judge(ev Event) (drop bool, verdict Verdict) {
 	typ := eventType(ev)
 	// ping 可能插在一对事件中间，也不影响内容
 	if typ == "ping" {

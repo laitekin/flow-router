@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 )
@@ -14,8 +15,9 @@ const maxEventBytes = 64 << 20
 // observer 接收一条流的处理结果，用于统计。
 type observer interface {
 	verdict(Verdict) // 每条流最多一次，只会是 Clean 或 Affected
-	dropped()
-	failed(reason any)
+	changed()        // 每改动一个事件一次
+	failed(error)    // 每条流最多一次，之后的内容不再经过插件
+	closed()         // 流被关闭，可能多次，可能和读取并发
 }
 
 // filteredBody 把 SSE 响应体按事件切开交给插件，其余字节原样保留。
@@ -36,7 +38,10 @@ func newFilteredBody(src io.ReadCloser, filter StreamFilter, obs observer) io.Re
 	return &filteredBody{src: src, r: bufio.NewReaderSize(src, 32*1024), filter: filter, obs: obs}
 }
 
-func (b *filteredBody) Close() error { return b.src.Close() }
+func (b *filteredBody) Close() error {
+	b.obs.closed()
+	return b.src.Close()
+}
 
 func (b *filteredBody) Read(p []byte) (int, error) {
 	if len(p) == 0 {
@@ -88,12 +93,31 @@ func (b *filteredBody) fill() {
 
 func (b *filteredBody) finishEvent() {
 	ev, ok := parseEvent(b.event)
-	if ok && b.shouldDrop(ev) {
-		b.event, b.line = b.event[:0], 0
-		b.obs.dropped()
+	if !ok {
+		b.release()
 		return
 	}
-	b.release()
+	out, verdict, err := safeFilter(b.filter, ev)
+	if err != nil {
+		b.raw = true
+		b.obs.failed(err)
+		b.release()
+		return
+	}
+	if (verdict == Clean || verdict == Affected) && !b.decided {
+		b.decided = true
+		b.obs.verdict(verdict)
+	}
+	b.raw = verdict == Clean || verdict == Skipped
+	if len(out) == 1 && out[0] == ev {
+		b.release() // 没改就保留原始字节
+		return
+	}
+	b.obs.changed()
+	b.event, b.line = b.event[:0], 0
+	for _, item := range out {
+		b.out = appendEvent(b.out, item)
+	}
 }
 
 func (b *filteredBody) release() {
@@ -101,20 +125,25 @@ func (b *filteredBody) release() {
 	b.event, b.line = nil, 0
 }
 
-func (b *filteredBody) shouldDrop(ev Event) (drop bool) {
-	defer func() {
-		if reason := recover(); reason != nil {
-			drop, b.raw = false, true
-			b.obs.failed(reason)
-		}
-	}()
-	drop, verdict := b.filter.Filter(ev)
-	if (verdict == Clean || verdict == Affected) && !b.decided {
-		b.decided = true
-		b.obs.verdict(verdict)
+func safeFilter(f StreamFilter, ev Event) (out []Event, verdict Verdict, err error) {
+	defer recoverTo(&err)
+	return f.Filter(ev)
+}
+
+func recoverTo(err *error) {
+	if reason := recover(); reason != nil {
+		*err = fmt.Errorf("panic: %v", reason)
 	}
-	b.raw = verdict == Clean || verdict == Skipped
-	return drop
+}
+
+func appendEvent(dst []byte, ev Event) []byte {
+	if ev.Name != "" {
+		dst = append(append(append(dst, "event: "...), ev.Name...), '\n')
+	}
+	for _, line := range strings.Split(ev.Data, "\n") {
+		dst = append(append(append(dst, "data: "...), line...), '\n')
+	}
+	return append(dst, '\n')
 }
 
 // parseEvent 解析方式与网关读流时一致。没有 data 的（注释、空行）不算事件。

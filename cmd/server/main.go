@@ -126,7 +126,9 @@ func main() {
 	gatewaySvc := gateway.NewService(gatewayGroups, gatewayKeys, gatewayRoutes, gatewayUsage, modelPrices, channels, channelSvc, cipher, log)
 	gatewaySvc.SetProviders(gatewayProviders)
 	gatewaySvc.SetKV(kvStore)
-	gatewaySvc.Plugins = plugin.NewManager(storage.NewGatewayPlugins(db), plugin.Builtin(), log)
+	gatewaySvc.Plugins = plugin.NewManager(plugin.Deps{
+		Repo: storage.NewGatewayPlugins(db), Cipher: cipher, KV: kvStore, Log: log, Builtin: plugin.Builtin(),
+	})
 	gatewaySvc.Plugins.Start()
 	defer gatewaySvc.Plugins.Stop()
 	// 密钥 / 分组的任何写入都让鉴权缓存立即失效（Redis 时所有实例同时生效）

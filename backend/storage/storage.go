@@ -200,6 +200,7 @@ func AllModels() []any {
 		&GatewayCredentialCooldown{},
 		&GatewayProvider{},
 		&GatewayPlugin{},
+		&GatewayPluginRevision{},
 		&GatewayUsageLog{},
 		&BalanceAlertState{},
 		&ModelPriceOverride{},

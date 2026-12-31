@@ -110,6 +110,7 @@ func (rt *Runtime) buildUpstreamHTTPRequest(
 	if stream {
 		req.Header.Set("Accept", "text/event-stream")
 	}
+	rt.applyRequestPlugins(req, target, body)
 	return req, nil
 }
 
@@ -207,7 +208,7 @@ func (rt *Runtime) forwardStreamWithToolBridge(
 		return streamAttemptResult{Status: status, Headers: headers, Body: errBody}
 	}
 
-	rt.applyStreamPlugins(target, upstreamKind, resp)
+	rt.applyStreamPlugins(reqCtx, target, resp)
 
 	// 响应头已到：若整体首字预算已耗尽，直接按首字超时断开
 	if _, timedOut := rt.remainingFirstTokenWait(start, firstTokenTimeout); timedOut {

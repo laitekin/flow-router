@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bejix/upstream-ops/backend/gateway/plugin"
 	"github.com/bejix/upstream-ops/backend/gateway/protocol"
 	"github.com/bejix/upstream-ops/backend/storage"
 )
@@ -238,6 +239,9 @@ func (a *AdminService) probeModel(parent context.Context, groupID uint, in Model
 		routeProto = a.normalizeProviderProtocol(target.Provider.UpstreamProtocol)
 	}
 	kind := protocol.ResolveUpstream(routeProto, inbound, upstreamModel)
+	target.Plugin = withUpstream(plugin.Info{
+		Test: true, Protocol: inbound, Model: in.Model, Stream: true, Group: plugin.Ref{ID: group.ID, Name: group.Name},
+	}, target, kind, upstreamModel, 1)
 	imageMode := in.Protocol == "image" || ((in.Protocol == "" || in.Protocol == "auto") && isImageGenerationModel(upstreamModel))
 	protoLabel := string(kind)
 	if imageMode {
@@ -536,7 +540,7 @@ func (a *AdminService) probeRequest(parent context.Context, client *http.Client,
 		sample.Error = redactProbeSecret(fmt.Sprintf("upstream HTTP %d", resp.StatusCode), msg, target.APIKey)
 		return
 	}
-	a.applyStreamPlugins(target, kind, resp)
+	a.applyStreamPlugins(ctx, target, resp)
 	reader := io.LimitReader(resp.Body, probeMaxResponseBytes)
 	if ct := strings.ToLower(resp.Header.Get("Content-Type")); strings.Contains(ct, "application/json") {
 		var raw map[string]any
