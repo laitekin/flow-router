@@ -42,8 +42,9 @@ type SwitchTest struct {
 }
 
 type SwitchCheckResult struct {
-	Upstream string       `json:"upstream"` // 实际发给上游用的协议
-	Tests    []SwitchTest `json:"tests"`
+	Upstream string                   `json:"upstream"` // 实际发给上游用的协议
+	Tests    []SwitchTest             `json:"tests"`
+	Fact     *storage.GatewayLineFact `json:"fact,omitempty"` // 这次测出来的结论
 }
 
 // CheckSwitchLine 用真实请求测一条线路，测之前不改任何接线。
@@ -109,6 +110,7 @@ func (a *AdminService) CheckSwitchLine(ctx context.Context, in SwitchCheckInput)
 		if err := a.Routes.SaveLineFact(fact); err != nil {
 			return nil, err
 		}
+		result.Fact = fact
 	}
 	return result, nil
 }

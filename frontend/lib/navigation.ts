@@ -2,7 +2,7 @@
 
 export type NavIcon =
   | "dashboard" | "dispatch" | "channels" | "rates" | "providers"
-  | "recharge" | "groups" | "usage" | "prices" | "plugins" | "store" | "users" | "alerts" | "settings"
+  | "recharge" | "switchboard" | "groups" | "usage" | "prices" | "plugins" | "store" | "users" | "alerts" | "settings"
 
 export interface NavItem {
   to: string
@@ -32,6 +32,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "请求网关",
     items: [
+      { to: "/gateway/switchboard", label: "接线台", description: "拖动上游，决定每个分组先用谁、谁做备用", icon: "switchboard" },
       { to: "/gateway/groups", label: "网关组", description: "密钥、路由与模型映射", icon: "groups" },
       { to: "/gateway/usage", label: "使用记录", description: "每次请求的用量、费用与结果", icon: "usage" },
       { to: "/gateway/prices", label: "价格覆盖", description: "自定义模型计费价格", icon: "prices" },
