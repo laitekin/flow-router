@@ -32,8 +32,7 @@ func (rt *Runtime) recordUsage(
 	if priceModel == "" {
 		priceModel = requestedModel
 	}
-	// 对齐 sub2api RecordUsage：OpenAI 总输入含 cache 明细 → 拆互斥桶再计费/落库
-	tokens = SplitOpenAIUsageBuckets(tokens)
+	tokens = usageBuckets(tokens, protocolKind(meta.UpstreamProtocol))
 	pricing := rt.Pricing.Resolve(priceModel)
 	if pricing.BillingMode == BillingModeToken && meta.BillingInput.EndpointMode != "" {
 		pricing.BillingMode = meta.BillingInput.EndpointMode
