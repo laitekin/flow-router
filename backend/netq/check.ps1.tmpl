@@ -1,0 +1,40 @@
+# 线路诊断，编号 {{.Code}}
+# 只做三件事：连两个入口各 {{.Rounds}} 次看要多久、ping 一下、看看经过哪些路由器，然后把结果发回去。
+# 不读你的文件，不需要密码，不装任何东西，大约一分钟。
+& {
+  $ErrorActionPreference = 'SilentlyContinue'
+  $ProgressPreference = 'SilentlyContinue'
+  $inv = [Globalization.CultureInfo]::InvariantCulture
+  $out = New-Object System.Collections.ArrayList
+  function Add-Line($s) { [void]$out.Add($s) }
+  if (-not (Get-Command curl.exe)) { Write-Host '这台电脑没有 curl.exe（Windows 10 1803 以后自带），测不了。'; return }
+  Write-Host '正在测试线路，大约一分钟，不用管它……'
+  Add-Line 'os=Windows'
+  if ($env:HTTPS_PROXY -or $env:ALL_PROXY) { Add-Line 'proxy=1'; Write-Host '注意：终端里开着代理，测到的是代理的线路。' }
+  curl.exe -s -m 8 '{{.Main}}/cdn-cgi/trace' | Where-Object { $_ -like 'colo=*' } | Select-Object -First 1 | ForEach-Object { Add-Line $_ }
+  $f = '%{time_namelookup},%{time_connect},%{time_appconnect},%{time_starttransfer},%{http_code}'
+  for ($i = 0; $i -lt {{.Rounds}}; $i++) {
+    Add-Line ('main.try=' + (curl.exe -s -o NUL -m 10 -w $f '{{.Main}}/health'))
+    Add-Line ('direct.try=' + (curl.exe -s -o NUL -m 10 -w $f '{{.Direct}}/health'))
+    Write-Host '.' -NoNewline
+  }
+  foreach ($t in @(@('main', '{{.MainHost}}'), @('direct', '{{.DirectHost}}'))) {
+    $p = New-Object Net.NetworkInformation.Ping
+    $ok = @()
+    for ($i = 0; $i -lt 10; $i++) {
+      try { $r = $p.Send($t[1], 2000); if ($r.Status -eq 'Success') { $ok += $r.RoundtripTime } } catch {}
+      Start-Sleep -Milliseconds 200
+    }
+    $avg = 0
+    if ($ok.Count) { $avg = ($ok | Measure-Object -Average).Average }
+    Add-Line ($t[0] + '.ping=' + ((10 - $ok.Count) * 10) + ',' + ([double]$avg).ToString('0.0', $inv))
+    Write-Host '.' -NoNewline
+  }
+  tracert.exe -d -h 20 -w 600 '{{.DirectHost}}' | Where-Object { $_ -match '^\s*\d+\s' } | ForEach-Object { Add-Line ('trace=' + $_.Trim()) }
+  Write-Host ''
+  try {
+    $body = [Text.Encoding]::UTF8.GetBytes(($out -join "`n"))
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
+    Write-Host (Invoke-RestMethod -Method Post -Uri '{{.Report}}' -ContentType 'text/plain; charset=utf-8' -Body $body -TimeoutSec 20 -ErrorAction Stop)
+  } catch { Write-Host '结果没有发出去，请把屏幕截图发给客服。' }
+}

@@ -126,6 +126,7 @@ func Register(r *gin.Engine, d *Deps) {
 
 	registerPublicPlaza(r, d)
 	registerNetqIngest(r, d)
+	registerLineCheck(r, d)
 
 	api := r.Group("/api")
 	if d.Runtime != nil {

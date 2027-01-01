@@ -293,3 +293,68 @@ export interface NetRequest {
 export interface Detail extends Stat { segments: Segments; users: UserLine[]; list: NetRequest[] }
 
 export const seconds = (n: number) => (n < 1000 ? `${Math.round(n)} 毫秒` : `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)} 秒`)
+
+// ---- 从用户那边测 ----
+
+export type EntryPick = "main" | "direct" | "same" | "unsure"
+export interface CheckCarrier { isp: string; users: number; checks: number; main: number; direct: number; pick: EntryPick }
+export interface CheckPerson { user_id: number; email: string; place: string; isp: string; checks: number; main: number; direct: number; pick: EntryPick; last_at: number }
+export interface Reach { cold: number; warm: number[]; fails: number }
+export interface CheckDetail {
+  main: Reach
+  direct: Reach
+  os?: string
+  proxy?: boolean
+  steps?: Partial<Record<"main" | "direct", { dns: number; connect: number; tls: number; first: number }>>
+  ping?: Partial<Record<"main" | "direct", { loss: number; avg: number }>>
+  trace?: string[]
+}
+export interface CheckRow {
+  id: number
+  at: number
+  source: "web" | "cmd"
+  code: string
+  user_id: number
+  email: string
+  ip: string
+  place: string
+  route_name: string
+  main: number
+  direct: number
+  detail: CheckDetail | null
+}
+export interface Checks { carriers: CheckCarrier[]; people: CheckPerson[]; list: CheckRow[]; needs: [number, number] }
+export interface CheckSettings { main_url: string; direct_url: string; portal_url: string; enabled: boolean }
+export interface CheckCommand { code: string; shell: string; powershell: string; expires_at: number }
+
+export const PICK_LABEL: Record<EntryPick, string> = { main: "走主入口", direct: "走直连", same: "差不多", unsure: "还看不准" }
+
+/** 最上面的一句话：先说能下结论、影响人最多的。 */
+export function checksVerdict(c: Checks): string {
+  const sure = c.carriers.filter((x) => x.pick === "main" || x.pick === "direct").sort((a, b) => b.users - a.users)
+  if (sure.length > 0) {
+    return sure.map((x) => {
+      const [fast, slow] = x.pick === "direct" ? [x.direct, x.main] : [x.main, x.direct]
+      const by = fast > 0 && slow > 0 ? `，快 ${Math.round(slow - fast)} 毫秒` : "，另一个连不上"
+      return `${x.isp}用户该${PICK_LABEL[x.pick]}${by}`
+    }).join("；") + "。"
+  }
+  if (c.list.length === 0) return "还没有人测过。"
+  if (c.carriers.some((x) => x.pick === "same")) return "两个入口差不多，不用换。"
+  return "测得还不够，先不下结论。"
+}
+
+/** 诊断命令测的这一次，问题大概在哪。看不出就不说。 */
+export function checkFinding(row: CheckRow): string | null {
+  const d = row.detail
+  if (!d) return null
+  if (d.proxy) return "他的终端开着代理，测到的是代理的线路，不是他自己的网络。"
+  if (row.main === 0 && row.direct === 0) return "两个入口都连不上，多半是他本地网络的问题。"
+  if (row.main === 0) return "主入口连不上，直连正常。"
+  if (row.direct === 0) return "直连连不上，主入口正常。"
+  const loss = d.ping?.direct?.loss ?? 0
+  if (loss >= 10 && loss < 100) return `直连丢包 ${loss}%，会时快时慢。`
+  const dns = Math.max(d.steps?.main?.dns ?? 0, d.steps?.direct?.dns ?? 0)
+  if (dns >= 300) return `解析域名就要 ${Math.round(dns)} 毫秒，建议他换一个 DNS。`
+  return null
+}

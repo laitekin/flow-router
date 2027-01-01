@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/bejix/upstream-ops/backend/netq"
+	"github.com/bejix/upstream-ops/backend/storage"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -90,6 +91,43 @@ func registerNetq(g *gin.RouterGroup, d *Deps) {
 	gp.GET("/detail", func(c *gin.Context) {
 		at, _ := strconv.ParseInt(c.Query("at"), 10, 64)
 		data, err := d.Netq.Detail(span(c, "hours", 24, 30*24), netq.Pick{ISP: c.Query("isp"), Route: c.Query("route"), Person: c.Query("person"), At: at, Slowest: c.Query("sort") == "slow"})
+		reply(c, data, err)
+	})
+	gp.GET("/checks", func(c *gin.Context) {
+		data, err := d.Netq.Checks(span(c, "days", 14, 90))
+		reply(c, data, err)
+	})
+	gp.GET("/check-settings", func(c *gin.Context) {
+		data, err := d.Netq.CheckSettings()
+		reply(c, data, err)
+	})
+	gp.PUT("/check-settings", func(c *gin.Context) {
+		var in storage.NetqCheckSettings
+		if err := c.ShouldBindJSON(&in); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		data, err := d.Netq.SaveCheckSettings(in)
+		if input := (*netq.CheckInputError)(nil); errors.As(err, &input) {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		reply(c, data, err)
+	})
+	gp.POST("/check-command", func(c *gin.Context) {
+		var in struct {
+			UserID int64  `json:"user_id" binding:"required"`
+			Email  string `json:"email"`
+		}
+		if err := c.ShouldBindJSON(&in); err != nil || in.UserID < 0 {
+			fail(c, http.StatusBadRequest, errors.New("没有说给哪个用户"))
+			return
+		}
+		data, err := d.Netq.CheckCommand(in.UserID, in.Email)
+		if errors.Is(err, netq.ErrCheckOff) || errors.Is(err, netq.ErrCheckMany) {
+			fail(c, http.StatusConflict, err)
+			return
+		}
 		reply(c, data, err)
 	})
 	gp.GET("/probes", func(c *gin.Context) {

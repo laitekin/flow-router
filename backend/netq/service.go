@@ -253,6 +253,9 @@ func (s *Service) clean(now time.Time) error {
 	if err := s.repo.DeleteProbesBefore(now.Add(-keepWindows), now.Add(-keepTraces)); err != nil {
 		return err
 	}
+	if err := s.repo.TrimChecks(now.Add(-keepChecks), now.Add(-keepFullIP), network); err != nil {
+		return err
+	}
 	for {
 		rows, err := s.repo.WithFullIP(now.Add(-keepFullIP), 500)
 		if err != nil {

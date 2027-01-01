@@ -91,6 +91,49 @@ type NetqIncident struct {
 
 func (NetqIncident) TableName() string { return "netq_incidents" }
 
+// NetqCheck 从用户那边测的一次：两个入口各要多久。网页自动测的，或用户跑诊断命令测的。
+type NetqCheck struct {
+	ID         uint    `gorm:"primaryKey"`
+	AtMS       int64   `gorm:"not null;index"`
+	Source     string  `gorm:"size:8;not null"` // web / cmd
+	Code       string  `gorm:"size:16;not null;default:'';index"`
+	UserID     int64   `gorm:"not null;index"`
+	UserEmail  string  `gorm:"size:255;not null;default:''"`
+	IP         string  `gorm:"size:45;not null;default:''"` // 几天后截到网段
+	Province   string  `gorm:"size:32;not null;default:''"`
+	ISP        string  `gorm:"column:isp;size:16;not null;default:''"`
+	Colo       string  `gorm:"size:8;not null;default:''"`
+	Main       float64 // 连上以后一个来回的中位数，毫秒；0 表示一次都没通
+	Direct     float64
+	MainCold   float64 // 从零开始连上要多久
+	DirectCold float64
+	DetailJSON string `gorm:"type:text;not null;default:''"`
+}
+
+func (NetqCheck) TableName() string { return "netq_checks" }
+
+// NetqCheckCode 一条诊断命令的编号，认得出是给谁的，过一天作废。
+type NetqCheckCode struct {
+	Code      string `gorm:"primaryKey;size:16"`
+	UserID    int64  `gorm:"not null;index"`
+	UserEmail string `gorm:"size:255;not null;default:''"`
+	CreatedMS int64  `gorm:"not null;index"`
+	Runs      int    `gorm:"not null;default:0"`
+}
+
+func (NetqCheckCode) TableName() string { return "netq_check_codes" }
+
+// NetqCheckSettings 测速要用的几个地址，只有一行。直连地址等于服务器的真实地址，只给登录了的人。
+type NetqCheckSettings struct {
+	ID        uint   `gorm:"primaryKey" json:"-"`
+	MainURL   string `gorm:"size:255;not null;default:''" json:"main_url"`
+	DirectURL string `gorm:"size:255;not null;default:''" json:"direct_url"`
+	PortalURL string `gorm:"size:255;not null;default:''" json:"portal_url"`
+	Enabled   bool   `gorm:"not null;default:false" json:"enabled"`
+}
+
+func (NetqCheckSettings) TableName() string { return "netq_check_settings" }
+
 type Netq struct{ db *gorm.DB }
 
 func NewNetq(db *gorm.DB) *Netq { return &Netq{db: db} }
@@ -205,6 +248,71 @@ func (r *Netq) Incident(id uint) (*NetqIncident, error) {
 		return nil, err
 	}
 	return &i, nil
+}
+
+func (r *Netq) AddCheck(c *NetqCheck) error { return r.db.Create(c).Error }
+
+// ChecksSince 新的在前。
+func (r *Netq) ChecksSince(from time.Time, limit int) ([]NetqCheck, error) {
+	var list []NetqCheck
+	return list, r.db.Where("at_ms >= ?", from.UnixMilli()).Order("at_ms DESC, id DESC").Limit(limit).Find(&list).Error
+}
+
+// CountChecks 一个人某段时间以来测了几次。
+func (r *Netq) CountChecks(userID int64, source string, from time.Time) (int64, error) {
+	var n int64
+	return n, r.db.Model(&NetqCheck{}).Where("user_id = ? AND source = ? AND at_ms >= ?", userID, source, from.UnixMilli()).Count(&n).Error
+}
+
+func (r *Netq) AddCheckCode(c *NetqCheckCode) error { return r.db.Create(c).Error }
+
+func (r *Netq) CountCheckCodes(userID int64, from time.Time) (int64, error) {
+	var n int64
+	return n, r.db.Model(&NetqCheckCode{}).Where("user_id = ? AND created_ms >= ?", userID, from.UnixMilli()).Count(&n).Error
+}
+
+func (r *Netq) CheckCode(code string, from time.Time) (*NetqCheckCode, error) {
+	var c NetqCheckCode
+	if err := r.db.Where("code = ? AND created_ms >= ?", code, from.UnixMilli()).First(&c).Error; err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// UseCheckCode 记一次使用；已经用满 most 次的返回 false。
+func (r *Netq) UseCheckCode(code string, most int) (bool, error) {
+	res := r.db.Model(&NetqCheckCode{}).Where("code = ? AND runs < ?", code, most).Update("runs", gorm.Expr("runs + 1"))
+	return res.RowsAffected == 1, res.Error
+}
+
+func (r *Netq) CheckSettings() (*NetqCheckSettings, error) {
+	s := NetqCheckSettings{ID: 1}
+	return &s, r.db.Where("id = ?", 1).Limit(1).Find(&s).Error
+}
+
+func (r *Netq) SaveCheckSettings(s *NetqCheckSettings) error {
+	s.ID = 1
+	return r.db.Save(s).Error
+}
+
+// TrimChecks 删掉过期的，把旧的完整 IP 截到网段。
+func (r *Netq) TrimChecks(drop, shorten time.Time, network func(string) string) error {
+	if err := r.db.Where("at_ms < ?", drop.UnixMilli()).Delete(&NetqCheck{}).Error; err != nil {
+		return err
+	}
+	if err := r.db.Where("created_ms < ?", drop.UnixMilli()).Delete(&NetqCheckCode{}).Error; err != nil {
+		return err
+	}
+	var list []NetqCheck
+	if err := r.db.Select("id", "ip").Where("at_ms < ? AND ip NOT LIKE '%/%' AND ip <> ''", shorten.UnixMilli()).Limit(1000).Find(&list).Error; err != nil {
+		return err
+	}
+	for _, c := range list {
+		if err := r.db.Model(&NetqCheck{}).Where("id = ?", c.ID).Update("ip", network(c.IP)).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // GatewayTiming 网关一次成功请求等上游第一个字等了多久。
