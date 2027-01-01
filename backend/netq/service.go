@@ -37,7 +37,7 @@ type Service struct {
 	now  func() time.Time
 
 	mu      sync.Mutex
-	matched bool // 启动后是否完整认领过一次
+	matched bool // 最近 firstMatch 以内的都认领过一遍了
 	cleaned time.Time
 }
 
@@ -49,6 +49,7 @@ func New(repo *storage.Netq, feed usageFeed, log *slog.Logger) *Service {
 func (s *Service) Ingest(b *Batch) error {
 	now := s.now()
 	rows := make([]storage.NetqRequest, 0, len(b.Samples))
+	late := false
 	for i := range b.Samples {
 		x := &b.Samples[i]
 		ip, err := netip.ParseAddr(x.IP)
@@ -63,6 +64,7 @@ func (s *Service) Ingest(b *Batch) error {
 		if now.Sub(at) > keepRequests {
 			continue
 		}
+		late = late || now.Sub(at) > rematch
 		place := Locate(ip)
 		if place.ISP == "" && x.Country == "CN" {
 			place.ISP = "其他" // Cloudflare 说在大陆，库里没有
@@ -75,6 +77,12 @@ func (s *Service) Ingest(b *Batch) error {
 	}
 	if err := s.repo.Add(rows); err != nil {
 		return err
+	}
+	if late {
+		// 补来的旧请求，平时每分钟只看最近一小段，认领不到它们
+		s.mu.Lock()
+		s.matched = false
+		s.mu.Unlock()
 	}
 	return s.repo.SeenCollector(&storage.NetqCollector{Host: trim(b.Host, 128), Version: trim(b.Version, 32), LastSeen: now.UnixMilli()})
 }

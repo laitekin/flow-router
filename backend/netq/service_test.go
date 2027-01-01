@@ -119,6 +119,21 @@ func TestMatchUsers(t *testing.T) {
 	}
 }
 
+// 采集器第一次装上时，历史请求比第一次认领来得晚。
+func TestBackfilledRequestsAreMatchedToo(t *testing.T) {
+	ended := now.Add(-30 * time.Hour)
+	usage := []plaza.UsageRef{{UserID: 1, Email: "a@x", IP: shTelecom, EndedAt: ended, OutputTokens: 7, FirstTokenMS: ms(900)}}
+	s, db := newTestService(t, &usage)
+	s.Tick(context.Background())
+	ingest(t, s, sample(1, 30*time.Hour+2*time.Second, EntryCF, "AMS", shTelecom, 0, 0))
+	s.Tick(context.Background())
+	var r storage.NetqRequest
+	db.First(&r)
+	if r.UserID != 1 || r.FirstToken == nil {
+		t.Fatalf("row = %+v", r)
+	}
+}
+
 func TestOldDataIsTrimmed(t *testing.T) {
 	s, db := newTestService(t, &[]plaza.UsageRef{})
 	day := 24 * time.Hour
