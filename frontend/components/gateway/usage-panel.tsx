@@ -1,3 +1,5 @@
+import { useBusy } from "@/lib/activity"
+import { Fresh, LoadingPanel } from "@/components/load-boundary"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, ChevronsUpDown, Loader2, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -339,6 +341,7 @@ export function UsagePanel({
   refreshUsage,
   goUsagePage,
 }: UsagePanelProps) {
+  useBusy(usageLoading)
   const [autoRefresh, setAutoRefresh] = useState<number>(() => loadAutoRefresh())
 
   // 自动刷新：停留在当前页；「近 N 小时」每次按当前时刻重算窗口。
@@ -521,7 +524,7 @@ export function UsagePanel({
                 <SelectItem key={m.model} value={m.model}>
                   <span className="flex w-full items-center justify-between gap-3">
                     <span className="truncate font-mono text-xs">{m.model}</span>
-                    <span className="text-[11px] tabular-nums text-muted-foreground">
+                    <span className="text-xs tabular-nums text-muted-foreground">
                       {m.count}
                     </span>
                   </span>
@@ -736,13 +739,10 @@ export function UsagePanel({
 </Card>
 
     {usageLoading && !usage ? (
-      <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
-        加载使用记录…
-      </div>
+      <LoadingPanel shape="table" label="加载使用记录…" />
     ) : (
       <>
-        <div className={cn(usageLoading && "opacity-60 pointer-events-none")}>
+        <Fresh stale={usageLoading}>
           <GatewayUsageTable
             items={usage?.items ?? []}
             onCleaned={() => {
@@ -750,7 +750,7 @@ export function UsagePanel({
               refreshUsage(1)
             }}
           />
-        </div>
+        </Fresh>
         {/* 分页：始终展示总数；多页时显示翻页与每页条数 */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2 text-sm shadow-xs">
           <div className="text-muted-foreground">

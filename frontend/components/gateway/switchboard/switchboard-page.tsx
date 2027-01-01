@@ -1,3 +1,5 @@
+import { CircleCheck } from "lucide-react"
+import { EmptyState, ErrorState } from "@/components/empty-state"
 import { useEffect, useRef, useState, type DragEvent } from "react"
 import { useBlocker } from "react-router-dom"
 import { toast } from "sonner"
@@ -58,10 +60,7 @@ export function SwitchboardPage() {
 
   if (!board) {
     return s.error ? (
-      <div className="space-y-3 rounded-xl border bg-card p-8 text-center text-sm">
-        <p>接线台加载失败：{s.error}</p>
-        <Button variant="outline" onClick={() => void s.load()}>重试</Button>
-      </div>
+      <ErrorState title="接线台没有读到" error={s.error} onRetry={() => void s.load()} />
     ) : <LoadingPanel />
   }
 
@@ -231,9 +230,7 @@ export function SwitchboardPage() {
             />
           ))}
           {shown.length === 0 ? (
-            <p className="rounded-xl border bg-card px-4 py-12 text-center text-sm text-muted-foreground">
-              {onlyBad ? "没有发现问题" : "这一类近 24 小时没有请求"}
-            </p>
+            <div className="rounded-xl border bg-card"><EmptyState compact icon={onlyBad ? CircleCheck : undefined} title={onlyBad ? "没有发现问题" : "这一类近 24 小时没有请求"} /></div>
           ) : null}
         </div>
 

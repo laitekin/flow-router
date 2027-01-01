@@ -1,5 +1,7 @@
+import { useBusy } from "@/lib/activity"
+import { EmptyState } from "@/components/empty-state"
 import { Fragment, useEffect, useState } from "react"
-import { ChevronDown, Settings2, TriangleAlert } from "lucide-react"
+import { ChevronDown, CircleCheck, Settings2, TriangleAlert } from "lucide-react"
 import { LoadingPanel } from "@/components/load-boundary"
 import { Button } from "@/components/ui/button"
 import { HiddenColumns, HideableHead, useColumnVisibility } from "@/components/ui/column-visibility"
@@ -31,6 +33,7 @@ export function ProfitTab() {
   const [open, setOpen] = useState<number | null>(null)
   const [editing, setEditing] = useState(false)
 
+  useBusy(loading)
   useEffect(() => {
     let stale = false
     setLoading(true)
@@ -146,7 +149,7 @@ export function ProfitTab() {
             })}
           </TableBody>
         </Table>
-        {rows.length === 0 ? <p className="py-12 text-center text-sm text-muted-foreground">{losingOnly ? "没有亏本的模型" : "这段时间没有收入"}</p> : null}
+        {rows.length === 0 ? <EmptyState compact icon={losingOnly ? CircleCheck : undefined} title={losingOnly ? "没有亏本的模型" : "这段时间没有收入"} /> : null}
       </Panel>
       <p className="text-xs leading-5 text-muted-foreground">
         收入按每 1 美元额度 {yuan(profit.credit_price)} 折算。成本 = 官方原价 × 请求当时的上游分组倍率；上游没设充值倍率的，按 1 元 = 1 美元额度算。

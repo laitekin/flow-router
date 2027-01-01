@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link, useLocation } from "react-router-dom"
 import { Bell, ChevronLeft, Menu, Plus, RefreshCw, Search } from "lucide-react"
+import { TopProgress } from "@/components/load-boundary"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAddChannel } from "@/lib/add-channel-context"
@@ -121,6 +122,7 @@ export function AppHeader({
           </Button>
         </div>
       </div>
+      <TopProgress />
     </header>
   )
 }

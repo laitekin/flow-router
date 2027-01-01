@@ -1,3 +1,4 @@
+import { ErrorState } from "@/components/empty-state"
 import { useState } from "react"
 import { Copy, Upload } from "lucide-react"
 import { toast } from "sonner"
@@ -21,7 +22,7 @@ export default function GatewayPluginsPage() {
 
   const error = plugins.error ?? groups.error ?? channels.error ?? providers.error
   if (!plugins.data || !groups.data || !channels.data || !providers.data) {
-    return error ? <p className="py-20 text-center text-sm text-danger" role="alert">加载失败：{error}</p> : <LoadingPanel />
+    return error ? <ErrorState title="插件没有读到" error={error} /> : <LoadingPanel />
   }
   const scopes: Scope[] = [
     ...(groups.data.items ?? []).map((g) => ({ kind: "group" as const, id: g.id, name: g.name, detail: "网关组" })),

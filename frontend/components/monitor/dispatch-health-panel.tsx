@@ -495,7 +495,7 @@ export function DispatchHealthPanel() {
             </button>
           ))}
         </div>
-        <span className="text-[11px] text-success">● 实时</span>
+        <span className="text-xs text-success">● 实时</span>
       </div>
     </CardHeader>
 
@@ -536,7 +536,7 @@ export function DispatchHealthPanel() {
           意义（全部网关视图里节点没有"顺延几次"这个概念） */}
       {drillGateway != null && highlightGroups.length > 0 ? (
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-muted-foreground">顺延次数</span>
+          <span className="text-xs text-muted-foreground">顺延次数</span>
           <div className="inline-flex flex-wrap rounded-lg bg-muted p-0.5">
             <button type="button" onClick={() => setHighlightFailovers(null)}
               className={cn("h-7 rounded-md px-2 text-xs", highlightFailovers == null ? "bg-card font-medium shadow-card" : "text-muted-foreground")}>

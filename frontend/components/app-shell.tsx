@@ -57,10 +57,10 @@ export function AppShell() {
             onOpenMobile={() => setMobileOpen(true)}
             onOpenSearch={() => setSearchOpen(true)}
           />
-          <main className="mx-auto max-w-[100rem] space-y-6 px-4 py-6 sm:px-6">
+          <main className="mx-auto max-w-[100rem] px-4 py-6 sm:px-6 sm:py-7">
             <LoadBoundary key={pathname}>
               <Suspense fallback={<LoadingPanel />}>
-                <Outlet />
+                <div className="page-in space-y-6"><Outlet /></div>
               </Suspense>
             </LoadBoundary>
           </main>

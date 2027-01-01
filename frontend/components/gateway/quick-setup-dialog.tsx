@@ -360,7 +360,7 @@ export function QuickSetupDialog({
                           <span className="truncate text-[13px] font-medium">{sec.title}</span>
                           <span
                             className={cn(
-                              "rounded border px-1 text-[11px] leading-4 font-medium",
+                              "rounded border px-1 text-xs leading-4 font-medium",
                               sec.type === "NewAPI" ? SOFT.violet.badge : sec.type === "直连" ? SOFT.orange.badge : SOFT.blue.badge,
                             )}
                           >

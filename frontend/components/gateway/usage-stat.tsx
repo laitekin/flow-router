@@ -107,7 +107,7 @@ export function StatTiles({ stat }: { stat?: GatewayUsageStat | null }) {
         <div key={t.label} className="min-w-0 px-4 py-3">
           <div className="truncate text-xs text-muted-foreground">{t.label}</div>
           <div className={cn("mt-0.5 truncate text-lg font-medium tracking-tight tabular-nums", t.valueClass)}>{t.value}</div>
-          {t.hint ? <div className="truncate text-[11px] text-muted-foreground">{t.hint}</div> : null}
+          {t.hint ? <div className="truncate text-xs text-muted-foreground">{t.hint}</div> : null}
         </div>
       ))}
     </div>

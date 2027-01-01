@@ -1,3 +1,4 @@
+import { ErrorState } from "@/components/empty-state"
 import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { useBlocker, useSearchParams } from "react-router-dom"
 import { ArrowDown, ArrowUp, Loader2, RefreshCw, Settings2, TriangleAlert } from "lucide-react"
@@ -37,7 +38,7 @@ export default function Sub2APIPage() {
     apiFetch<Sub2APISite | null>("/sub2api/site").then(setSite).catch((e) => setError(errorText(e)))
   }, [])
 
-  if (error) return <p className="py-20 text-center text-sm text-danger" role="alert">加载失败：{error}</p>
+  if (error) return <ErrorState title="页面没有读到" error={error} onRetry={() => window.location.reload()} />
   if (site === undefined) return <LoadingPanel />
   if (site === null) {
     return (
@@ -205,7 +206,7 @@ function Workspace({ site, onSiteChange }: { site: Sub2APISite; onSiteChange: (s
           </TabsContent>
           <TabsContent value="history"><HistoryTab onReverted={() => void load(false)} /></TabsContent>
         </Tabs>
-      ) : problem ? null : <LoadingPanel label="正在读取 sub2api…" />}
+      ) : problem ? null : <LoadingPanel shape="table" label="正在读取 sub2api…" />}
 
       {edits > 0 ? (
         <div role="status" className="sticky bottom-4 z-30 mx-auto flex w-full max-w-xl flex-wrap items-center gap-3 rounded-xl border border-border bg-popover px-4 py-3 shadow-lg">

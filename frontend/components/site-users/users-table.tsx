@@ -1,3 +1,5 @@
+import { useBusy } from "@/lib/activity"
+import { EmptyState, NoMatches } from "@/components/empty-state"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Filter, Loader2, MoreHorizontal, Plus, RefreshCw, Search, X } from "lucide-react"
 import { toast } from "sonner"
@@ -78,6 +80,7 @@ export function UsersTable({ state, onState, groups, attributes }: { state: List
   const { confirm, dialog } = useConfirm()
   const reload = () => setVersion((v) => v + 1)
   const query = listQuery(state)
+  useBusy(loading)
 
   useEffect(() => {
     const abort = new AbortController()
@@ -304,7 +307,7 @@ export function UsersTable({ state, onState, groups, attributes }: { state: List
 
         {error ? <p role="alert" className="border-b border-border px-5 py-3 text-sm text-danger">{list ? "刷新失败，下面是上一次的数据。" : ""}{error}</p> : null}
         {!list ? (error ? null : <Loading />) : list.items.length === 0 ? (
-          <p className="py-16 text-center text-sm text-muted-foreground">{state.search || active > 0 ? "没有符合条件的用户" : "还没有用户"}</p>
+          state.search || active > 0 ? <NoMatches title="没有符合条件的用户" onClear={() => { setSearch(""); filter({ search: "", role: "", status: "", group: "", keyGroup: "", attrs: {} }) }} /> : <EmptyState title="还没有用户" />
         ) : (
           <>
             <div className={cn("max-md:hidden", loading && "opacity-60 transition-opacity")}>

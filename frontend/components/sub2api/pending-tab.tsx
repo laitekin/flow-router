@@ -1,3 +1,5 @@
+import { CircleCheck } from "lucide-react"
+import { EmptyState } from "@/components/empty-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Panel } from "@/components/ui/panel"
@@ -14,7 +16,7 @@ export function PendingTab({ overview, issues, draft, onDraft, onPrice }: {
   onPrice: (target: PriceTarget) => void
 }) {
   if (issues.unpriced.length + issues.noAccount.length + issues.unsupported.length === 0) {
-    return <Panel className="py-16 text-center text-sm text-muted-foreground">没有需要处理的</Panel>
+    return <Panel><EmptyState icon={CircleCheck} title="没有需要处理的">没定价或没有可用账号的模型会出现在这里。</EmptyState></Panel>
   }
   const find = (groupID: number, name: string): PriceTarget | null => {
     const model = overview.models.find((m) => m.name === name)

@@ -7,6 +7,8 @@
  *   - 401 时触发 onUnauthorized，让上层清空 state、回到登录页
  */
 
+import { forgetAll } from "./query-cache"
+
 const TOKEN_KEY = "uh_token"
 
 let unauthorizedHandler: (() => void) | null = null
@@ -21,6 +23,7 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string | null) {
+  forgetAll()
   if (typeof window === "undefined") return
   if (token) {
     window.localStorage.setItem(TOKEN_KEY, token)
@@ -66,7 +69,11 @@ export async function apiFetch<T = unknown>(
     headers.set("Authorization", `Bearer ${token}`)
   }
 
-  const res = await fetch(url, { ...options, headers })
+  const writes = (options.method ?? "GET").toUpperCase() !== "GET"
+  const res = await fetch(url, { ...options, headers }).finally(() => {
+    // 改过东西以后，记着的旧内容都不能再用；失败了也可能已经改了一部分
+    if (writes) forgetAll()
+  })
 
   if (res.status === 401 && !options.skipAuthErrorHandler) {
     setToken(null)

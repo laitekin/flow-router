@@ -1,10 +1,11 @@
+import { EmptyState, ErrorState } from "@/components/empty-state"
 import { useEffect, useState, type FormEvent } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { Settings2 } from "lucide-react"
+import { CircleCheck, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 import { amountOf, byUser, explain, tokens, VERDICT_LABEL, type CacheWrite, type CacheWriteList, type CacheWriteSettings } from "@/components/cache-writes/utils"
 import { LoadingPanel } from "@/components/load-boundary"
-import { api, Field, FormError, Loading, SaveBar, useLoad, useSubmit, UserDialog } from "@/components/site-users/parts"
+import { api, Field, FormError, SaveBar, useLoad, useSubmit, UserDialog } from "@/components/site-users/parts"
 import type { SiteGroup } from "@/components/site-users/types"
 import { parseAmount, usd } from "@/components/site-users/utils"
 import { errorText } from "@/components/sub2api/shared"
@@ -22,10 +23,10 @@ import { cn } from "@/lib/utils"
 const VIEWS = [["pending", "待处理"], ["handled", "已处理"], ["skipped", "不用补"]] as const
 type View = (typeof VIEWS)[number][0]
 
-const EMPTY: Record<View, string> = {
-  pending: "没有要处理的。发现新的会在这里列出来，并在右上角提醒。",
-  handled: "还没有处理过。",
-  skipped: "没有别的大缓存写。",
+const EMPTY: Record<View, [title: string, note?: string]> = {
+  pending: ["没有要处理的", "发现新的会在这里列出来，并在右下角提醒。"],
+  handled: ["还没有处理过", "补过钱或忽略的会放到这里。"],
+  skipped: ["没有别的大缓存写"],
 }
 
 const credit = (e: CacheWrite, amount: number) => api.post<CacheWrite>(`/cache-writes/${e.id}/credit`, { amount })
@@ -56,13 +57,10 @@ export default function CacheWritesPage() {
 
   if (list.error && !list.data) {
     return (
-      <Panel className="mx-auto max-w-xl p-6 text-center">
-        <p role="alert" className="text-sm">{list.error}</p>
-        <Button className="mt-4" variant="outline" asChild><Link to="/sub2api">去看 sub2api 连接</Link></Button>
-      </Panel>
+      <ErrorState title="大缓存写没有读到" error={list.error} onRetry={list.reload} action={<Button size="sm" variant="outline" asChild><Link to="/sub2api">检查连接</Link></Button>} />
     )
   }
-  if (!list.data) return <LoadingPanel />
+  if (!list.data) return <LoadingPanel shape="table" />
 
   async function ignore(e: CacheWrite, ignored: boolean) {
     try {
@@ -110,8 +108,8 @@ export default function CacheWritesPage() {
       {settings?.error ? <p role="alert" className="rounded-lg border border-amber-300 px-3 py-2 text-sm dark:border-amber-800">最近一次检查失败，会自动重试：{settings.error}</p> : null}
       {settings && settings.groups.length === 0 ? <p className="rounded-lg border px-3 py-2 text-sm">还没选要盯的分组，点「设置」选一下。</p> : null}
 
-      {!items ? <Loading /> : items.length === 0 ? (
-        <Panel className="px-5 py-16 text-center text-sm text-muted-foreground">{EMPTY[view]}</Panel>
+      {!items ? <LoadingPanel shape="table" /> : items.length === 0 ? (
+        <Panel><EmptyState icon={view === "pending" ? CircleCheck : undefined} title={EMPTY[view][0]}>{EMPTY[view][1]}</EmptyState></Panel>
       ) : view === "pending" ? byUser(items).map((g) => (
         <Panel key={g.user_id}>
           <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-3">

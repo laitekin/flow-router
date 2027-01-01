@@ -185,7 +185,7 @@ function RouteUserAgentSelect({
                 e.stopPropagation()
               }}
             />
-            <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+            <p className="mt-1 text-xs leading-4 text-muted-foreground">
               回车或点击外部关闭
             </p>
           </div>
@@ -426,9 +426,9 @@ export function RoutesPanel({
                       }
                     />
                     {tierEntry && tierEntry.tierSize > 1 ? (
-                      <span className="text-[11px] tabular-nums text-muted-foreground">{Math.round(tierEntry.share * 100)}%</span>
+                      <span className="text-xs tabular-nums text-muted-foreground">{Math.round(tierEntry.share * 100)}%</span>
                     ) : (
-                      <span className="text-[11px] tabular-nums text-muted-foreground/60">{order + 1}</span>
+                      <span className="text-xs tabular-nums text-muted-foreground/60">{order + 1}</span>
                     )}
                   </div>
                 </TableCell>

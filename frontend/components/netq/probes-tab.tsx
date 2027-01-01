@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Bar, BarChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import { LoadingPanel } from "@/components/load-boundary"
+import { Fresh, LoadingPanel } from "@/components/load-boundary"
 import { Pick } from "@/components/site-users/parts"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Panel } from "@/components/ui/panel"
@@ -12,7 +12,7 @@ const RANGES = [["24", "近 24 小时"], ["168", "近 7 天"]] as const
 
 export function ProbesTab() {
   const [hours, setHours] = useState("24")
-  const { data, error } = useNetq<Probes>(`probes?hours=${hours}`)
+  const { data, error, stale } = useNetq<Probes>(`probes?hours=${hours}`)
   const [open, setOpen] = useState<ProbeLine | null>(null)
   if (!data) return error ? <Problem error={error} /> : <LoadingPanel />
   const empty = data.lines.every((l) => l.points.length === 0)
@@ -26,13 +26,14 @@ export function ProbesTab() {
       </div>
       {empty ? <Panel className="p-5"><p className="text-sm">还没有拨测数据。服务器上的采集器更新后几分钟就会有。</p></Panel> : null}
       {learning ? <Panel className="p-5"><p className="text-sm">正在记录每条线路平时的样子，满一天后才开始判断好坏和提醒。</p></Panel> : null}
-      {empty ? null : PROBE_GROUPS.map((group) => (
+      <Fresh stale={stale} className="space-y-4">{empty ? null : PROBE_GROUPS.map((group) => (
         <Panel key={group} title={group === "参照" ? "参照点" : group} hint={group === "参照" ? "离服务器很近。它们也变差，就是服务器自己的网络出了问题" : undefined}>
           <div className="grid gap-px overflow-hidden rounded-b-2xl sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {data.lines.filter((l) => l.isp === group).map((l) => <TargetCard key={l.addr} line={l} probes={data} onOpen={() => setOpen(l)} />)}
           </div>
         </Panel>
       ))}
+      </Fresh>
       <Dialog open={open !== null} onOpenChange={(v) => { if (!v) setOpen(null) }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader><DialogTitle>{open?.name}的路由</DialogTitle></DialogHeader>
@@ -46,7 +47,7 @@ export function ProbesTab() {
 function TargetRoute({ addr }: { addr: string }) {
   const { data, error, loading } = useNetq<RouteCompare | null>(`route?target=${encodeURIComponent(addr)}`)
   if (error) return <Problem error={error} />
-  return loading && !data ? <LoadingPanel /> : <RouteTable route={data} />
+  return loading ? <LoadingPanel shape="block" /> : <RouteTable route={data} />
 }
 
 function TargetCard({ line, probes, onOpen }: { line: ProbeLine; probes: Probes; onOpen: () => void }) {

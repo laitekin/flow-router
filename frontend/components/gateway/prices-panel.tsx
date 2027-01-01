@@ -1,3 +1,4 @@
+import { EmptyRow, EmptyState } from "@/components/empty-state"
 import { Pencil, Plus, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -260,11 +261,7 @@ export function PricesPanel({
                   </TableRow>
                 ))}
                 {prices.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="h-28 text-center text-muted-foreground">
-                      暂无价格覆盖，计费使用系统内置默认价
-                    </TableCell>
-                  </TableRow>
+                  <EmptyRow colSpan={5}><EmptyState title="没有改过价格">现在都按系统内置的默认价计费。</EmptyState></EmptyRow>
                 )}
               </TableBody>
             </Table>

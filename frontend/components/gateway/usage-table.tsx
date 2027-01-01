@@ -1,3 +1,4 @@
+import { EmptyRow, EmptyState } from "@/components/empty-state"
 import { Fragment, useEffect, useState, type ReactNode } from "react"
 import {
   ArrowDown,
@@ -675,7 +676,7 @@ function AttemptBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
+        "inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium tabular-nums",
         kind === "failover"
           ? "bg-foreground/8 text-foreground"
           : kind === "retry"
@@ -716,20 +717,20 @@ function StatusCell({
           title={`${reqID}\n点击复制`}
           onClick={() => void copyText("Request ID", reqID)}
         >
-          <span className="shrink-0 text-[11px] text-muted-foreground">ID</span>
+          <span className="shrink-0 text-xs text-muted-foreground">ID</span>
           <CellText
             text={shortRequestID(reqID)}
-            className="font-mono text-[11px] text-muted-foreground group-hover/rid:text-foreground"
+            className="font-mono text-xs text-muted-foreground group-hover/rid:text-foreground"
           />
         </button>
       ) : null}
       {!u.success && u.error_type && u.error_type !== "client" ? (
-        <div className="text-[11px] text-muted-foreground">
+        <div className="text-xs text-muted-foreground">
           {errorTypeLabel(u.error_type)}
         </div>
       ) : null}
       {u.cooldown_until ? (
-        <div className="text-[11px] text-amber-700 dark:text-amber-400">
+        <div className="text-xs text-amber-700 dark:text-amber-400">
           冷却至 {fullDateTime(u.cooldown_until)}
         </div>
       ) : null}
@@ -750,7 +751,7 @@ function ChainTimeline({
     <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3">
       <div className="min-w-0 text-xs font-medium text-foreground">
         同请求链路 · {rows.length} 次尝试
-        <span className="ml-2 break-all font-mono text-[11px] font-normal text-muted-foreground">
+        <span className="ml-2 break-all font-mono text-xs font-normal text-muted-foreground">
           {rows[0]?.request_id}
         </span>
       </div>
@@ -909,13 +910,13 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
       ) : null}
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">
             Request ID（同请求关联键）
           </div>
           <div className="font-mono break-all">{u.request_id || "—"}</div>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">
             尝试
           </div>
           <div>
@@ -925,11 +926,11 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
           </div>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Upstream URL</div>
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">Upstream URL</div>
           <div className="font-mono break-all">{u.upstream_url || "—"}</div>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Route / Channel</div>
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">Route / Channel</div>
           <div className="break-all">
             route #{u.route_id}
             {" · "}
@@ -938,7 +939,7 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
           </div>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">协议</div>
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">协议</div>
           <div>
             {u.inbound_protocol || "—"} → {u.upstream_protocol || "—"}
             {u.protocol_converted ? "（已转换）" : ""}
@@ -948,10 +949,10 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
       {u.error_detail ? (
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Detail</div>
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">Detail</div>
             <button
               type="button"
-              className="text-[11px] text-muted-foreground hover:text-foreground"
+              className="text-xs text-muted-foreground hover:text-foreground"
               onClick={() => void copyText("Detail", u.error_detail || "")}
             >
               复制
@@ -965,12 +966,12 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
       {bodyPretty ? (
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">
               Upstream Response Body
             </div>
             <button
               type="button"
-              className="text-[11px] text-muted-foreground hover:text-foreground"
+              className="text-xs text-muted-foreground hover:text-foreground"
               onClick={() => void copyText("Body", bodyPretty)}
             >
               复制
@@ -983,13 +984,13 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
       ) : null}
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">
             Upstream Response Headers（完整）
           </div>
           {headersPretty ? (
             <button
               type="button"
-              className="text-[11px] text-muted-foreground hover:text-foreground"
+              className="text-xs text-muted-foreground hover:text-foreground"
               onClick={() => void copyText("Headers", headersPretty)}
             >
               复制
@@ -1144,7 +1145,7 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
               <span className="font-medium tabular-nums text-amber-600 dark:text-amber-400" title="缓存写入">
                 写 {formatTokens(u.cache_creation_tokens)}
                 {cacheLifetimes(u).map(([ttl]) => (
-                  <span key={ttl} className="ml-1 rounded bg-orange-100 px-1 text-[11px] text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400">
+                  <span key={ttl} className="ml-1 rounded bg-orange-100 px-1 text-xs text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400">
                     {ttl}
                   </span>
                 ))}
@@ -1347,7 +1348,7 @@ function EndpointCell({ u }: { u: GatewayUsageLog }) {
       </div>
       {u.protocol_converted ? (
         <span
-          className="inline-flex rounded bg-muted px-1.5 py-px text-[11px] font-medium text-foreground/80"
+          className="inline-flex rounded bg-muted px-1.5 py-px text-xs font-medium text-foreground/80"
           title={`${u.inbound_protocol || "?"} → ${u.upstream_protocol || "?"}`}
         >
           协议转换
@@ -1567,7 +1568,7 @@ function UsageDetailSheet({
 
 export function GatewayUsageTable({
   items,
-  emptyText = "暂无使用记录",
+  emptyText = "这段时间没有使用记录",
   onCleaned,
 }: {
   items: GatewayUsageLog[]
@@ -1909,11 +1910,7 @@ export function GatewayUsageTable({
                 )
               })}
               {mainRows.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={colSpan} className="h-24 text-center text-muted-foreground">
-                    {emptyText}
-                  </TableCell>
-                </TableRow>
+                <EmptyRow colSpan={colSpan}><EmptyState title={emptyText}>换个时间范围或筛选条件试试。</EmptyState></EmptyRow>
               )}
             </TableBody>
           </Table>

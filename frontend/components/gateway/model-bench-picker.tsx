@@ -66,7 +66,7 @@ export function ModelBenchPicker({
                   {value ?? "选择模型…"}
                 </span>
                 {current && !current.saved ? (
-                  <Badge variant="outline" className="shrink-0 border-amber-500/50 px-1.5 py-0 text-[11px] font-normal text-amber-700 dark:text-amber-400">
+                  <Badge variant="outline" className="shrink-0 border-amber-500/50 px-1.5 py-0 text-xs font-normal text-amber-700 dark:text-amber-400">
                     未同步
                   </Badge>
                 ) : null}
@@ -112,10 +112,10 @@ export function ModelBenchPicker({
                     <Check className={cn("size-3.5 shrink-0", m.item.id === value ? "opacity-100" : "opacity-0")} />
                     <span className="min-w-0 flex-1 truncate font-mono" title={m.item.id}>{m.item.id}</span>
                     {m.saved ? null : (
-                      <span className="shrink-0 text-[11px] text-amber-700 dark:text-amber-400">未同步</span>
+                      <span className="shrink-0 text-xs text-amber-700 dark:text-amber-400">未同步</span>
                     )}
                     {m.reportedBy.length ? (
-                      <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground" title="上报该模型的路由数">
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground" title="上报该模型的路由数">
                         {m.reportedBy.length} 路由
                       </span>
                     ) : null}

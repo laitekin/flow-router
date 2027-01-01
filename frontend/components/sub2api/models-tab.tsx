@@ -1,3 +1,4 @@
+import { NoMatches } from "@/components/empty-state"
 import { Fragment, useMemo, useState } from "react"
 import { ChevronDown, Search } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -170,7 +171,7 @@ export function ModelsTab({ overview, draft, onDraft, onPrice }: {
           })}
         </TableBody>
       </Table>
-      {rows.length === 0 ? <p className="py-12 text-center text-sm text-muted-foreground">没有符合条件的模型</p> : null}
+      {rows.length === 0 ? <NoMatches title="没有符合条件的模型" /> : null}
     </Panel>
   )
 }

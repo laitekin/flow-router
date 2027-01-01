@@ -1,3 +1,4 @@
+import { ErrorState, NoMatches } from "@/components/empty-state"
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { ChevronLeft, ChevronRight, LayoutGrid, Pause, Play, Plus, RefreshCw, Rows3, Search, X } from "lucide-react"
@@ -94,12 +95,9 @@ export default function ChannelsPage() {
 
   if (!channelsQuery.data) {
     return channelsQuery.error ? (
-      <Panel className="px-5 py-16 text-center">
-        <p className="text-sm text-danger" role="alert">渠道列表加载失败：{channelsQuery.error}</p>
-        <Button variant="outline" size="sm" className="mt-4" onClick={channelsQuery.refetch}>重试</Button>
-      </Panel>
+      <ErrorState title="渠道列表没有读到" error={channelsQuery.error} onRetry={channelsQuery.refetch} />
     ) : (
-      <LoadingPanel label="渠道加载中…" />
+      <LoadingPanel shape="table" label="渠道加载中…" />
     )
   }
 
@@ -113,12 +111,7 @@ export default function ChannelsPage() {
     )
   }
 
-  const empty = (
-    <div className="px-5 py-20 text-center">
-      <p className="text-sm text-muted-foreground">没有符合条件的渠道</p>
-      <Button variant="outline" size="sm" className="mt-4" onClick={() => setParams({}, { replace: true })}>清除筛选</Button>
-    </div>
-  )
+  const empty = <NoMatches title="没有符合条件的渠道" onClear={() => setParams({}, { replace: true })} />
 
   return (
     <div className="space-y-4">

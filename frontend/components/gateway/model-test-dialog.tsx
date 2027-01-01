@@ -106,7 +106,7 @@ function ImageSizeField({ value, onChange }: { value?: string; onChange: (v: str
       <datalist id="pt-size-options">
         {IMAGE_SIZES.filter(([v]) => v).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
       </datalist>
-      {invalid ? <p className="text-[11px] text-destructive">格式应为 1536x864 或 auto</p> : hint ? <p className="text-[11px] text-amber-600 dark:text-amber-400">{hint}</p> : null}
+      {invalid ? <p className="text-xs text-destructive">格式应为 1536x864 或 auto</p> : hint ? <p className="text-xs text-amber-600 dark:text-amber-400">{hint}</p> : null}
     </div>
   )
 }
@@ -151,7 +151,7 @@ function ImageOptionsFields({ size, onSizeChange, value, onChange }: {
     <div className="space-y-2 border-t pt-3">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs font-medium">生图参数</span>
-        <span className="text-[11px] text-muted-foreground">留空 = 用上游默认</span>
+        <span className="text-xs text-muted-foreground">留空 = 用上游默认</span>
       </div>
       <ImageSizeField value={size} onChange={onSizeChange} />
       <div className="grid grid-cols-2 gap-2">

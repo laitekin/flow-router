@@ -1,8 +1,10 @@
 "use client"
 
 import type { Incident } from "@/components/netq/utils"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useBusy } from "@/lib/activity"
 import { apiFetch } from "@/lib/api"
+import { recall, remember, sameResource } from "@/lib/query-cache"
 import { useRefreshTick } from "@/lib/refresh-context"
 import { buildChannelRouteRefs, type ChannelRouteRef } from "@/components/monitor/channel-list-utils"
 import type {
@@ -38,6 +40,8 @@ import type {
 export interface QueryState<T> {
   data: T | null
   loading: boolean
+  /** 正在取新参数的数据，眼下显示的还是上一份 */
+  stale: boolean
   error: string | null
   refetch: () => void
   setData: (data: T) => void
@@ -90,63 +94,64 @@ function fetchShared<T>(path: string, key: string): Promise<T> {
 /**
  * useApi 通用数据获取 hook（stale-while-revalidate）。
  * - 首次加载：loading = true，组件显示加载占位
- * - 后续刷新（refresh tick / refetch）：保留旧 data 继续展示，loading 不切回 true，后台静默拉新
+ * - 后续刷新（refresh tick / refetch）：旧 data 继续展示，后台静默拉新
+ * - 同一个接口换参数：旧 data 先留着，stale = true；换成另一个对象（路径不同）就不留
+ * - remembered 的接口：再次进入页面时先给上次的内容。会带出表单的接口不要用
  * - 同 URL + 同 tick 的并发调用共享一次请求
  */
-function useApi<T>(path: string | null, watchRefresh = true): QueryState<T> {
-  const [data, setData] = useState<T | null>(null)
-  const [loading, setLoading] = useState<boolean>(path !== null)
+function useApi<T>(path: string | null, { watchRefresh = true, remembered = false } = {}): QueryState<T> {
+  const [entry, setEntry] = useState<{ path: string; data: T } | null>(null)
+  const [settled, setSettled] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [bump, setBump] = useState(0)
   const refreshTick = useRefreshTick()
   const globalTick = watchRefresh ? refreshTick : 0
 
-  // 已经拿到过数据吗？用 ref 防止 setLoading 写回触发额外 effect。
-  const hasDataRef = useRef(false)
-
   useEffect(() => {
-    if (path === null) {
-      setLoading(false)
-      return
-    }
+    if (path === null) return
     let cancelled = false
-    // 关键：只有第一次（还没拿到过数据）才展示 loading；后续 polling / refetch 静默进行，
-    // 避免组件因 loading=true 短暂消失再回来造成"闪屏"。
-    if (!hasDataRef.current) setLoading(true)
     setError(null)
     fetchShared<T>(path, cacheKey(path, globalTick, bump))
       .then((d) => {
-        if (cancelled) return
-        hasDataRef.current = true
-        setData(d)
+        if (remembered) remember(path, d)
+        if (!cancelled) setEntry({ path, data: d })
       })
       .catch((e: Error) => {
-        if (cancelled) return
-        setError(e.message)
+        if (!cancelled) setError(e.message)
       })
       .finally(() => {
-        if (cancelled) return
-        setLoading(false)
+        if (!cancelled) setSettled(path)
       })
     return () => {
       cancelled = true
     }
-  }, [path, bump, globalTick])
+  }, [path, bump, globalTick, remembered])
+
+  const fresh = path === null || entry?.path === path
+  const known = fresh || !remembered ? undefined : recall<T>(path)
+  const kept = entry && (fresh || sameResource(entry.path, path)) ? entry.data : null
+  const data = known ?? kept
+  const pending = path !== null && settled !== path
+  useBusy(pending)
 
   return {
     data,
-    loading,
+    loading: pending && data === null,
+    stale: !fresh && known === undefined && data !== null,
     error,
     refetch: () => setBump((b) => b + 1),
     setData: (nextData) => {
-      hasDataRef.current = true
-      setData(nextData)
+      if (path === null) return
+      if (remembered) remember(path, nextData)
+      setEntry({ path, data: nextData })
     },
   }
 }
 
+const REMEMBERED = { remembered: true }
+
 export function useDashboardSummary() {
-  return useApi<DashboardSummary>("/dashboard/summary")
+  return useApi<DashboardSummary>("/dashboard/summary", REMEMBERED)
 }
 
 /** 本地自然日起止（RFC3339），用于网关用量「今日」统计 */
@@ -160,18 +165,18 @@ function localDayRangeISO(day = new Date()): { from: string; to: string } {
 export function useGatewayUsageStatsToday() {
   const { from, to } = localDayRangeISO()
   const qs = new URLSearchParams({ from, to })
-  return useApi<GatewayUsageStats>(`/gateway/usage/stats?${qs}`)
+  return useApi<GatewayUsageStats>(`/gateway/usage/stats?${qs}`, REMEMBERED)
 }
 
 export function useGatewayDispatchStats(window: GatewayDispatchWindow) {
-  return useApi<GatewayDispatchStats>(`/gateway/dispatch/stats?window=${window}`)
+  return useApi<GatewayDispatchStats>(`/gateway/dispatch/stats?window=${window}`, REMEMBERED)
 }
 
 export function useGatewayDispatchTrends(from?: string, to?: string, bucket = "5m") {
   const qs = new URLSearchParams({ bucket })
   if (from) qs.set("from", from)
   if (to) qs.set("to", to)
-  return useApi<GatewayDispatchTrends>(`/gateway/dispatch/trends?${qs}`)
+  return useApi<GatewayDispatchTrends>(`/gateway/dispatch/trends?${qs}`, REMEMBERED)
 }
 
 export function useGatewayDispatchErrors(from?: string, to?: string) {
@@ -179,7 +184,7 @@ export function useGatewayDispatchErrors(from?: string, to?: string) {
   if (from) qs.set("from", from)
   if (to) qs.set("to", to)
   const suffix = qs.toString()
-  return useApi<GatewayDispatchErrors>(`/gateway/dispatch/errors${suffix ? `?${suffix}` : ""}`)
+  return useApi<GatewayDispatchErrors>(`/gateway/dispatch/errors${suffix ? `?${suffix}` : ""}`, REMEMBERED)
 }
 
 export function useGatewayDispatchFlow(from?: string, to?: string, group?: number) {
@@ -188,34 +193,34 @@ export function useGatewayDispatchFlow(from?: string, to?: string, group?: numbe
   if (to) params.set("to", to)
   if (group) params.set("group", String(group))
   const suffix = params.toString()
-  return useApi<GatewayDispatchFlow>(`/gateway/dispatch/flow${suffix ? `?${suffix}` : ""}`)
+  return useApi<GatewayDispatchFlow>(`/gateway/dispatch/flow${suffix ? `?${suffix}` : ""}`, REMEMBERED)
 }
 
 
 export function useAppVersion() {
-  return useApi<AppVersion>("/version", false)
+  return useApi<AppVersion>("/version", { watchRefresh: false, remembered: true })
 }
 
 export function useBalanceTrend(days = 7) {
-  return useApi<BalanceTrendPoint[]>(`/dashboard/balance-trend?days=${days}`)
+  return useApi<BalanceTrendPoint[]>(`/dashboard/balance-trend?days=${days}`, REMEMBERED)
 }
 
 export function useCostTrend(days = 7) {
-  return useApi<CostTrendPoint[]>(`/dashboard/cost-trend?days=${days}`)
+  return useApi<CostTrendPoint[]>(`/dashboard/cost-trend?days=${days}`, REMEMBERED)
 }
 
 /** 余额分级提醒状态（监控渠道 + 直连渠道） */
 export function useBalanceAlerts() {
-  return useApi<{ items: BalanceAlertStatus[] }>("/balance-alerts")
+  return useApi<{ items: BalanceAlertStatus[] }>("/balance-alerts", REMEMBERED)
 }
 
 export function useCacheWriteSummary() {
-  return useApi<CacheWriteSummary>("/sub2api/cache-writes/summary")
+  return useApi<CacheWriteSummary>("/sub2api/cache-writes/summary", REMEMBERED)
 }
 
 /** 线路质量的几个接口，跟着全局刷新 */
 export function useNetq<T>(path: string) {
-  return useApi<T>(`/netq/${path}`)
+  return useApi<T>(`/netq/${path}`, REMEMBERED)
 }
 
 /** 还没恢复的线路劣化 */
@@ -224,7 +229,7 @@ export function useOpenIncidents() {
 }
 
 export function useChannels() {
-  return useApi<Channel[]>("/channels")
+  return useApi<Channel[]>("/channels", REMEMBERED)
 }
 
 export function useChannelsPage(page = 1, pageSize = 9) {
@@ -238,7 +243,7 @@ export function useChannelRates(channelID: number | null, onlyWithKeys = false, 
       : onlyWithKeys
         ? `/channels/${channelID}/rates?only_with_keys=1`
         : `/channels/${channelID}/rates`
-  return useApi<RateSnapshot[]>(path, watchRefresh)
+  return useApi<RateSnapshot[]>(path, { watchRefresh })
 }
 
 // useMultiChannelRates 把多个上游渠道的倍率分组拉回来合并去重，
@@ -291,7 +296,7 @@ export function useRateChanges(page = 1, pageSize = 20, channelID?: number) {
   q.set("page", String(page))
   q.set("page_size", String(pageSize))
   if (channelID != null) q.set("channel_id", String(channelID))
-  return useApi<RateChangeLogPage>(`/rate-changes?${q.toString()}`)
+  return useApi<RateChangeLogPage>(`/rate-changes?${q.toString()}`, REMEMBERED)
 }
 
 export function useNotificationChannels() {
@@ -301,12 +306,14 @@ export function useNotificationChannels() {
 export function useNotificationLogs(page = 1, pageSize = 20) {
   return useApi<NotificationLogPage>(
     `/notifications/logs?page=${page}&page_size=${pageSize}`,
+    REMEMBERED,
   )
 }
 
 export function useAnnouncements(page = 1, pageSize = 20) {
   return useApi<UpstreamAnnouncementPage>(
     `/announcements?page=${page}&page_size=${pageSize}`,
+    REMEMBERED,
   )
 }
 
@@ -320,7 +327,7 @@ export function useSystemConfig() {
 
 /** 余额采样默认 15 分钟一次，700 个点约覆盖 7 天。 */
 export function useChannelBalanceHistory(channelID: number, limit = 700) {
-  return useApi<BalanceSnapshot[]>(`/channels/${channelID}/balance-history?limit=${limit}`)
+  return useApi<BalanceSnapshot[]>(`/channels/${channelID}/balance-history?limit=${limit}`, REMEMBERED)
 }
 
 export function useGatewayGroups(enabled = true) {
@@ -336,7 +343,7 @@ export function useGatewayProviderOptions() {
 }
 
 export function useGatewayUsageSummary() {
-  return useApi<GatewayUsageSummary>("/gateway/stats/summary?window=24h")
+  return useApi<GatewayUsageSummary>("/gateway/stats/summary?window=24h", REMEMBERED)
 }
 
 /**
@@ -379,7 +386,7 @@ const EMPTY_REQUESTS: Record<number, number> = {}
 
 /** 每个监控渠道近 7 天承接的请求数，用来判断「常用」。变化慢，只在进入页面时取一次。 */
 export function useChannelRequests(): Record<number, number> {
-  const { data } = useApi<GatewayUsageSummary>("/gateway/stats/summary?window=7d", false)
+  const { data } = useApi<GatewayUsageSummary>("/gateway/stats/summary?window=7d", { watchRefresh: false, remembered: true })
   return useMemo(
     () => (data?.channels ? Object.fromEntries(Object.entries(data.channels).map(([id, stat]) => [id, stat.requests])) : EMPTY_REQUESTS),
     [data],

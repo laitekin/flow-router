@@ -1,3 +1,4 @@
+import { ErrorState } from "@/components/empty-state"
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { ArrowUpRight, Check, ChevronsUpDown, CreditCard, Loader2, LogIn, RefreshCw, Store } from "lucide-react"
@@ -42,7 +43,7 @@ export default function ChannelDetailPage() {
   const channel = channels.data?.find((item) => item.id === id)
 
   if (!channels.data) {
-    return channels.error ? <p className="py-20 text-center text-sm text-danger" role="alert">渠道加载失败：{channels.error}</p> : <LoadingPanel label="渠道加载中…" />
+    return channels.error ? <ErrorState title="渠道没有读到" error={channels.error} onRetry={channels.refetch} /> : <LoadingPanel label="渠道加载中…" />
   }
   if (!channel) {
     return (

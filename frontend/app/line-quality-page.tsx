@@ -1,6 +1,7 @@
+import { EmptyState, NoMatches } from "@/components/empty-state"
 import { useState, type ReactNode } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { LoadingPanel } from "@/components/load-boundary"
+import { Fresh, LoadingPanel } from "@/components/load-boundary"
 import {
   BLAME_LABEL, byDay, cellTitle, collectorProblem, hourOf, lastDay, LEVEL_LABEL, ms, percent,
   type Cell, type Level, type Overview, type Segments, type Timeline, type UserLine,
@@ -42,19 +43,19 @@ export default function LineQualityPage() {
         </Tabs>
         {view === "overview" || view === "users" ? <Pick label="时间范围" className="ml-auto w-36" value={range} onChange={(v) => set("range", v, "24")} options={RANGES} /> : null}
       </div>
-      {view === "overview" ? <OverviewTab key={range} hours={range} /> : view === "timeline" ? <TimelineTab /> : view === "users" ? <UsersTab key={range} hours={range} />
+      {view === "overview" ? <OverviewTab hours={range} /> : view === "timeline" ? <TimelineTab /> : view === "users" ? <UsersTab hours={range} />
         : view === "probes" ? <ProbesTab /> : <EventsTab />}
     </div>
   )
 }
 
 function OverviewTab({ hours }: { hours: string }) {
-  const { data, error } = useNetq<Overview>(`overview?hours=${hours}`)
+  const { data, error, stale } = useNetq<Overview>(`overview?hours=${hours}`)
   if (!data) return error ? <Problem error={error} /> : <LoadingPanel />
   const problem = collectorProblem(data.collectors, data.to)
   const isps = Object.keys(data.hours).sort((a, b) => sum(data.hours[b]) - sum(data.hours[a]))
   return (
-    <>
+    <Fresh stale={stale} className="space-y-4">
       {error ? <Problem error={error} /> : null}
       <OpenIncidents />
       <Panel className="p-5">
@@ -73,7 +74,7 @@ function OverviewTab({ hours }: { hours: string }) {
       </Panel>
 
       <Panel title="每家运营商走哪条路">
-        {data.lines.length === 0 ? <p className="px-5 py-10 text-center text-sm text-muted-foreground">还没有数据</p> : (
+        {data.lines.length === 0 ? <EmptyState compact title="这段时间没有国内用户的请求">有人用过之后，这里会列出每家运营商走哪条路、有多快。</EmptyState> : (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -111,7 +112,7 @@ function OverviewTab({ hours }: { hours: string }) {
           <Heat rows={isps.map((isp) => ({ name: isp, cells: lastDay(data.hours[isp], data.to) }))} />
         </div>
       </Panel>
-    </>
+    </Fresh>
   )
 }
 
@@ -151,7 +152,7 @@ function Heat({ rows }: { rows: { name: string; cells: Cell[] }[] }) {
           <div key={r.name} className="grid grid-cols-[3.5rem_repeat(24,minmax(0,1fr))] items-center gap-0.5">
             <span className="text-xs text-muted-foreground">{r.name}</span>
             {r.cells.map((c) => (
-              <span key={c.at} title={cellTitle(c)} className={cn("flex h-6 items-center justify-center rounded-[3px] text-[11px] tabular-nums", c.stat ? CELL[c.stat.level] : "border border-dashed border-border")}>
+              <span key={c.at} title={cellTitle(c)} className={cn("flex h-6 items-center justify-center rounded-[3px] text-xs tabular-nums", c.stat ? CELL[c.stat.level] : "border border-dashed border-border")}>
                 {c.stat && c.stat.p50 > 0 ? <span className="hidden xl:inline">{c.stat.p50}</span> : null}
               </span>
             ))}
@@ -159,7 +160,7 @@ function Heat({ rows }: { rows: { name: string; cells: Cell[] }[] }) {
         ))}
         <div className="grid grid-cols-[3.5rem_repeat(24,minmax(0,1fr))] gap-0.5">
           <span />
-          {rows[0].cells.map((c) => <span key={c.at} className="text-center text-[11px] text-muted-foreground tabular-nums">{hourOf(c.at) % 3 === 0 ? hourOf(c.at) : ""}</span>)}
+          {rows[0].cells.map((c) => <span key={c.at} className="text-center text-xs text-muted-foreground tabular-nums">{hourOf(c.at) % 3 === 0 ? hourOf(c.at) : ""}</span>)}
         </div>
       </div>
       <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -173,7 +174,7 @@ function Heat({ rows }: { rows: { name: string; cells: Cell[] }[] }) {
 function TimelineTab() {
   const [filter, setFilter] = useState({ isp: "", province: "", route: "", days: "7" })
   const query = new URLSearchParams(filter).toString()
-  const { data, error } = useNetq<Timeline>(`timeline?${query}`)
+  const { data, error, stale } = useNetq<Timeline>(`timeline?${query}`)
   const set = (key: keyof typeof filter) => (value: string) => setFilter((f) => ({ ...f, [key]: value }))
   // 服务器时间和浏览器差几秒不影响按天分行
   const [now] = useState(() => Date.now())
@@ -188,6 +189,7 @@ function TimelineTab() {
         <Pick label="入口" className="sm:w-36" value={filter.route} onChange={set("route")} empty="全部入口" options={data.options.route.map((r) => [r, data.route_names[r] ?? r] as const)} />
         <Pick label="天数" className="sm:w-36" value={filter.days} onChange={set("days")} options={[["7", "近 7 天"], ["30", "近 30 天"]]} />
       </div>
+      <Fresh stale={stale} className="space-y-4">
       <Panel className="p-5">
         <p className="text-lg leading-snug font-semibold">
           {data.peak === 0 ? "样本还不够，看不出晚高峰有没有变慢。"
@@ -199,12 +201,13 @@ function TimelineTab() {
       <Panel title="每天每小时" hint="往返毫秒，北京时间">
         <div className="overflow-x-auto p-5"><Heat rows={byDay(data.hours, Number(filter.days), now).map((d) => ({ name: d.day, cells: d.cells }))} /></div>
       </Panel>
+      </Fresh>
     </>
   )
 }
 
 function UsersTab({ hours }: { hours: string }) {
-  const { data, error } = useNetq<UserLine[]>(`users?hours=${hours}`)
+  const { data, error, stale } = useNetq<UserLine[]>(`users?hours=${hours}`)
   const [search, setSearch] = useState("")
   if (!data) return error ? <Problem error={error} /> : <LoadingPanel />
   const q = search.trim().toLowerCase()
@@ -213,8 +216,8 @@ function UsersTab({ hours }: { hours: string }) {
     <>
       {error ? <Problem error={error} /> : null}
       <Input aria-label="搜索用户" placeholder="搜邮箱、IP、省份、运营商" className="max-w-sm" value={search} onChange={(e) => setSearch(e.target.value)} />
-      <Panel>
-        {list.length === 0 ? <p className="px-5 py-16 text-center text-sm text-muted-foreground">{data.length === 0 ? "这段时间没有国内用户的请求" : "没有找到"}</p> : (
+      <Fresh stale={stale}><Panel>
+        {list.length === 0 ? (data.length === 0 ? <EmptyState title="这段时间没有国内用户的请求" /> : <NoMatches title="没有找到" onClear={() => setSearch("")} />) : (
           <ul className="divide-y">
             {list.map((u) => (
               <li key={`${u.user_id}-${u.ip}`} data-user={u.user_id} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3">
@@ -232,7 +235,7 @@ function UsersTab({ hours }: { hours: string }) {
             ))}
           </ul>
         )}
-      </Panel>
+      </Panel></Fresh>
     </>
   )
 }

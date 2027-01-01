@@ -1,3 +1,5 @@
+import { RowsSkeleton } from "@/components/load-boundary"
+import { EmptyState } from "@/components/empty-state"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
@@ -1636,8 +1638,8 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
             <div className="min-w-0">
               {!selectedGroup ? (
                 <Card className="overflow-hidden border-border shadow-none">
-                  <CardContent className="py-16 text-center text-sm text-muted-foreground">
-                    请选择或创建一个网关组
+                  <CardContent className="p-0">
+                    {loading ? <RowsSkeleton /> : <EmptyState title="选一个网关组">在左边选一个，或者新建一个，这里会显示它的配置。</EmptyState>}
                   </CardContent>
                 </Card>
               ) : (
@@ -1666,7 +1668,7 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
                         ) : (
                           <Badge
                             variant={selectedGroup.status === "active" ? "default" : "secondary"}
-                            className="h-5 px-1.5 text-[11px]"
+                            className="h-5 px-1.5 text-xs"
                           >
                             {selectedGroup.status === "active" ? "启用" : "禁用"}
                           </Badge>
@@ -1713,7 +1715,7 @@ export function GatewayPage({ section }: { section: GatewaySection }) {
                         : "translate-y-0 animate-in fade-in-0 duration-200",
                     )}
                   >
-                    <TabsList className={SUB_TABS_LIST}>
+                    <TabsList variant="underline" className={SUB_TABS_LIST}>
                       <TabsTrigger value="keys" className={SUB_TAB}>
                         <KeyRound className="size-3.5" /> 密钥
                       </TabsTrigger>
@@ -2037,7 +2039,7 @@ function AccessInfoButton() {
             <span className="min-w-0">
               <span className="block truncate font-mono text-xs">{url}</span>
               {i > 0 ? (
-                <span className="text-[11px] text-muted-foreground">{COMPAT_ENDPOINTS[i - 1].label}</span>
+                <span className="text-xs text-muted-foreground">{COMPAT_ENDPOINTS[i - 1].label}</span>
               ) : null}
             </span>
             {copied === url ? (

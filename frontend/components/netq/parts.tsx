@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/empty-state"
 import { SOFT } from "@/lib/soft-tone"
 import { cn } from "@/lib/utils"
 import { beijingTime, hopRows, LEVEL_LABEL, ms, type Level, type RouteCompare, type RouteHop } from "./utils"
@@ -28,7 +29,7 @@ function HopCells({ hop, bad }: { hop?: RouteHop; bad?: boolean }) {
 
 /** 平时和变差时的路由，一跳一跳并排。 */
 export function RouteTable({ route }: { route: RouteCompare | null }) {
-  if (!route || (!route.normal && !route.degraded)) return <p className="py-6 text-center text-sm text-muted-foreground">还没有路由记录。每个目标每两小时记一次。</p>
+  if (!route || (!route.normal && !route.degraded)) return <EmptyState compact title="还没有路由记录">每个目标每两小时记一次。</EmptyState>
   return (
     <div>
       <p className="text-sm text-muted-foreground">

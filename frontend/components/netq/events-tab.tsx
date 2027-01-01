@@ -1,3 +1,5 @@
+import { Activity } from "lucide-react"
+import { EmptyState } from "@/components/empty-state"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { LoadingPanel } from "@/components/load-boundary"
@@ -32,7 +34,7 @@ export function EventsTab() {
       {error ? <Problem error={error} /> : null}
       <p className="text-sm text-muted-foreground">一条线路连续约 10 分钟明显比它平时差，才记一次并提醒。每晚都有的拥塞算平时，在「分时」里看。</p>
       <Panel>
-        {data.length === 0 ? <p className="px-5 py-16 text-center text-sm text-muted-foreground">还没有线路变差过</p>
+        {data.length === 0 ? <EmptyState icon={Activity} title="还没有线路变差过" action={<Button asChild variant="outline" size="sm"><Link to="/settings?tab=notifications">设置提醒方式</Link></Button>}>有线路连续约 10 分钟明显变差，会记在这里，并在右下角提醒。</EmptyState>
           : <ul className="divide-y">{data.map((i) => <EventRow key={i.id} incident={i} />)}</ul>}
       </Panel>
     </>
@@ -67,5 +69,5 @@ function EventRow({ incident: i }: { incident: Incident }) {
 function IncidentRoute({ id }: { id: number }) {
   const { data, error, loading } = useNetq<RouteCompare | null>(`incidents/${id}/route`)
   if (error) return <Problem error={error} />
-  return loading && !data ? <LoadingPanel /> : <RouteTable route={data} />
+  return loading ? <LoadingPanel shape="block" /> : <RouteTable route={data} />
 }
