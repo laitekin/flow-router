@@ -59,6 +59,9 @@ type usageRow struct {
 	Write5m        int       `json:"cache_creation_5m_tokens"`
 	Write1h        int       `json:"cache_creation_1h_tokens"`
 	ReadTokens     int       `json:"cache_read_tokens"`
+	OutputTokens   int       `json:"output_tokens"`
+	FirstTokenMS   *int64    `json:"first_token_ms"`
+	IPAddress      string    `json:"ip_address"`
 	WriteCost      float64   `json:"cache_creation_cost"`
 	ReadCost       float64   `json:"cache_read_cost"`
 	TotalCost      float64   `json:"total_cost"`
@@ -329,11 +332,14 @@ func (s *Service) groupCacheWrites(ctx context.Context, group *UserGroup, since 
 	return out, nil
 }
 
-// usageSince 一个分组从某个时间起的用量，按时间从早到晚。
+// usageSince 一个分组（0 表示全部）从某个时间起的用量，按时间从早到晚。
 func (s *Service) usageSince(ctx context.Context, groupID int64, since time.Time) ([]usageRow, error) {
 	q := url.Values{
-		"group_id": {strconv.FormatInt(groupID, 10)}, "start_date": {since.UTC().Format("2006-01-02")}, "timezone": {"UTC"},
+		"start_date": {since.UTC().Format("2006-01-02")}, "timezone": {"UTC"},
 		"page_size": {strconv.Itoa(cacheScanPageSize)}, "sort_by": {"created_at"}, "sort_order": {"desc"},
+	}
+	if groupID > 0 {
+		q.Set("group_id", strconv.FormatInt(groupID, 10))
 	}
 	byID := map[int64]usageRow{} // 翻页期间有新记录进来，同一条会出现两次
 	for page := 1; ; page++ {

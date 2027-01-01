@@ -23,6 +23,7 @@ type Scheduler struct {
 	monitor       *monitor.Service
 	balanceAlerts balanceAlertTicker
 	cacheWrites   cacheWriteScanner
+	netq          netqTicker
 	monLogs       *storage.MonitorLogs
 	rates         *storage.Rates
 	notifies      *storage.Notifications
@@ -81,6 +82,14 @@ type cacheWriteScanner interface {
 // SetCacheWrites 接入大缓存写扫描；须在 Start 之前调用。
 func (s *Scheduler) SetCacheWrites(c cacheWriteScanner) { s.cacheWrites = c }
 
+// netqTicker 线路质量：每分钟认出请求是谁发的，并清理过期数据。
+type netqTicker interface {
+	Tick(ctx context.Context)
+}
+
+// SetNetq 接入线路质量；须在 Start 之前调用。
+func (s *Scheduler) SetNetq(n netqTicker) { s.netq = n }
+
 // gatewayRateResortService 倍率扫描后重排开启了「渠道分组价格倍率重排」的网关组。
 type gatewayRateResortService interface {
 	ResortRoutesOnRateScan(ctx context.Context)
@@ -133,6 +142,11 @@ func (s *Scheduler) Start() error {
 			return err
 		}
 	}
+	if s.netq != nil {
+		if _, err := s.cron.AddFunc("53 * * * * *", s.locked("netq", s.runNetq)); err != nil {
+			return err
+		}
+	}
 	if s.cfg.RateCron != "" {
 		if _, err := s.cron.AddFunc(s.cfg.RateCron, s.locked("rates", s.runRates)); err != nil {
 			return err
@@ -170,6 +184,12 @@ func (s *Scheduler) runCacheWrites() {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	s.cacheWrites.ScanCacheWrites(ctx)
+}
+
+func (s *Scheduler) runNetq() {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	s.netq.Tick(ctx)
 }
 
 func (s *Scheduler) runBalance() {

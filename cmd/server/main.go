@@ -23,6 +23,7 @@ import (
 	"github.com/bejix/upstream-ops/backend/kv"
 	"github.com/bejix/upstream-ops/backend/logger"
 	"github.com/bejix/upstream-ops/backend/monitor"
+	"github.com/bejix/upstream-ops/backend/netq"
 	"github.com/bejix/upstream-ops/backend/notify"
 	"github.com/bejix/upstream-ops/backend/plaza"
 	"github.com/bejix/upstream-ops/backend/runtimeconfig"
@@ -41,6 +42,7 @@ func main() {
 		os.Exit(runMigrateDB(os.Args[2:]))
 	}
 	configPath := flag.String("config", "", "path to config.yaml (optional; env vars also supported)")
+	printNetqToken := flag.Bool("netq-token", false, "print the token flow-probe uses to report, then exit")
 	flag.Parse()
 
 	cfg, usedConfigPath, err := config.LoadWithPath(*configPath)
@@ -49,6 +51,11 @@ func main() {
 		os.Exit(1)
 	}
 	resolvedConfigPath := config.ResolvePath(*configPath, usedConfigPath)
+
+	if *printNetqToken {
+		fmt.Println(netq.IngestToken(cfg.Security.AppSecret))
+		return
+	}
 
 	log := logger.New(cfg.Log.Level, cfg.Log.Format)
 	log.Info("starting UpstreamOps", "port", cfg.Server.Port, "mode", cfg.Server.Mode)
@@ -160,6 +167,7 @@ func main() {
 	monitorSvc.SetBalanceEvaluator(balanceAlerts)
 	gatewaySvc.BalanceAlerts = balanceAlerts
 	plazaSvc := plaza.New(storage.NewSub2APISites(db), storage.NewSub2APIChanges(db), cipher, log)
+	netqSvc := netq.New(storage.NewNetq(db), plazaSvc.UsageFeed, log)
 	plazaSvc.UseUserChanges(storage.NewSub2APIUserChanges(db))
 	plazaSvc.UseCacheWrites(storage.NewCacheWrites(db), dispatcher.Dispatch)
 	plazaSvc.UseCosts(storage.NewSub2APICosts(db), func(model string) plaza.ListPrice {
@@ -173,6 +181,7 @@ func main() {
 		sch.SetKV(kvStore)
 		sch.SetBalanceAlerts(balanceAlerts)
 		sch.SetCacheWrites(plazaSvc)
+		sch.SetNetq(netqSvc)
 		return sch
 	}
 	sch := schedulerFactory(cfg.Scheduler, cfg.Proxy)
@@ -235,6 +244,8 @@ func main() {
 		ModelPrices:   modelPrices,
 		BalanceAlerts: balanceAlerts,
 		Plaza:         plazaSvc,
+		Netq:          netqSvc,
+		NetqToken:     netq.IngestToken(cfg.Security.AppSecret),
 		KV:            kvStore,
 		Log:           log,
 		Frontend:      frontendFS,

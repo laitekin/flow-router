@@ -199,6 +199,8 @@ func AllModels() []any {
 		&GatewaySwitchRecord{},
 		&CacheWriteEvent{},
 		&CacheWriteWatch{},
+		&NetqRequest{},
+		&NetqCollector{},
 		&GatewayContextAffinity{},
 		&GatewayModelCooldown{},
 		&GatewayCredentialCooldown{},

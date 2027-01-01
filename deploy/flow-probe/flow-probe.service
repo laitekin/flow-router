@@ -1,0 +1,44 @@
+# 线路采集器：旁路读 Caddy 日志和内核连接状态，报给 flow-router。停了不影响任何用户请求。
+[Unit]
+Description=flow-probe network quality collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# 访问日志只有 caddy 用户能读
+User=caddy
+Group=caddy
+ExecStart=/usr/local/bin/flow-probe -token-file ${CREDENTIALS_DIRECTORY}/token
+LoadCredential=token:/etc/flow-probe/token
+StateDirectory=flow-probe
+StateDirectoryMode=0700
+Restart=always
+RestartSec=10
+
+# 资源上限：超了只会限住它自己
+CPUQuota=10%
+MemoryMax=64M
+Environment=GOMEMLIMIT=48MiB
+Nice=10
+IOSchedulingClass=idle
+TasksMax=32
+
+# 只读，碰不到证书、配置和别的数据
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+InaccessiblePaths=-/etc/caddy -/var/lib/caddy
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target
