@@ -9,6 +9,7 @@ import type {
   BalanceAlertStatus,
   BalanceSnapshot,
   BalanceTrendPoint,
+  CacheWriteSummary,
   CaptchaConfig,
   Channel,
   ChannelPage,
@@ -205,6 +206,10 @@ export function useCostTrend(days = 7) {
 /** 余额分级提醒状态（监控渠道 + 直连渠道） */
 export function useBalanceAlerts() {
   return useApi<{ items: BalanceAlertStatus[] }>("/balance-alerts")
+}
+
+export function useCacheWriteSummary() {
+  return useApi<CacheWriteSummary>("/sub2api/cache-writes/summary")
 }
 
 export function useChannels() {

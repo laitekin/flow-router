@@ -234,6 +234,52 @@ func registerSub2APIUsers(g *gin.RouterGroup, d *Deps) {
 		}
 		reply(c, true, p.ReorderAttributes(c.Request.Context(), in.IDs))
 	})
+
+	// 大缓存写：换号池时用户被多扣的钱
+	gp.GET("/cache-writes", func(c *gin.Context) {
+		data, err := p.CacheWrites(c.DefaultQuery("view", "pending"))
+		reply(c, data, err)
+	})
+	gp.GET("/cache-writes/summary", func(c *gin.Context) {
+		data, err := p.CacheWriteSummary()
+		reply(c, data, err)
+	})
+	gp.PUT("/cache-writes/settings", func(c *gin.Context) {
+		var in struct {
+			Groups    []int64 `json:"groups"`
+			MinTokens int     `json:"min_tokens"`
+		}
+		if !bind(c, &in) {
+			return
+		}
+		if err := p.SaveCacheWriteSettings(c.Request.Context(), in.Groups, in.MinTokens); err != nil {
+			reply(c, nil, err)
+			return
+		}
+		p.ScanCacheWrites(c.Request.Context())
+		reply(c, true, nil)
+	})
+	gp.POST("/cache-writes/:id/credit", func(c *gin.Context) {
+		id, ok := pathID(c, "id")
+		var in struct {
+			Amount float64 `json:"amount"`
+		}
+		if !ok || !bind(c, &in) {
+			return
+		}
+		data, err := p.CreditCacheWrite(c.Request.Context(), uint(id), in.Amount)
+		reply(c, data, err)
+	})
+	gp.PUT("/cache-writes/:id/ignored", func(c *gin.Context) {
+		id, ok := pathID(c, "id")
+		var in struct {
+			Ignored bool `json:"ignored"`
+		}
+		if !ok || !bind(c, &in) {
+			return
+		}
+		reply(c, true, p.IgnoreCacheWrite(uint(id), in.Ignored))
+	})
 }
 
 func pathID(c *gin.Context, name string) (int64, bool) {

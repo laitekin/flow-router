@@ -123,6 +123,7 @@ const notificationEventOptions: Array<{ id: string; label: string; events: Notif
   { id: "login_failed", label: "登录失败", events: ["login_failed"] },
   { id: "captcha_failed", label: "验证码失败", events: ["captcha_failed"] },
   { id: "monitor_failed", label: "采集失败", events: ["monitor_failed"] },
+  { id: "cache_write", label: "大缓存写待补", events: ["cache_write"] },
   {
     id: "subscription_notice",
     label: "订阅通知",

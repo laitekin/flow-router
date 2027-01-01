@@ -1,4 +1,4 @@
-import type { BalanceAlertLevel, BalanceAlertStatus, Channel } from "@/lib/api-types"
+import type { BalanceAlertLevel, BalanceAlertStatus, CacheWriteSummary, Channel } from "@/lib/api-types"
 import { money } from "../../lib/format.ts"
 import { channelStatusOf } from "./channel-list-utils.ts"
 
@@ -41,8 +41,18 @@ function balanceAlert(status: BalanceAlertStatus, balance: number | null | undef
 }
 
 /** 现在需要提醒的事，最急的在前。暂停监控的渠道和已静默的余额提醒不算。 */
-export function collectWebAlerts(channels: Channel[], statuses: BalanceAlertStatus[], now: number): WebAlert[] {
+export function collectWebAlerts(channels: Channel[], statuses: BalanceAlertStatus[], now: number, cacheWrites?: CacheWriteSummary | null): WebAlert[] {
   const out: WebAlert[] = []
+  if (cacheWrites && cacheWrites.count > 0) {
+    out.push({
+      // 编号里带上最新一笔：关掉之后又有新的，会再弹
+      id: `cache-writes:${cacheWrites.latest_id}`,
+      rank: RANK.exhausted,
+      title: `${cacheWrites.count} 笔大缓存写待处理`,
+      detail: `涉及 ${cacheWrites.users} 个用户，建议共补 ${money(cacheWrites.amount)}`,
+      action: { label: "去处理", to: "/sub2api/cache-writes" },
+    })
+  }
   const firing = (status: BalanceAlertStatus) => status.level !== "ok" && !(status.snooze_until && Date.parse(status.snooze_until) > now)
   const byChannel = new Map(statuses.filter((s) => s.subject_kind === "channel").map((s) => [s.subject_id, s]))
 

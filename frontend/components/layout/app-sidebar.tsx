@@ -4,7 +4,7 @@ import { useTheme } from "next-themes"
 import { toast } from "sonner"
 import {
   Activity, Bell, Boxes, ChevronsLeft, ChevronsRight, CircleDollarSign, CreditCard, Github, LayoutDashboard,
-  Cable, LogOut, Moon, Plug, Puzzle, Scale, ScrollText, Server, Settings, Store, Sun, Users, Waypoints, type LucideIcon,
+  Cable, HandCoins, LogOut, Moon, Plug, Puzzle, Scale, ScrollText, Server, Settings, Store, Sun, Users, Waypoints, type LucideIcon,
 } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { apiFetch } from "@/lib/api"
@@ -28,6 +28,7 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   plugins: Puzzle,
   store: Store,
   users: Users,
+  refund: HandCoins,
   alerts: Bell,
   settings: Settings,
 }
@@ -38,11 +39,13 @@ interface AppSidebarProps {
   collapsed: boolean
   mobileOpen: boolean
   attentionCount: number
+  /** 还没处理的大缓存写 */
+  cacheWriteCount: number
   onToggleCollapsed: () => void
   onCloseMobile: () => void
 }
 
-export function AppSidebar({ collapsed, mobileOpen, attentionCount, onToggleCollapsed, onCloseMobile }: AppSidebarProps) {
+export function AppSidebar({ collapsed, mobileOpen, attentionCount, cacheWriteCount, onToggleCollapsed, onCloseMobile }: AppSidebarProps) {
   return (
     <>
       <aside
@@ -51,7 +54,7 @@ export function AppSidebar({ collapsed, mobileOpen, attentionCount, onToggleColl
           collapsed ? "w-16" : "w-52",
         )}
       >
-        <SidebarBody collapsed={collapsed} attentionCount={attentionCount} onToggleCollapsed={onToggleCollapsed} />
+        <SidebarBody collapsed={collapsed} attentionCount={attentionCount} cacheWriteCount={cacheWriteCount} onToggleCollapsed={onToggleCollapsed} />
       </aside>
 
       <div
@@ -71,7 +74,7 @@ export function AppSidebar({ collapsed, mobileOpen, attentionCount, onToggleColl
           mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
         )}
       >
-        <SidebarBody collapsed={false} attentionCount={attentionCount} onNavigate={onCloseMobile} />
+        <SidebarBody collapsed={false} attentionCount={attentionCount} cacheWriteCount={cacheWriteCount} onNavigate={onCloseMobile} />
       </aside>
     </>
   )
@@ -80,11 +83,14 @@ export function AppSidebar({ collapsed, mobileOpen, attentionCount, onToggleColl
 function SidebarBody({
   collapsed,
   attentionCount,
+  cacheWriteCount,
   onToggleCollapsed,
   onNavigate,
 }: {
   collapsed: boolean
   attentionCount: number
+  /** 还没处理的大缓存写 */
+  cacheWriteCount: number
   onToggleCollapsed?: () => void
   onNavigate?: () => void
 }) {
@@ -105,7 +111,7 @@ function SidebarBody({
               {group.items.map((item) => {
                 const Icon = NAV_ICONS[item.icon]
                 const isActive = active === item.to
-                const badge = item.badge === "channelAlerts" ? attentionCount : 0
+                const badge = item.badge === "channelAlerts" ? attentionCount : item.badge === "cacheWrites" ? cacheWriteCount : 0
                 const link = (
                   <Link
                     to={item.to}
@@ -127,7 +133,7 @@ function SidebarBody({
                       ) : (
                         <span
                           className="ml-auto min-w-5 rounded-full bg-danger/10 px-1.5 text-center text-xs font-medium leading-5 tabular-nums text-danger"
-                          title={`${badge} 个渠道需要处理`}
+                          title={item.badge === "cacheWrites" ? `${badge} 笔待处理` : `${badge} 个渠道需要处理`}
                         >
                           {badge}
                         </span>

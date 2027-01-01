@@ -242,6 +242,7 @@ const (
 	EventSubscriptionWeeklyLow  NotificationEvent = "subscription_weekly_remaining_low"
 	EventSubscriptionMonthlyLow NotificationEvent = "subscription_monthly_remaining_low"
 	EventSubscriptionExpiring   NotificationEvent = "subscription_expiring"
+	EventCacheWrite             NotificationEvent = "cache_write"
 )
 
 // NotificationLog 通知发送记录。
