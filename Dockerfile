@@ -53,11 +53,14 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
         -o /out/upstream-ops \
         ./cmd/server
 
+# 装在宿主机上的线路采集器，用 docker cp 取出来
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/flow-probe ./cmd/flow-probe
+
 # ---------- Stage 3: 运行时 ----------
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates tzdata wget && \
     mkdir -p /app/data
 WORKDIR /app
-COPY --from=go-builder /out/upstream-ops /usr/local/bin/upstream-ops
+COPY --from=go-builder /out/upstream-ops /out/flow-probe /usr/local/bin/
 EXPOSE 8418
 ENTRYPOINT ["upstream-ops"]

@@ -17,6 +17,7 @@ import (
 	"github.com/bejix/upstream-ops/backend/connector"
 	"github.com/bejix/upstream-ops/backend/crypto"
 	"github.com/bejix/upstream-ops/backend/gateway"
+	"github.com/bejix/upstream-ops/backend/netq"
 	"github.com/bejix/upstream-ops/backend/notify"
 	"github.com/bejix/upstream-ops/backend/plaza"
 	"github.com/bejix/upstream-ops/backend/runtimeconfig"
@@ -75,6 +76,8 @@ type Deps struct {
 	ModelPrices   *storage.ModelPriceOverrides
 	BalanceAlerts *balancealert.Service
 	Plaza         *plaza.Service
+	Netq          *netq.Service
+	NetqToken     string // 采集器上报用的密钥
 	Log           *slog.Logger
 	// KV 缓存后端（Redis 或内存）；nil 时聚合接口不缓存
 	KV kv.Store
@@ -122,6 +125,7 @@ func Register(r *gin.Engine, d *Deps) {
 	}
 
 	registerPublicPlaza(r, d)
+	registerNetqIngest(r, d)
 
 	api := r.Group("/api")
 	if d.Runtime != nil {
@@ -142,6 +146,7 @@ func Register(r *gin.Engine, d *Deps) {
 		registerBalanceAlerts(api, d)
 		registerSub2APISite(api, d)
 		registerSub2APIUsers(api, d)
+		registerNetq(api, d)
 	}
 
 	if d.Frontend != nil {

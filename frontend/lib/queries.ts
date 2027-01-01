@@ -212,6 +212,11 @@ export function useCacheWriteSummary() {
   return useApi<CacheWriteSummary>("/sub2api/cache-writes/summary")
 }
 
+/** 线路质量的几个接口，跟着全局刷新 */
+export function useNetq<T>(path: string) {
+  return useApi<T>(`/netq/${path}`)
+}
+
 export function useChannels() {
   return useApi<Channel[]>("/channels")
 }
