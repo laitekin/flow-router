@@ -20,6 +20,7 @@ const (
 	fairRTT, poorRTT   = 220.0, 320.0 // 毫秒
 	fairLoss, poorLoss = 1.0, 3.0     // 重传率，%
 	enoughSamples      = 20
+	enoughPerHour      = 5 // 一小时一格，看的是趋势，要求低一些
 	enoughSegments     = 2000
 	slowUpstreamMS     = 8000
 )
@@ -65,7 +66,10 @@ type Stat struct {
 	Level    string  `json:"level"`
 }
 
-func summarize(rows []*storage.NetqRequest) Stat {
+func summarize(rows []*storage.NetqRequest) Stat { return summarizeWith(rows, enoughSamples) }
+
+// summarizeWith need 是至少要几个样本才评级。
+func summarizeWith(rows []*storage.NetqRequest, need int) Stat {
 	s := Stat{Requests: len(rows), Level: LevelUnknown}
 	var total, edge, origin []float64
 	var segs, retrans int64
@@ -95,7 +99,7 @@ func summarize(rows []*storage.NetqRequest) Stat {
 	if len(rows) > 0 {
 		s.AbortPct = round(float64(aborted)/float64(len(rows))*100, 1)
 	}
-	if s.Samples < enoughSamples {
+	if s.Samples < need {
 		return s
 	}
 	loss := s.LossPct
@@ -128,9 +132,10 @@ func round(v float64, digits int) float64 {
 
 // Line 一家运营商走一条路的情况。
 type Line struct {
-	ISP   string `json:"isp"`
-	Route string `json:"route"`
-	Users int    `json:"users"`
+	ISP       string `json:"isp"`
+	Route     string `json:"route"`
+	RouteName string `json:"route_name"`
+	Users     int    `json:"users"`
 	Stat
 }
 
@@ -174,11 +179,28 @@ func segmentsOf(rows []*storage.NetqRequest) Segments {
 	return Segments{Edge: quantile(edge, 0.5), Origin: quantile(origin, 0.5), Site: quantile(site, 0.5), Upstream: quantile(upstream, 0.5), Samples: len(upstream)}
 }
 
+// mainland 只留大陆的请求。还没认出来的，如果这个 IP 只有一个人用过，先算在他头上，免得同一个人算两次。
 func mainland(rows []storage.NetqRequest) []*storage.NetqRequest {
 	out := make([]*storage.NetqRequest, 0, len(rows))
+	owners := map[string]*storage.NetqRequest{}
 	for i := range rows {
-		if rows[i].ISP != "" {
-			out = append(out, &rows[i])
+		r := &rows[i]
+		if r.ISP == "" {
+			continue
+		}
+		out = append(out, r)
+		if r.UserID == 0 {
+			continue
+		}
+		if o, ok := owners[r.IP]; !ok {
+			owners[r.IP] = r
+		} else if o != nil && o.UserID != r.UserID {
+			owners[r.IP] = nil // 几个人共用
+		}
+	}
+	for _, r := range out {
+		if o := owners[r.IP]; r.UserID == 0 && o != nil {
+			r.UserID, r.UserEmail = o.UserID, o.UserEmail
 		}
 	}
 	return out
@@ -200,7 +222,7 @@ func linesOf(rows []*storage.NetqRequest) []Line {
 		for _, r := range group {
 			who[person(r)] = true
 		}
-		out = append(out, Line{ISP: k[0], Route: k[1], Users: len(who), Stat: summarize(group)})
+		out = append(out, Line{ISP: k[0], Route: k[1], RouteName: routeName(k[1]), Users: len(who), Stat: summarize(group)})
 	}
 	slices.SortFunc(out, func(a, b Line) int {
 		return cmp.Or(cmp.Compare(b.Requests, a.Requests), cmp.Compare(a.ISP, b.ISP), cmp.Compare(a.Route, b.Route))
@@ -225,7 +247,7 @@ type HourStat struct {
 func hoursOf(rows []*storage.NetqRequest) []HourStat {
 	out := []HourStat{}
 	for at, group := range groupBy(rows, func(r *storage.NetqRequest) int64 { return r.AtMS - r.AtMS%3_600_000 }) {
-		out = append(out, HourStat{At: at, Stat: summarize(group)})
+		out = append(out, HourStat{At: at, Stat: summarizeWith(group, enoughPerHour)})
 	}
 	slices.SortFunc(out, func(a, b HourStat) int { return cmp.Compare(a.At, b.At) })
 	return out
@@ -393,7 +415,7 @@ func (s *Service) Users(hours int) ([]UserLine, error) {
 	for _, group := range groupBy(mainland(all), person) {
 		last := group[len(group)-1]
 		u := UserLine{UserID: last.UserID, Email: last.UserEmail, IP: last.IP, LastAt: last.AtMS, Stat: summarize(group), Segments: segmentsOf(group),
-			Places: common(group, func(r *storage.NetqRequest) string { return r.Province + r.ISP }), Routes: common(group, routeOf)}
+			Places: common(group, func(r *storage.NetqRequest) string { return r.Province + r.ISP }), Routes: common(group, func(r *storage.NetqRequest) string { return routeName(routeOf(r)) })}
 		u.Blame = blame(u.Stat, u.Segments)
 		out = append(out, u)
 	}

@@ -4,7 +4,7 @@ import { useTheme } from "next-themes"
 import { toast } from "sonner"
 import {
   Activity, Bell, Boxes, ChevronsLeft, ChevronsRight, CircleDollarSign, CreditCard, Github, LayoutDashboard,
-  Cable, HandCoins, LogOut, Moon, Plug, Puzzle, Scale, ScrollText, Server, Settings, Store, Sun, Users, Waypoints, type LucideIcon,
+  Cable, Gauge, HandCoins, LogOut, Moon, Plug, Puzzle, Scale, ScrollText, Server, Settings, Store, Sun, Users, Waypoints, type LucideIcon,
 } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { apiFetch } from "@/lib/api"
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
   dispatch: Waypoints,
+  netq: Gauge,
   channels: Server,
   recharge: CreditCard,
   rates: Scale,

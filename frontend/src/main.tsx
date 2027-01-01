@@ -24,6 +24,7 @@ const SettingsPage = lazy(() => import('@/app/settings-page'))
 const GatewayPluginsPage = lazy(() => import('@/app/gateway-plugins-page'))
 const Sub2APIPage = lazy(() => import('@/app/sub2api-page'))
 const Sub2APIUsersPage = lazy(() => import('@/app/sub2api-users-page'))
+const LineQualityPage = lazy(() => import('@/app/line-quality-page'))
 const CacheWritesPage = lazy(() => import('@/app/cache-writes-page'))
 const GatewayPage = lazy(() => import('@/components/gateway/gateway-page').then((m) => ({ default: m.GatewayPage })))
 const SwitchboardPage = lazy(() => import('@/components/gateway/switchboard/switchboard-page').then((m) => ({ default: m.SwitchboardPage })))
@@ -52,6 +53,7 @@ const router = createBrowserRouter(
     >
       <Route index element={<DashboardPage />} />
       <Route path="dispatch" element={<DispatchHealthPanel />} />
+      <Route path="line-quality" element={<LineQualityPage />} />
       <Route path="channels" element={<ChannelsPage />} />
       <Route path="channels/rates" element={<ChannelRatesPage />} />
       <Route path="channels/:id" element={<ChannelDetailPage />} />

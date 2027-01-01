@@ -1,7 +1,7 @@
 // 侧边栏结构、页面标题与旧链接映射。纯数据 + 纯函数，不依赖 React，便于用 node --test 覆盖。
 
 export type NavIcon =
-  | "dashboard" | "dispatch" | "channels" | "rates" | "providers"
+  | "dashboard" | "dispatch" | "netq" | "channels" | "rates" | "providers"
   | "recharge" | "switchboard" | "groups" | "usage" | "prices" | "plugins" | "store" | "users" | "refund" | "alerts" | "settings"
 
 export interface NavItem {
@@ -18,6 +18,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: "/", label: "仪表盘", description: "余额、消费与待处理渠道", icon: "dashboard" },
       { to: "/dispatch", label: "调度健康", description: "请求如何流经各网关与路由", icon: "dispatch" },
+      { to: "/line-quality", label: "线路质量", description: "国内用户到服务器要多久，慢在哪一段", icon: "netq" },
     ],
   },
   {

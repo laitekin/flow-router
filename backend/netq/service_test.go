@@ -232,7 +232,12 @@ func TestUsersShowWhoIsSlowAndWhy(t *testing.T) {
 	if err != nil || len(list) != 3 {
 		t.Fatalf("users = %+v err = %v", list, err)
 	}
-	if list[0].Blame != BlameLine || list[0].Places[0] != "上海电信" || list[0].Routes[0] != "AMS" {
+	// 刚来的请求还没认领，不能多算一个人
+	db.Model(&storage.NetqRequest{}).Where("id = ?", "s200").Updates(map[string]any{"user_id": 0, "user_email": ""})
+	if again, _ := s.Users(24); len(again) != 3 || again[1].Requests != 30 {
+		t.Fatalf("one person counted twice: %+v", again)
+	}
+	if list[0].Blame != BlameLine || list[0].Places[0] != "上海电信" || list[0].Routes[0] != "阿姆斯特丹" {
 		t.Fatalf("first = %+v", list[0])
 	}
 	if u := list[1]; u.Email != "e@x" || u.Blame != BlameUpstream || u.Segments.Site != 500 || u.Segments.Upstream != 9000 {
