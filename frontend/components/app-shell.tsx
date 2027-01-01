@@ -11,7 +11,7 @@ import { needsAttention } from "@/components/monitor/channel-list-utils"
 import { useWebAlerts } from "@/components/monitor/use-web-alerts"
 import { AddChannelProvider } from "@/lib/add-channel-context"
 import { SIDEBAR_COLLAPSED_STORAGE_KEY } from "@/lib/navigation"
-import { useBalanceAlerts, useCacheWriteSummary, useChannels } from "@/lib/queries"
+import { useBalanceAlerts, useCacheWriteSummary, useOpenIncidents, useChannels } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 /** 所有路由共享的外壳：可折叠侧边栏 + 顶部标题栏 + 内容区。 */
@@ -26,7 +26,7 @@ export function AppShell() {
   const alerts = indexBalanceAlerts(balanceAlerts)
   const attentionCount = channels.filter((channel) => needsAttention(channel, alerts)).length
   const cacheWrites = useCacheWriteSummary().data
-  useWebAlerts(channelsData ?? undefined, balanceAlerts, cacheWrites)
+  useWebAlerts(channelsData ?? undefined, balanceAlerts, cacheWrites, useOpenIncidents().data)
 
   useEffect(() => {
     setMobileOpen(false)

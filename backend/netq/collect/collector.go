@@ -45,6 +45,7 @@ type Collector struct {
 	conns   connTable
 	fresh   []arrival // 刚结束的请求，等连接数据
 	pending []netq.Sample
+	prober  *prober
 	http    *http.Client
 	warned  map[string]string // 同样的错误只说一次
 }
@@ -55,7 +56,7 @@ type arrival struct {
 }
 
 func New(cfg Config) *Collector {
-	return &Collector{cfg: cfg, tails: map[string]*tail{}, conns: connTable{}, warned: map[string]string{}, http: &http.Client{Timeout: 20 * time.Second}}
+	return &Collector{cfg: cfg, tails: map[string]*tail{}, conns: connTable{}, prober: newProber(cfg.Log), warned: map[string]string{}, http: &http.Client{Timeout: 20 * time.Second}}
 }
 
 func (c *Collector) warn(what string, err error) {
@@ -78,6 +79,7 @@ func (c *Collector) Run(ctx context.Context) error {
 		return err
 	}
 	c.start()
+	go c.prober.run(ctx)
 	sample, upload := time.NewTicker(sampleEvery), time.NewTicker(uploadEvery)
 	defer sample.Stop()
 	defer upload.Stop()
@@ -191,10 +193,11 @@ func (c *Collector) savePositions() {
 
 // spool 先落盘再送，flow-router 重启或断线都不会丢。
 func (c *Collector) spool() {
-	if len(c.pending) == 0 {
+	windows, traces := c.prober.take()
+	if len(c.pending)+len(windows)+len(traces) == 0 {
 		return
 	}
-	body, err := c.encode(c.pending)
+	body, err := c.encode(netq.Batch{Samples: c.pending, Windows: windows, Traces: traces})
 	if err == nil {
 		name := filepath.Join(c.spoolDir(), fmt.Sprintf("%020d.json.gz", time.Now().UnixNano()))
 		if err = os.WriteFile(name+".tmp", body, 0o600); err == nil {
@@ -207,11 +210,12 @@ func (c *Collector) spool() {
 	}
 }
 
-func (c *Collector) encode(samples []netq.Sample) ([]byte, error) {
-	host, _ := os.Hostname()
+func (c *Collector) encode(b netq.Batch) ([]byte, error) {
+	b.Version = c.cfg.Version
+	b.Host, _ = os.Hostname()
 	var buf bytes.Buffer
 	z := gzip.NewWriter(&buf)
-	if err := json.NewEncoder(z).Encode(netq.Batch{Version: c.cfg.Version, Host: host, Samples: samples}); err != nil {
+	if err := json.NewEncoder(z).Encode(b); err != nil {
 		return nil, err
 	}
 	err := z.Close()
@@ -229,7 +233,7 @@ func (c *Collector) upload(ctx context.Context) error {
 		files = files[1:]
 	}
 	if len(files) == 0 {
-		body, err := c.encode(nil)
+		body, err := c.encode(netq.Batch{})
 		if err != nil {
 			return err
 		}
@@ -270,6 +274,11 @@ func (c *Collector) send(ctx context.Context, body []byte) (refused bool, err er
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 300 {
+		var plan netq.Plan
+		// 旧版本的 flow-router 不回计划，那就不拨测
+		if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&plan) == nil {
+			c.prober.setPlan(plan)
+		}
 		return false, nil
 	}
 	text, _ := io.ReadAll(io.LimitReader(resp.Body, 300))

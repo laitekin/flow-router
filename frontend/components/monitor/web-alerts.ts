@@ -1,5 +1,6 @@
 import type { BalanceAlertLevel, BalanceAlertStatus, CacheWriteSummary, Channel } from "@/lib/api-types"
 import { money } from "../../lib/format.ts"
+import { incidentFigures, type Incident } from "../netq/utils.ts"
 import { channelStatusOf } from "./channel-list-utils.ts"
 
 export const ALERTS_SEEN_STORAGE_KEY = "flow-router:alerts-seen"
@@ -41,7 +42,7 @@ function balanceAlert(status: BalanceAlertStatus, balance: number | null | undef
 }
 
 /** 现在需要提醒的事，最急的在前。暂停监控的渠道和已静默的余额提醒不算。 */
-export function collectWebAlerts(channels: Channel[], statuses: BalanceAlertStatus[], now: number, cacheWrites?: CacheWriteSummary | null): WebAlert[] {
+export function collectWebAlerts(channels: Channel[], statuses: BalanceAlertStatus[], now: number, cacheWrites?: CacheWriteSummary | null, lines?: Incident[] | null): WebAlert[] {
   const out: WebAlert[] = []
   if (cacheWrites && cacheWrites.count > 0) {
     out.push({
@@ -51,6 +52,16 @@ export function collectWebAlerts(channels: Channel[], statuses: BalanceAlertStat
       title: `${cacheWrites.count} 笔大缓存写待处理`,
       detail: `涉及 ${cacheWrites.users} 个用户，建议共补 ${money(cacheWrites.amount)}`,
       action: { label: "去处理", to: "/sub2api/cache-writes" },
+    })
+  }
+  for (const line of lines ?? []) {
+    out.push({
+      id: `line:${line.id}`,
+      rank: line.severity > 1 ? RANK.exhausted : RANK.critical,
+      title: line.title,
+      detail: [incidentFigures(line), line.users > 0 ? `影响 ${line.users} 个用户` : ""].filter(Boolean).join("，"),
+      since: line.started_at,
+      action: { label: "看详情", to: "/line-quality?view=events" },
     })
   }
   const firing = (status: BalanceAlertStatus) => status.level !== "ok" && !(status.snooze_until && Date.parse(status.snooze_until) > now)

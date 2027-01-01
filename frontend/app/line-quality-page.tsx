@@ -5,6 +5,9 @@ import {
   BLAME_LABEL, byDay, cellTitle, collectorProblem, hourOf, lastDay, LEVEL_LABEL, ms, percent,
   type Cell, type Level, type Overview, type Segments, type Timeline, type UserLine,
 } from "@/components/netq/utils"
+import { EventsTab, OpenIncidents } from "@/components/netq/events-tab"
+import { LevelBadge, Problem } from "@/components/netq/parts"
+import { ProbesTab } from "@/components/netq/probes-tab"
 import { Pick } from "@/components/site-users/parts"
 import { Input } from "@/components/ui/input"
 import { Panel } from "@/components/ui/panel"
@@ -15,11 +18,10 @@ import { useNetq } from "@/lib/queries"
 import { SOFT } from "@/lib/soft-tone"
 import { cn } from "@/lib/utils"
 
-const VIEWS = [["overview", "总览"], ["timeline", "分时"], ["users", "用户"]] as const
+const VIEWS = [["overview", "总览"], ["timeline", "分时"], ["users", "用户"], ["probes", "拨测"], ["events", "事件"]] as const
 type View = (typeof VIEWS)[number][0]
 const RANGES = [["24", "近 24 小时"], ["168", "近 7 天"], ["720", "近 30 天"]] as const
 
-const BADGE: Record<Level, string> = { good: SOFT.emerald.badge, fair: SOFT.amber.badge, poor: SOFT.rose.badge, unknown: SOFT.slate.badge }
 const CELL: Record<Level, string> = { good: "bg-emerald-500/45", fair: "bg-amber-500/60", poor: "bg-rose-500/75", unknown: "bg-foreground/15" }
 
 export default function LineQualityPage() {
@@ -38,19 +40,12 @@ export default function LineQualityPage() {
         <Tabs value={view} onValueChange={(v) => set("view", v, "overview")}>
           <TabsList>{VIEWS.map(([id, label]) => <TabsTrigger key={id} value={id}>{label}</TabsTrigger>)}</TabsList>
         </Tabs>
-        {view !== "timeline" ? <Pick label="时间范围" className="ml-auto w-36" value={range} onChange={(v) => set("range", v, "24")} options={RANGES} /> : null}
+        {view === "overview" || view === "users" ? <Pick label="时间范围" className="ml-auto w-36" value={range} onChange={(v) => set("range", v, "24")} options={RANGES} /> : null}
       </div>
-      {view === "overview" ? <OverviewTab key={range} hours={range} /> : view === "timeline" ? <TimelineTab /> : <UsersTab key={range} hours={range} />}
+      {view === "overview" ? <OverviewTab key={range} hours={range} /> : view === "timeline" ? <TimelineTab /> : view === "users" ? <UsersTab key={range} hours={range} />
+        : view === "probes" ? <ProbesTab /> : <EventsTab />}
     </div>
   )
-}
-
-function Problem({ error }: { error: string }) {
-  return <p role="alert" className="rounded-lg border border-amber-300 px-3 py-2 text-sm dark:border-amber-800">读取失败：{error}</p>
-}
-
-function LevelBadge({ level }: { level: Level }) {
-  return <span className={cn("inline-block rounded-md border px-1.5 text-xs leading-5 font-medium whitespace-nowrap", BADGE[level])}>{LEVEL_LABEL[level]}</span>
 }
 
 function OverviewTab({ hours }: { hours: string }) {
@@ -61,6 +56,7 @@ function OverviewTab({ hours }: { hours: string }) {
   return (
     <>
       {error ? <Problem error={error} /> : null}
+      <OpenIncidents />
       <Panel className="p-5">
         <div className="flex items-start gap-3">
           <LevelBadge level={data.level} />

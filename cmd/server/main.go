@@ -168,6 +168,7 @@ func main() {
 	gatewaySvc.BalanceAlerts = balanceAlerts
 	plazaSvc := plaza.New(storage.NewSub2APISites(db), storage.NewSub2APIChanges(db), cipher, log)
 	netqSvc := netq.New(storage.NewNetq(db), plazaSvc.UsageFeed, log)
+	netqSvc.UseNotify(dispatcher.Dispatch)
 	plazaSvc.UseUserChanges(storage.NewSub2APIUserChanges(db))
 	plazaSvc.UseCacheWrites(storage.NewCacheWrites(db), dispatcher.Dispatch)
 	plazaSvc.UseCosts(storage.NewSub2APICosts(db), func(model string) plaza.ListPrice {

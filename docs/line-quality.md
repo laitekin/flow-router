@@ -21,6 +21,8 @@ systemctl daemon-reload && systemctl enable --now flow-probe
 - 连不上 flow-router 时先存在 `/var/lib/flow-probe`，恢复后自动补发。
 - 卸载：`systemctl disable --now flow-probe`。
 
+更新：换掉 `/usr/local/bin/flow-probe`（先备份旧的），再 `systemctl restart flow-probe`。先更新 flow-router，再更新采集器。
+
 ## 让 Cloudflare 告诉我们用户那一段的延迟
 
 经过 Cloudflare 的请求，服务器只看得到 Cloudflare 节点。用户到节点的往返延迟要由 Cloudflare 写进请求头：
@@ -32,9 +34,26 @@ Cloudflare 后台 → 域名 → Rules → Transform Rules → Modify Request He
 
 加好后不用重启任何东西。HTTP/3 连接的值是 0，会被忽略。没有这条规则时，页面只显示「入口到服务器」这一段。
 
+## 拨测、路由和提醒
+
+采集器每 30 秒向各省公共 DNS（三家运营商各 5 个，加上 Cloudflare 和 Google 两个参照点）各发 5 个 ping，3 分钟汇总一次。
+拨测谁由 flow-router 下发，改 `backend/netq/probes.go` 里的名单即可，不用动服务器。每个目标每两小时记一次路由，线路变差时立刻加记。
+它用内核的普通 ping 套接字，不需要特权，要求 `net.ipv4.ping_group_range` 包含 caddy 的用户组。
+
+判断只和自己比：
+
+- 平时的样子 = 过去 7 天同一时段（前后一小时）的中位数。所以刚装上的第一天只记录，不判断；每晚都有的拥塞算平时。
+- 一个目标变差 = 往返超过平时的 1.5 倍且多出 60 毫秒，或丢包比平时多 15 个百分点。
+- 一家运营商变差 = 多数目标变差，并且连续 3 个窗口。从坏掉到提醒大约 10 到 13 分钟。
+- 真实用户变慢 = 同一家运营商、同一个入口，至少两个人、并且一半以上的人比自己平时慢，而拨测正常。
+
+原因靠对照得出：参照点也变差，是服务器自己的网络；三家一起变差，是机房去国内的线路；只有一两家，是那家运营商；拨测正常但用户变慢，是 Cloudflare 绕路。
+
+提醒走右上角弹窗和通知渠道，通知渠道要在设置里勾选「线路变差和恢复」。恢复后稳定近半小时才说恢复；同一条线路两小时内只提醒一次，变得更严重除外。
+
 ## 存什么、存多久
 
 每次请求一行：时间、入口、地区、运营商、延迟、重传、是不是中断、是哪个用户。不存密钥、网址和内容。
-完整 IP 留 7 天，之后截到网段；30 天后整行删除。
+完整 IP 留 7 天，之后截到网段；30 天后整行删除。拨测结果留 30 天，路由留 90 天，事件一直留着。
 
 地区和运营商来自内置的表，由 `scripts/build-ip-regions.py` 从 [ip2region](https://github.com/lionsoul2014/ip2region) 生成，不查询任何外部服务。

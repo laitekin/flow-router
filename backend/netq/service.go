@@ -39,14 +39,29 @@ type Service struct {
 	mu      sync.Mutex
 	matched bool // 最近 firstMatch 以内的都认领过一遍了
 	cleaned time.Time
+
+	notify   notifier
+	planMu   sync.Mutex // 单独一把锁：上报不用等定时任务做完
+	traceNow []string   // 正在变差、要马上追踪路由的目标
+	bases    map[string]baseline
+	basesAt  time.Time
+	usual    map[userKey]usual
+	usualAt  time.Time
 }
 
 func New(repo *storage.Netq, feed usageFeed, log *slog.Logger) *Service {
 	return &Service{repo: repo, feed: feed, log: log, now: time.Now}
 }
 
-// Ingest 收下采集器的一批请求。
-func (s *Service) Ingest(b *Batch) error {
+// Ingest 收下采集器的一批结果，告诉它接下来拨测谁。
+func (s *Service) Ingest(b *Batch) (*Plan, error) {
+	if err := s.ingest(b); err != nil {
+		return nil, err
+	}
+	return s.plan(), nil
+}
+
+func (s *Service) ingest(b *Batch) error {
 	now := s.now()
 	rows := make([]storage.NetqRequest, 0, len(b.Samples))
 	late := false
@@ -78,6 +93,9 @@ func (s *Service) Ingest(b *Batch) error {
 	if err := s.repo.Add(rows); err != nil {
 		return err
 	}
+	if err := s.ingestProbes(b); err != nil {
+		return err
+	}
 	if late {
 		// 补来的旧请求，平时每分钟只看最近一小段，认领不到它们
 		s.mu.Lock()
@@ -96,12 +114,15 @@ func sane(v float64) float64 {
 
 func trim(s string, n int) string { return s[:min(len(s), n)] }
 
-// Tick 每分钟一次：认出请求是谁的，顺便清理过期的。
+// Tick 每分钟一次：认出请求是谁的，看线路有没有变差，顺便清理过期的。
 func (s *Service) Tick(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.match(ctx); err != nil && !errors.Is(err, plaza.ErrNotConfigured) {
 		s.log.Warn("netq: match users", "err", err)
+	}
+	if err := s.watch(ctx, s.now()); err != nil {
+		s.log.Warn("netq: watch lines", "err", err)
 	}
 	if now := s.now(); now.Sub(s.cleaned) > time.Hour {
 		if err := s.clean(now); err != nil {
@@ -227,6 +248,9 @@ func upstreamTiming(u *plaza.UsageRef, timings []storage.GatewayTiming) *int64 {
 // clean 完整 IP 只留几天，之后截到网段；再久就整条删掉。
 func (s *Service) clean(now time.Time) error {
 	if err := s.repo.DeleteBefore(now.Add(-keepRequests)); err != nil {
+		return err
+	}
+	if err := s.repo.DeleteProbesBefore(now.Add(-keepWindows), now.Add(-keepTraces)); err != nil {
 		return err
 	}
 	for {

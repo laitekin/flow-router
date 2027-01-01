@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 import type { BalanceAlertStatus, CacheWriteSummary, Channel } from "@/lib/api-types"
+import type { Incident } from "@/components/netq/utils"
 import {
   ALERTS_SEEN_STORAGE_KEY, collectWebAlerts, layoutPopups, markSeen, parseSeen, pendingAlerts, type SeenAlerts, type WebAlert,
 } from "./web-alerts"
@@ -41,10 +42,10 @@ function popupsOf(pending: WebAlert[]): Popup[] {
 }
 
 /**
- * 余额不足、登录失败、有大缓存写要补时在右上角弹窗。手动关掉或点了按钮算看过，不再重复；
+ * 余额不足、登录失败、有大缓存写要补、线路变差时在右上角弹窗。手动关掉或点了按钮算看过，不再重复；
  * 自己收起的下次打开网页还会提醒。数据没加载完时传 undefined。
  */
-export function useWebAlerts(channels: Channel[] | undefined, statuses: BalanceAlertStatus[] | undefined, cacheWrites: CacheWriteSummary | null) {
+export function useWebAlerts(channels: Channel[] | undefined, statuses: BalanceAlertStatus[] | undefined, cacheWrites: CacheWriteSummary | null, lines: Incident[] | null) {
   const navigate = useNavigate()
   const [closed, setClosed] = useState(0)
   const shown = useRef(new Map<string, string>())
@@ -53,7 +54,7 @@ export function useWebAlerts(channels: Channel[] | undefined, statuses: BalanceA
   useEffect(() => {
     if (!channels || !statuses) return
     const now = Date.now()
-    const active = collectWebAlerts(channels, statuses, now, cacheWrites)
+    const active = collectWebAlerts(channels, statuses, now, cacheWrites, lines)
     const unseen = pendingAlerts(active, readSeen(), now)
     localStorage.setItem(ALERTS_SEEN_STORAGE_KEY, JSON.stringify(unseen.seen))
     const fresh = pendingAlerts(unseen.pending, expired.current, now)
@@ -99,7 +100,7 @@ export function useWebAlerts(channels: Channel[] | undefined, statuses: BalanceA
         },
       })
     }
-  }, [channels, statuses, cacheWrites, closed, navigate])
+  }, [channels, statuses, cacheWrites, lines, closed, navigate])
 
   // 退出登录时外壳卸载，弹窗跟着收起
   useEffect(() => {
