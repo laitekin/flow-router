@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useAddChannel } from "@/lib/add-channel-context"
 import type { Channel } from "@/lib/api-types"
 import { relativeTime } from "@/lib/format"
-import { resolveRouteMeta } from "@/lib/navigation"
+import { resolveRouteMeta, showsImport } from "@/lib/navigation"
 import { useAppVersion } from "@/lib/queries"
 import { useTriggerRefresh } from "@/lib/refresh-context"
 import { cn } from "@/lib/utils"
@@ -35,7 +35,8 @@ export function AppHeader({
   onOpenMobile: () => void
   onOpenSearch: () => void
 }) {
-  const meta = resolveRouteMeta(useLocation().pathname)
+  const { pathname } = useLocation()
+  const meta = resolveRouteMeta(pathname)
   const channelName = meta.channelID ? channels.find((c) => c.id === meta.channelID)?.name : undefined
   const title = channelName ?? meta.title
   const refresh = useTriggerRefresh()
@@ -116,10 +117,12 @@ export function AppHeader({
               {attentionCount > 0 ? <span className="absolute top-1.5 right-1.5 size-2 rounded-full border-2 border-card bg-danger" /> : null}
             </Link>
           </Button>
-          <Button size="sm" className="ml-2" onClick={openAdd} aria-label="导入渠道">
-            <Plus className="size-4" />
-            <span className="hidden sm:inline">导入渠道</span>
-          </Button>
+          {showsImport(pathname) ? (
+            <Button size="sm" className="ml-2" onClick={openAdd} aria-label="导入渠道">
+              <Plus className="size-4" />
+              <span className="hidden sm:inline">导入渠道</span>
+            </Button>
+          ) : null}
         </div>
       </div>
       <TopProgress />

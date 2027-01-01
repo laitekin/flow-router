@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
+  Columns3,
   Copy,
   Download,
   Info,
@@ -44,7 +45,10 @@ import {
 } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { HiddenColumns, HideableHead, useColumnVisibility } from "@/components/ui/column-visibility"
+import { HideableHead, useColumnVisibility } from "@/components/ui/column-visibility"
+import {
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -374,26 +378,27 @@ type UsageColId =
 // v3：从 v2 的合并列恢复为独立列
 const USAGE_COLS_STORAGE_KEY = "gateway-usage-columns-v3"
 
+// 默认只留一眼要看的，正好放得下一屏，不用横着滚；其余在「显示列」里，点一行也都能看到
 const USAGE_COLUMNS: readonly ColumnDef<UsageColId>[] = [
   { id: "status", label: "状态" },
   { id: "model", label: "模型" },
-  { id: "reasoning", label: "推理强度" },
+  { id: "reasoning", label: "推理强度", hidden: true },
   { id: "tier", label: "服务档位", hidden: true },
   { id: "account", label: "账户" },
   { id: "cache", label: "缓存命中" },
   { id: "token", label: "Token" },
   { id: "thinking", label: "推理 Token", hidden: true },
   { id: "cost", label: "费用" },
-  { id: "price", label: "单价 / 1M" },
-  { id: "upstream", label: "上游扣费" },
+  { id: "price", label: "单价 / 1M", hidden: true },
+  { id: "upstream", label: "上游扣费", hidden: true },
   { id: "latency", label: "延迟" },
   { id: "time", label: "时间" },
   { id: "key", label: "API 密钥" },
-  { id: "group", label: "分组" },
-  { id: "endpoint", label: "端点" },
-  { id: "type", label: "类型" },
-  { id: "billing", label: "计费模式" },
-  { id: "ip", label: "IP" },
+  { id: "group", label: "分组", hidden: true },
+  { id: "endpoint", label: "端点", hidden: true },
+  { id: "type", label: "类型", hidden: true },
+  { id: "billing", label: "计费模式", hidden: true },
+  { id: "ip", label: "IP", hidden: true },
   { id: "userAgent", label: "User-Agent", hidden: true },
 ]
 
@@ -1404,10 +1409,13 @@ function UsageDetailSheet({
   u,
   chain,
   onOpenChange,
+  onMove,
 }: {
   u: GatewayUsageLog | null
   chain?: GatewayUsageLog[]
   onOpenChange: (open: boolean) => void
+  /** ↑ ↓ 换一条 */
+  onMove: (step: 1 | -1) => void
 }) {
   const [errorOpen, setErrorOpen] = useState<Record<number, boolean>>({})
   const [rawOpen, setRawOpen] = useState(false)
@@ -1421,7 +1429,15 @@ function UsageDetailSheet({
   const raw = JSON.stringify(u, null, 2)
   return (
     <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-2xl">
+      <SheetContent
+        side="right"
+        className="w-full gap-0 overflow-y-auto data-[state=closed]:duration-200 data-[state=open]:duration-[250ms] sm:max-w-2xl"
+        onKeyDown={(e) => {
+          if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || (e.target as HTMLElement).closest("input, textarea, pre")) return
+          e.preventDefault()
+          onMove(e.key === "ArrowDown" ? 1 : -1)
+        }}
+      >
         <SheetHeader className="border-b">
           <SheetTitle className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-base">{u.requested_model || "—"}</span>
@@ -1642,9 +1658,17 @@ export function GatewayUsageTable({
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            悬停小感叹号看 Token 和费用明细，点一行看全部字段
+            点一行看全部字段，打开后用 ↑ ↓ 换一条
           </p>
           <div className="flex items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="outline" className="h-8 gap-1.5"><Columns3 className="size-3.5" />显示列</Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-[70vh] w-44 overflow-y-auto">
+                {USAGE_COLUMNS.map((c) => <DropdownMenuCheckboxItem key={c.id} checked={columns.visible[c.id]} onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => (on ? columns.show(c.id) : columns.hide(c.id))}>{c.label}</DropdownMenuCheckboxItem>)}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={columns.reset}>恢复默认</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5" disabled={items.length === 0} onClick={exportCSV}>
               <Download className="size-3.5" />
               导出本页
@@ -1662,8 +1686,6 @@ export function GatewayUsageTable({
           </div>
         </div>
 
-        <HiddenColumns columns={USAGE_COLUMNS} state={columns} />
-
         <UsageCleanupDialog open={cleanupOpen} onOpenChange={setCleanupOpen} onCleaned={onCleaned} />
 
         <UsageDetailSheet
@@ -1671,6 +1693,10 @@ export function GatewayUsageTable({
           chain={detailRow?.request_id ? chainByReq.get(detailRow.request_id.trim()) : undefined}
           onOpenChange={(open) => {
             if (!open) setDetailRow(null)
+          }}
+          onMove={(step) => {
+            const next = mainRows[mainRows.findIndex((r) => r.id === detailRow?.id) + step]
+            if (next) setDetailRow(next)
           }}
         />
 

@@ -3,14 +3,14 @@ import { Link, useLocation } from "react-router-dom"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
 import {
-  Activity, Bell, Boxes, ChevronsLeft, ChevronsRight, CircleDollarSign, CreditCard, Github, LayoutDashboard,
+  Activity, Bell, Boxes, ChevronDown, ChevronsLeft, ChevronsRight, CircleDollarSign, CreditCard, Github, LayoutDashboard,
   Cable, Gauge, HandCoins, LogOut, Moon, Plug, Puzzle, Scale, ScrollText, Server, Settings, Store, Sun, Users, Waypoints, type LucideIcon,
 } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { apiFetch } from "@/lib/api"
 import type { AppVersion } from "@/lib/api-types"
 import { useAuth } from "@/lib/auth-context"
-import { NAV_GROUPS, resolveRouteMeta, type NavIcon } from "@/lib/navigation"
+import { NAV_FOLDED_STORAGE_KEY, NAV_GROUPS, parseFolded, resolveRouteMeta, type NavIcon, type NavItem } from "@/lib/navigation"
 import { useAppVersion } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
@@ -96,6 +96,15 @@ function SidebarBody({
   onNavigate?: () => void
 }) {
   const active = resolveRouteMeta(useLocation().pathname).activeNavPath
+  const [folded, setFolded] = useState(() => parseFolded(localStorage.getItem(NAV_FOLDED_STORAGE_KEY)))
+  // 正在看的页面所在的那组总是展开的
+  const isFolded = (group: (typeof NAV_GROUPS)[number]) => folded.includes(group.label) && !group.items.some((i) => i.to === active)
+  const badgeOf = (item: NavItem) => (item.badge === "channelAlerts" ? attentionCount : item.badge === "cacheWrites" ? cacheWriteCount : 0)
+  function toggle(label: string) {
+    const next = folded.includes(label) ? folded.filter((l) => l !== label) : [...folded, label]
+    setFolded(next)
+    localStorage.setItem(NAV_FOLDED_STORAGE_KEY, JSON.stringify(next))
+  }
   const { resolvedTheme, setTheme } = useTheme()
   const { authDisabled, logout, username } = useAuth()
   const isDark = resolvedTheme === "dark"
@@ -107,12 +116,20 @@ function SidebarBody({
       <nav className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2.5 pt-3 pb-4" aria-label="主导航">
         {NAV_GROUPS.map((group, index) => (
           <div key={group.label} className={cn(index > 0 && (collapsed ? "mt-2 border-t border-sidebar-border pt-2" : "mt-4"))}>
-            {collapsed ? null : <p className="px-2.5 pb-1 text-xs text-muted-foreground">{group.label}</p>}
-            <ul className="space-y-0.5">
+            {collapsed ? null : (
+              <button type="button" aria-expanded={!isFolded(group)} onClick={() => toggle(group.label)}
+                className="group/fold mb-0.5 flex w-full cursor-pointer items-center gap-1 rounded-md px-2.5 py-0.5 text-left text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                {group.label}
+                <ChevronDown aria-hidden className={cn("size-3.5 opacity-0 transition-[rotate,opacity] duration-200 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100", isFolded(group) && "-rotate-90 opacity-100")} />
+                {isFolded(group) && group.items.some((i) => badgeOf(i) > 0) ? <span className="ml-auto size-1.5 rounded-full bg-danger" /> : null}
+              </button>
+            )}
+            <div inert={!collapsed && isFolded(group)} className={cn("grid transition-[grid-template-rows,opacity] duration-200", !collapsed && isFolded(group) ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
+            <ul className="-mx-0.5 min-h-0 space-y-0.5 overflow-hidden p-0.5">
               {group.items.map((item) => {
                 const Icon = NAV_ICONS[item.icon]
                 const isActive = active === item.to
-                const badge = item.badge === "channelAlerts" ? attentionCount : item.badge === "cacheWrites" ? cacheWriteCount : 0
+                const badge = badgeOf(item)
                 const link = (
                   <Link
                     to={item.to}
@@ -145,6 +162,7 @@ function SidebarBody({
                 return <li key={item.to}>{collapsed ? <SideTip label={item.label}>{link}</SideTip> : link}</li>
               })}
             </ul>
+            </div>
           </div>
         ))}
       </nav>

@@ -66,6 +66,23 @@ export interface RouteMeta {
   channelID?: number
 }
 
+/** 顶栏的「导入渠道」只在和渠道有关的页面出现；别的页面有自己的主要按钮。⌘K 里随时都能找到。 */
+export function showsImport(pathname: string): boolean {
+  return pathname === "/" || pathname === "/recharge" || pathname.startsWith("/channels")
+}
+
+export const NAV_FOLDED_STORAGE_KEY = "flow-router:nav-folded"
+
+/** 存坏了就当都没收起。 */
+export function parseFolded(raw: string | null): string[] {
+  try {
+    const value: unknown = JSON.parse(raw ?? "[]")
+    return Array.isArray(value) ? NAV_GROUPS.map((g) => g.label).filter((label) => value.includes(label)) : []
+  } catch {
+    return []
+  }
+}
+
 const ALL_ITEMS = NAV_GROUPS.flatMap((group) => group.items)
 
 export function resolveRouteMeta(pathname: string): RouteMeta {

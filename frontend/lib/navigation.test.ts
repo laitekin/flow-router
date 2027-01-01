@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 
-import { resolveLegacyGatewayRedirect, resolveRouteMeta } from "./navigation.ts"
+import { parseFolded, resolveLegacyGatewayRedirect, resolveRouteMeta, showsImport } from "./navigation.ts"
 
 test("route meta highlights the right sidebar item", () => {
   assert.equal(resolveRouteMeta("/").title, "仪表盘")
@@ -25,4 +25,14 @@ test("legacy gateway links land on the split pages", () => {
   )
   assert.equal(resolveLegacyGatewayRedirect("?tab=providers"), "/providers")
   assert.equal(resolveLegacyGatewayRedirect("?tab=prices"), "/gateway/prices")
+})
+
+test("import shows only where channels are", () => {
+  assert.deepEqual(["/", "/channels", "/channels/3", "/recharge"].map(showsImport), [true, true, true, true])
+  assert.deepEqual(["/line-quality", "/gateway/usage", "/providers", "/settings"].map(showsImport), [false, false, false, false])
+})
+
+test("folded groups survive bad storage and renamed groups", () => {
+  assert.deepEqual(parseFolded('["系统","没有这组"]'), ["系统"])
+  for (const bad of [null, "", "{", "{}", "3"]) assert.deepEqual(parseFolded(bad), [])
 })

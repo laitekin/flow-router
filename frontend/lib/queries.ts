@@ -27,6 +27,7 @@ import type {
   GatewayPlugin,
   GatewayProviderOption,
   GatewayRoute,
+  GatewayUsagePage,
   GatewayUsageStats,
   GatewayUsageSummary,
   NotificationChannel,
@@ -219,6 +220,13 @@ export function useBalanceAlerts() {
 
 export function useCacheWriteSummary() {
   return useApi<CacheWriteSummary>("/sub2api/cache-writes/summary", REMEMBERED)
+}
+
+/** 使用记录里最近的几条，条件和使用记录页一样 */
+export function useUsagePreview(f: { result: string; group: number | null; from: string; to: string; size: number }) {
+  const qs = new URLSearchParams({ result: f.result, from: f.from, to: f.to, page: "1", page_size: String(f.size) })
+  if (f.group) qs.set("group_id", String(f.group))
+  return useApi<GatewayUsagePage>(`/gateway/usage?${qs}`, REMEMBERED)
 }
 
 /** 线路质量的几个接口，跟着全局刷新 */

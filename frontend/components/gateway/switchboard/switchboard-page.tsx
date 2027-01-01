@@ -33,6 +33,7 @@ export function SwitchboardPage() {
   const [picked, setPicked] = useState<string | null>(null)
   const [focus, setFocus] = useState<Focus | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  const [landed, setLanded] = useState<{ group: number; line: string } | null>(null)
   const [over, setOver] = useState<Over | null>(null)
 
   const panels = useRef<HTMLElement>(null)
@@ -83,6 +84,7 @@ export function SwitchboardPage() {
 
   const endDrag = () => { setDrag(null); setOver(null) }
   const startDrag = (event: DragEvent, next: Drag) => {
+    setLanded(null)
     event.dataTransfer.effectAllowed = "copyMove"
     event.dataTransfer.setData("text/plain", next.line)
     setPicked(null)
@@ -104,6 +106,7 @@ export function SwitchboardPage() {
     }
     const route: BoardRoute = { line: key, protocol: bestProto(g, line, "auto", board.facts) }
     s.update(g, { routes: place(routes, route, index) })
+    setLanded({ group: g.id, line: key })
     if (!inside && unlike(line, g)) toast.warning(`${lineLabel(line)} 看名字和「${g.name}」不是一类，应用前先看检查结果`)
   }
   const removeFrom = (g: BoardGroup, key: string) => s.update(g, { routes: stateOf(g, draft).routes.filter((r) => r.line !== key) })
@@ -218,6 +221,7 @@ export function SwitchboardPage() {
               settingsOpen={focus?.group === group.id && !focus.line}
               dragging={!!drag}
               dragged={drag?.from === group.id ? drag.line : null}
+              landed={landed?.group === group.id ? landed.line : null}
               overIndex={over && over !== "tray" && over.group === group.id ? over.index : null}
               picking={!!picked && !state.routes.some((r) => r.line === picked)}
               onSelect={(line) => openFocus(line ? { group: group.id, line } : null)}

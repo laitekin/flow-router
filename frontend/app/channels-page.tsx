@@ -1,3 +1,6 @@
+import { SplitDetail } from "@/components/split-detail"
+import { ChannelPeek } from "@/components/monitor/channel-peek"
+import { ChannelStatusLabel } from "@/components/monitor/channel-bits"
 import { ErrorState, NoMatches } from "@/components/empty-state"
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router-dom"
@@ -85,6 +88,21 @@ export default function ChannelsPage() {
       },
       { replace: true },
     )
+  }
+
+  const peeked = channels.find((channel) => channel.id === Number(params.get("open")))
+  /** 打开是新的一步，能后退；换一个和关掉不算 */
+  function peek(id: number | null) {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (id === null || id === peeked?.id) next.delete("open")
+      else next.set("open", String(id))
+      return next
+    }, { replace: !!peeked })
+  }
+  function movePeek(step: 1 | -1) {
+    const next = visible[visible.findIndex((channel) => channel.id === peeked?.id) + step]
+    if (peeked && next) peek(next.id)
   }
 
   function changeView(next: View) {
@@ -199,12 +217,14 @@ export default function ChannelsPage() {
         </div>
       ) : null}
 
+      <SplitDetail open={!!peeked} title={peeked?.name ?? ""} badge={peeked ? <ChannelStatusLabel channel={peeked} alert={alerts[`channel:${peeked.id}`]} /> : null} onClose={() => peek(null)} onMove={visible.length > 1 ? movePeek : undefined}
+        detail={peeked ? <ChannelPeek key={peeked.id} channel={peeked} alert={alerts[`channel:${peeked.id}`]} refs={refs ? refs.get(peeked.id) ?? [] : null} requests={requests[peeked.id] ?? 0} actions={actions} /> : null}>
       {view === "table" ? (
-        <Panel>{visible.length === 0 ? empty : <ChannelTable channels={visible} alerts={alerts} refs={refs} requests={requests} actions={actions} selected={selected} onSelectedChange={setSelected} />}</Panel>
+        <Panel>{visible.length === 0 ? empty : <ChannelTable channels={visible} alerts={alerts} refs={refs} requests={requests} actions={actions} selected={selected} onSelectedChange={setSelected} peeking={peeked?.id ?? null} onPeek={peek} />}</Panel>
       ) : visible.length === 0 ? (
         <Panel>{empty}</Panel>
       ) : (
-        <ChannelCards channels={visible} alerts={alerts} refs={refs} requests={requests} actions={actions} />
+        <ChannelCards channels={visible} alerts={alerts} refs={refs} requests={requests} actions={actions} peeking={peeked?.id ?? null} onPeek={peek} />
       )}
 
       {pages > 1 ? (
@@ -215,6 +235,7 @@ export default function ChannelsPage() {
           <Button variant="outline" size="icon-sm" aria-label="下一页" disabled={current >= pages} onClick={() => setPage(current + 1)}><ChevronRight className="size-4" /></Button>
         </nav>
       ) : null}
+      </SplitDetail>
     </div>
   )
 }
