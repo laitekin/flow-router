@@ -76,7 +76,7 @@ export function RunwayValue({ status }: { status?: BalanceAlertStatus }) {
             {status.level === "exhausted" ? "已耗尽" : formatRunway(status.runway_hours)}
           </span>
           {status.level !== "ok" ? (
-            <span className={cn("inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset", meta.cls)}>
+            <span className={cn("inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset", meta.cls)}>
               {meta.label}
             </span>
           ) : null}

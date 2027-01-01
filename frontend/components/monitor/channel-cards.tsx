@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom"
+import { DETAIL_TRIGGER } from "@/components/split-detail"
 import { RefreshCw } from "lucide-react"
 import { Amount } from "@/components/ui/amount"
 import { Button } from "@/components/ui/button"
@@ -9,19 +9,19 @@ import type { ChannelListProps } from "./channel-table"
 import { ChannelSubscriptionUsageSummary } from "./channel-subscription-usage-dialog"
 import { SyncProgressStrip } from "./use-channel-actions"
 
-export function ChannelCards({ channels, alerts, refs, requests, actions }: ChannelListProps) {
+export function ChannelCards({ channels, alerts, refs, requests, actions, peeking, onPeek }: ChannelListProps) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4">
       {channels.map((channel) => {
         const alert = alerts[`channel:${channel.id}`]
         const sync = actions.syncState[channel.id]
         return (
-          <article key={channel.id} className="flex min-w-0 flex-col rounded-2xl border border-border bg-card p-5 shadow-card transition-[border-color] hover:border-input">
+          <article key={channel.id} className={cn("flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-card transition-[border-color,box-shadow] hover:border-ring/60 hover:shadow-md", peeking === channel.id ? "border-foreground" : "border-border")}>
             <div className="flex items-start gap-3">
               <ChannelAvatar channel={channel} className="size-10" />
               <div className={cn("min-w-0 flex-1", !channel.monitor_enabled && "opacity-60")}>
                 <div className="flex items-center gap-2">
-                  <Link to={`/channels/${channel.id}`} className="truncate font-semibold hover:text-brand">{channel.name}</Link>
+                  <button type="button" {...DETAIL_TRIGGER} aria-expanded={peeking === channel.id} onClick={() => onPeek(channel.id)} className="cursor-pointer truncate rounded font-semibold outline-none hover:underline hover:underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring">{channel.name}</button>
                   <TypeLabel type={channel.type} />
                 </div>
                 <ChannelStatusLabel channel={channel} alert={alert} className="mt-1" />

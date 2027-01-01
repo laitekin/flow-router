@@ -171,7 +171,7 @@ export function CatalogModelDialog({
                           <Minus className="size-3.5" />
                         ) : null}
                         全部
-                        <span className="text-[11px] opacity-70">
+                        <span className="text-xs opacity-70">
                           {selection.selectedCount > 0
                             ? `${selection.selectedCount}/${selection.totalCount}`
                             : selection.totalCount}
@@ -210,7 +210,7 @@ export function CatalogModelDialog({
                           <Minus className="size-3.5" />
                         ) : null}
                         {vendor.label}
-                        <span className="text-[11px] opacity-70">
+                        <span className="text-xs opacity-70">
                           {selection.selectedCount > 0
                             ? `${selection.selectedCount}/${selection.totalCount}`
                             : vendor.count}
@@ -246,7 +246,7 @@ export function CatalogModelDialog({
                             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                               <code className="break-all text-sm font-medium">{model.model_name}</code>
                               {model.vendor_name ? (
-                                <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">
+                                <Badge variant="outline" className="h-5 px-1.5 text-xs font-normal">
                                   {model.vendor_name}
                                 </Badge>
                               ) : null}

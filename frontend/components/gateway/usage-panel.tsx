@@ -1,7 +1,8 @@
+import { useBusy } from "@/lib/activity"
+import { Fresh, LoadingPanel } from "@/components/load-boundary"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Check, ChevronsUpDown, Loader2, RefreshCw, Search } from "lucide-react"
+import { Check, ChevronsUpDown, Loader2, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { DateRangePicker } from "@/components/ui/date-range-picker"
 import {
   Command,
@@ -308,6 +309,18 @@ function percent(part: number, whole: number) {
   return `${((part / whole) * 100).toFixed(1)}%`
 }
 
+const RESULT_LABEL: Record<string, string> = {
+  success: "仅成功",
+  client: "客户端断开",
+  fail: "仅失败",
+  multi: "含重试 / 顺延",
+  multi_success: "顺延后成功",
+  multi_fail: "重试 / 顺延后仍失败",
+  chain_direct: "整条链：一次过",
+  chain_recovered: "整条链：顺延后成功",
+  chain_failed: "整条链：最终失败",
+}
+
 export function UsagePanel({
   usage,
   usageStats,
@@ -339,6 +352,7 @@ export function UsagePanel({
   refreshUsage,
   goUsagePage,
 }: UsagePanelProps) {
+  useBusy(usageLoading)
   const [autoRefresh, setAutoRefresh] = useState<number>(() => loadAutoRefresh())
 
   // 自动刷新：停留在当前页；「近 N 小时」每次按当前时刻重算窗口。
@@ -375,6 +389,43 @@ export function UsagePanel({
     // 直接传本地串，由 loadUsage 统一转 ISO（勿依赖尚未 commit 的 state）
     runQuery({ range: preset, ...range })
   }
+
+  const [moreOpen, setMoreOpen] = useState(false)
+  const resetFilters = () => {
+    const range = usageRangeFor(DEFAULT_USAGE_RANGE)
+    setUsageGroupFilter("all")
+    setUsageKeyFilter("all")
+    setUsageModelFilter("all")
+    setUsageRequestIDFilter("")
+    setUsageSuccessFilter("all")
+    setUsageRange(DEFAULT_USAGE_RANGE)
+    setUsageFrom(range.from)
+    setUsageTo(range.to)
+    setUsagePage(1)
+    queryUsage({
+      groupID: "all",
+      keyID: "all",
+      model: "all",
+      requestID: "",
+      success: "all",
+      range: DEFAULT_USAGE_RANGE,
+      ...range,
+      page: 1,
+      pageSize: usagePageSize,
+    })
+  }
+  const when = (v: string) => v.slice(5, 16).replace("-", "/").replace("T", " ")
+  const chips = [
+    usageGroupFilter !== "all" && {
+      label: "网关组", value: groups.find((g) => String(g.id) === usageGroupFilter)?.name ?? usageGroupFilter,
+      clear: () => { setUsageGroupFilter("all"); setUsageKeyFilter("all"); runQuery({ groupID: "all", keyID: "all" }) },
+    },
+    usageKeyFilter !== "all" && usageKeyFilter && { label: "密钥", value: resolveUsageKeyFilter(usageKeyFilter, usageKeys).label, clear: () => { setUsageKeyFilter("all"); runQuery({ keyID: "all" }) } },
+    usageModelFilter !== "all" && usageModelFilter && { label: "模型", value: usageModelFilter, clear: () => { setUsageModelFilter("all"); runQuery({ model: "all" }) } },
+    usageSuccessFilter !== "all" && { label: "结果", value: RESULT_LABEL[usageSuccessFilter] ?? usageSuccessFilter, clear: () => { setUsageSuccessFilter("all"); runQuery({ success: "all" }) } },
+    usageRequestIDFilter.trim() && { label: "请求编号", value: usageRequestIDFilter.trim(), clear: () => { setUsageRequestIDFilter(""); runQuery({ requestID: "" }) } },
+    !usageRange && { label: "时间", value: `${usageFrom ? when(usageFrom) : "最早"} 至 ${usageTo ? when(usageTo) : "现在"}`, clear: () => applyRange(DEFAULT_USAGE_RANGE) },
+  ].filter((c): c is { label: string; value: string; clear: () => void } => !!c)
 
   const stats = usageStats
   const totalReq = stats?.total_requests ?? 0
@@ -451,16 +502,16 @@ export function UsagePanel({
   </div>
 ) : null}
 
-{/* 筛选是一个独立面板；列表直接放在页面底色上，避免卡片套卡片 */}
-<Card className="overflow-hidden border-border py-0 shadow-xs">
-  <CardContent className="p-0">
-    {/* 筛选条：维度筛选即选即查；时间用快捷范围 + 自定义 */}
-    <div className="space-y-3 p-3 sm:p-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-muted-foreground">
-            网关组
-          </Label>
+      {/* 常用的一行排开，选了就查；不常用的收在「更多」里。生效的条件在下面列成小标签，点一下去掉 */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={usageRange || "custom"} onValueChange={(v) => (v === "custom" ? setMoreOpen(true) : applyRange(v as UsageRangePreset))}>
+            <SelectTrigger aria-label="时间范围" className="w-32 bg-card"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {USAGE_RANGE_PRESETS.map((p) => <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>)}
+              <SelectItem value="custom">自定义…</SelectItem>
+            </SelectContent>
+          </Select>
           <Select
             value={usageGroupFilter}
             onValueChange={(v) => {
@@ -470,47 +521,14 @@ export function UsagePanel({
               runQuery({ groupID: v, keyID: "all" })
             }}
           >
-            <SelectTrigger className="h-9 w-full bg-card">
-              <SelectValue placeholder="全部网关组" />
-            </SelectTrigger>
+            <SelectTrigger aria-label="网关组" className="w-36 bg-card"><SelectValue placeholder="全部网关组" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">全部网关组</SelectItem>
-              {groups.map((g) => (
-                <SelectItem key={g.id} value={String(g.id)}>
-                  {g.name}
-                </SelectItem>
-              ))}
+              {groups.map((g) => <SelectItem key={g.id} value={String(g.id)}>{g.name}</SelectItem>)}
             </SelectContent>
           </Select>
-        </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-muted-foreground">
-            密钥
-          </Label>
-          <UsageKeyCombobox
-            keys={usageKeys}
-            groups={groups}
-            value={usageKeyFilter}
-            onChange={(v) => {
-              setUsageKeyFilter(v)
-              runQuery({ keyID: v })
-            }}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-muted-foreground">
-            模型
-          </Label>
-          <Select
-            value={usageModelFilter || "all"}
-            onValueChange={(v) => {
-              setUsageModelFilter(v)
-              runQuery({ model: v })
-            }}
-          >
-            <SelectTrigger className="h-9 w-full bg-card">
-              <SelectValue placeholder="全部模型" />
-            </SelectTrigger>
+          <Select value={usageModelFilter || "all"} onValueChange={(v) => { setUsageModelFilter(v); runQuery({ model: v }) }}>
+            <SelectTrigger aria-label="模型" className="w-40 bg-card"><SelectValue placeholder="全部模型" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">全部模型</SelectItem>
               {/* 从网址还原的模型在当前时段可能没有记录，仍要能显示出来 */}
@@ -519,230 +537,100 @@ export function UsagePanel({
               ) : null}
               {usageModelOptions.map((m) => (
                 <SelectItem key={m.model} value={m.model}>
-                  <span className="flex w-full items-center justify-between gap-3">
-                    <span className="truncate font-mono text-xs">{m.model}</span>
-                    <span className="text-[11px] tabular-nums text-muted-foreground">
-                      {m.count}
-                    </span>
-                  </span>
+                  <span className="flex w-full items-center justify-between gap-3"><span className="truncate">{m.model}</span><span className="text-xs tabular-nums text-muted-foreground">{m.count}</span></span>
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-muted-foreground">
-            结果
-          </Label>
-          <Select
-            value={usageSuccessFilter}
-            onValueChange={(v) => {
-              setUsageSuccessFilter(v)
-              runQuery({ success: v })
-            }}
-          >
-            <SelectTrigger className="h-9 w-full bg-card">
-              <SelectValue placeholder="全部结果" />
-            </SelectTrigger>
+          <Select value={usageSuccessFilter} onValueChange={(v) => { setUsageSuccessFilter(v); runQuery({ success: v }) }}>
+            <SelectTrigger aria-label="结果" className="w-36 bg-card"><SelectValue placeholder="全部结果" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">全部结果</SelectItem>
-              <SelectItem value="success">仅成功</SelectItem>
-              <SelectItem value="client">客户端断开</SelectItem>
-              <SelectItem value="fail">仅失败</SelectItem>
-              <SelectItem value="multi">含重试 / 顺延</SelectItem>
-              <SelectItem value="multi_success">
-                顺延后成功（如 2/2 · 顺延）
-              </SelectItem>
-              <SelectItem value="multi_fail">重试/顺延后仍失败</SelectItem>
               {/* 链级口径：每条请求链只出最后一次尝试那一行，条数跟首页调度图上的
-                  三个结局一一对应（上面的「仅成功 / 仅失败」是尝试级，对不上） */}
-              <SelectItem value="chain_direct">整条链：一次过</SelectItem>
-              <SelectItem value="chain_recovered">整条链：顺延后成功</SelectItem>
-              <SelectItem value="chain_failed">整条链：最终失败</SelectItem>
+                  三个结局一一对应（「仅成功 / 仅失败」是尝试级，对不上） */}
+              {Object.entries(RESULT_LABEL).map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
             </SelectContent>
           </Select>
-        </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-muted-foreground">
-            Request ID
-          </Label>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              className="h-9 w-full bg-card pl-8 font-mono text-xs"
-              placeholder="部分匹配，回车查询"
-              value={usageRequestIDFilter}
-              onChange={(e) => setUsageRequestIDFilter(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") runQuery()
+          <Button type="button" variant="outline" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+            <SlidersHorizontal className="size-4" />更多
+          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <Select
+              value={String(autoRefresh)}
+              onValueChange={(v) => {
+                const n = Number(v) || 0
+                setAutoRefresh(n)
+                try {
+                  window.localStorage.setItem(AUTO_REFRESH_STORAGE_KEY, String(n))
+                } catch {
+                  /* ignore */
+                }
               }}
-            />
+            >
+              <SelectTrigger aria-label="自动刷新" className={cn("w-36 bg-card", autoRefresh > 0 && "border-emerald-500/60 text-emerald-700 dark:text-emerald-300")}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {AUTO_REFRESH_OPTIONS.map((n) => <SelectItem key={n} value={String(n)}>{n === 0 ? "不自动刷新" : `每 ${n} 秒刷新`}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Button type="button" size="icon" variant="outline" aria-label="刷新" title="刷新" disabled={usageLoading} onClick={() => refreshUsage()}>
+              <RefreshCw className={cn("size-4", usageLoading && "animate-spin")} />
+            </Button>
           </div>
         </div>
-      </div>
 
-      <div className="flex flex-wrap items-end justify-between gap-3 border-t border-border/60 pt-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-md border bg-card p-0.5">
-            {USAGE_RANGE_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                disabled={usageLoading}
-                className={cn(
-                  "h-7 rounded px-2 text-xs whitespace-nowrap sm:px-2.5 transition-colors disabled:opacity-50",
-                  usageRange === p.id
-                    ? "bg-accent font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-                onClick={() => applyRange(p.id)}
-              >
-                {p.label}
+        {moreOpen ? (
+          <form
+            className="grid items-end gap-3 rounded-xl border border-border bg-card p-4 animate-in fade-in-0 slide-in-from-top-1 duration-200 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_2fr_auto]"
+            onSubmit={(e) => { e.preventDefault(); runQuery() }}
+          >
+            <div className="min-w-0 space-y-1.5">
+              <Label className="text-xs font-medium text-muted-foreground">密钥</Label>
+              <UsageKeyCombobox keys={usageKeys} groups={groups} value={usageKeyFilter} onChange={(v) => { setUsageKeyFilter(v); runQuery({ keyID: v }) }} />
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="usage-request" className="text-xs font-medium text-muted-foreground">请求编号</Label>
+              <Input id="usage-request" className="bg-card" placeholder="一部分也行" value={usageRequestIDFilter} onChange={(e) => setUsageRequestIDFilter(e.target.value)} />
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <span className="block text-xs font-medium text-muted-foreground">起止时间</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <DateRangePicker
+                  value={null}
+                  onChange={({ from, to }) => {
+                    const range = { from: `${from}T00:00:00`, to: `${to}T23:59:59` }
+                    setUsageRange("")
+                    setUsageFrom(range.from)
+                    setUsageTo(range.to)
+                    runQuery({ range: "", ...range })
+                  }}
+                />
+                <Input type="datetime-local" step={1} aria-label="开始时间" className="min-w-44 flex-1 bg-card tabular-nums" value={usageFrom} onChange={(e) => { setUsageRange(""); setUsageFrom(e.target.value) }} />
+                <span className="text-xs text-muted-foreground max-sm:hidden">至</span>
+                <Input type="datetime-local" step={1} aria-label="结束时间" className="min-w-44 flex-1 bg-card tabular-nums" value={usageTo} onChange={(e) => { setUsageRange(""); setUsageTo(e.target.value) }} />
+              </div>
+            </div>
+            <Button type="submit" disabled={usageLoading}><Search className="size-4" />查询</Button>
+          </form>
+        ) : null}
+
+        {chips.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="生效的筛选">
+            {chips.map((c) => (
+              <button key={c.label} type="button" aria-label={`去掉 ${c.label}：${c.value}`} onClick={c.clear}
+                className="group flex h-8 max-w-full items-center gap-1.5 rounded-full border border-border bg-card pr-2 pl-3 text-sm outline-none transition-[border-color,scale] animate-in fade-in-0 zoom-in-95 duration-150 hover:border-ring focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]">
+                <span className="text-muted-foreground">{c.label}</span><span className="truncate font-medium">{c.value}</span><X aria-hidden className="size-3.5 text-muted-foreground group-hover:text-foreground" />
               </button>
             ))}
+            <Button type="button" size="sm" variant="ghost" onClick={resetFilters}>全部清除</Button>
           </div>
-          <DateRangePicker
-            value={null}
-            onChange={({ from, to }) => {
-              const range = { from: `${from}T00:00:00`, to: `${to}T23:59:59` }
-              setUsageRange("")
-              setUsageFrom(range.from)
-              setUsageTo(range.to)
-              runQuery({ range: "", ...range })
-            }}
-          />
-          <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
-            <Input
-              type="datetime-local"
-              step={1}
-              aria-label="开始时间"
-              className={cn(
-                "h-8 w-full bg-card px-2.5 text-xs tabular-nums sm:w-46 md:text-xs",
-                !usageRange && "border-primary/60",
-              )}
-              value={usageFrom}
-              onChange={(e) => {
-                setUsageRange("")
-                setUsageFrom(e.target.value)
-              }}
-            />
-            <span className="hidden text-xs text-muted-foreground sm:inline">至</span>
-            <Input
-              type="datetime-local"
-              step={1}
-              aria-label="结束时间"
-              className={cn(
-                "h-8 w-full bg-card px-2.5 text-xs tabular-nums sm:w-46 md:text-xs",
-                !usageRange && "border-primary/60",
-              )}
-              value={usageTo}
-              onChange={(e) => {
-                setUsageRange("")
-                setUsageTo(e.target.value)
-              }}
-            />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={String(autoRefresh)}
-            onValueChange={(v) => {
-              const n = Number(v) || 0
-              setAutoRefresh(n)
-              try {
-                window.localStorage.setItem(AUTO_REFRESH_STORAGE_KEY, String(n))
-              } catch {
-                /* ignore */
-              }
-            }}
-          >
-            <SelectTrigger
-              className={cn(
-                "h-8 w-[7.75rem] text-xs",
-                autoRefresh > 0 && "border-emerald-500/60 text-emerald-700 dark:text-emerald-300",
-              )}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {AUTO_REFRESH_OPTIONS.map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {n === 0 ? "自动刷新：关" : `每 ${n} 秒刷新`}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-8"
-            disabled={usageLoading}
-            onClick={() => {
-              const range = usageRangeFor(DEFAULT_USAGE_RANGE)
-              setUsageGroupFilter("all")
-              setUsageKeyFilter("all")
-              setUsageModelFilter("all")
-              setUsageRequestIDFilter("")
-              setUsageSuccessFilter("all")
-              setUsageRange(DEFAULT_USAGE_RANGE)
-              setUsageFrom(range.from)
-              setUsageTo(range.to)
-              setUsagePage(1)
-              queryUsage({
-                groupID: "all",
-                keyID: "all",
-                model: "all",
-                requestID: "",
-                success: "all",
-                range: DEFAULT_USAGE_RANGE,
-                ...range,
-                page: 1,
-                pageSize: usagePageSize,
-              })
-            }}
-          >
-            重置
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8"
-            disabled={usageLoading}
-            onClick={() => refreshUsage()}
-          >
-            <RefreshCw
-              className={cn("size-3.5", usageLoading && "animate-spin")}
-            />
-            刷新
-          </Button>
-          <Button
-            size="sm"
-            className="h-8 min-w-[4.5rem]"
-            disabled={usageLoading}
-            onClick={() => runQuery()}
-          >
-            {usageLoading ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Search className="size-3.5" />
-            )}
-            查询
-          </Button>
-        </div>
+        ) : null}
       </div>
-    </div>
-  </CardContent>
-</Card>
 
     {usageLoading && !usage ? (
-      <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
-        加载使用记录…
-      </div>
+      <LoadingPanel shape="table" label="加载使用记录…" />
     ) : (
       <>
-        <div className={cn(usageLoading && "opacity-60 pointer-events-none")}>
+        <Fresh stale={usageLoading}>
           <GatewayUsageTable
             items={usage?.items ?? []}
             onCleaned={() => {
@@ -750,7 +638,7 @@ export function UsagePanel({
               refreshUsage(1)
             }}
           />
-        </div>
+        </Fresh>
         {/* 分页：始终展示总数；多页时显示翻页与每页条数 */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2 text-sm shadow-xs">
           <div className="text-muted-foreground">

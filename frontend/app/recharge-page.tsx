@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from "@/components/empty-state"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { ArrowUpRight, Check, Loader2, RefreshCw } from "lucide-react"
@@ -50,9 +51,9 @@ export default function RechargePage() {
     [channels.data, requests],
   )
   if (!channels.data) {
-    return channels.error ? <p className="py-20 text-center text-sm text-danger" role="alert">渠道加载失败：{channels.error}</p> : <LoadingPanel label="渠道加载中…" />
+    return channels.error ? <ErrorState title="渠道没有读到" error={channels.error} onRetry={channels.refetch} /> : <LoadingPanel label="渠道加载中…" />
   }
-  if (list.length === 0) return <p className="py-20 text-center text-sm text-muted-foreground">还没有渠道，先导入一个再来充值</p>
+  if (list.length === 0) return <EmptyState title="还没有可以充值的渠道" action={<Button asChild size="sm"><Link to="/channels">去导入渠道</Link></Button>}>导入上游渠道后，在这里给它们充值。</EmptyState>
   return <RechargeDesk channels={list} alerts={alerts} requests={requests} />
 }
 

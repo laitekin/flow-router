@@ -1,10 +1,11 @@
+import { EmptyState, ErrorState } from "@/components/empty-state"
 import { useEffect, useState, type FormEvent } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { Settings2 } from "lucide-react"
+import { CircleCheck, Loader2, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 import { amountOf, byUser, explain, tokens, VERDICT_LABEL, type CacheWrite, type CacheWriteList, type CacheWriteSettings } from "@/components/cache-writes/utils"
 import { LoadingPanel } from "@/components/load-boundary"
-import { api, Field, FormError, Loading, SaveBar, useLoad, useSubmit, UserDialog } from "@/components/site-users/parts"
+import { api, Field, FormError, SaveBar, useLoad, useSubmit, UserDialog } from "@/components/site-users/parts"
 import type { SiteGroup } from "@/components/site-users/types"
 import { parseAmount, usd } from "@/components/site-users/utils"
 import { errorText } from "@/components/sub2api/shared"
@@ -22,11 +23,13 @@ import { cn } from "@/lib/utils"
 const VIEWS = [["pending", "待处理"], ["handled", "已处理"], ["skipped", "不用补"]] as const
 type View = (typeof VIEWS)[number][0]
 
-const EMPTY: Record<View, string> = {
-  pending: "没有要处理的。发现新的会在这里列出来，并在右上角提醒。",
-  handled: "还没有处理过。",
-  skipped: "没有别的大缓存写。",
+const EMPTY: Record<View, [title: string, note?: string]> = {
+  pending: ["没有要处理的", "发现新的会在这里列出来，并在右下角提醒。"],
+  handled: ["还没有处理过", "补过钱或忽略的会放到这里。"],
+  skipped: ["没有别的大缓存写"],
 }
+
+const COLLAPSE_MS = 260
 
 const credit = (e: CacheWrite, amount: number) => api.post<CacheWrite>(`/cache-writes/${e.id}/credit`, { amount })
 const setIgnored = (e: CacheWrite, ignored: boolean) => api.put(`/cache-writes/${e.id}/ignored`, { ignored })
@@ -38,7 +41,10 @@ export default function CacheWritesPage() {
   const groups = useLoad<SiteGroup[]>("/users-groups")
   const tick = useRefreshTick()
   const refresh = useTriggerRefresh()
-  const [paying, setPaying] = useState<CacheWrite | null>(null)
+  /** 正在填金额的那一笔，就地展开 */
+  const [paying, setPaying] = useState<number | null>(null)
+  /** 处理完、正在收起的 */
+  const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set())
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [busyUser, setBusyUser] = useState<number | null>(null)
   const { confirm, dialog } = useConfirm()
@@ -47,6 +53,14 @@ export default function CacheWritesPage() {
   useEffect(() => { if (tick > 0) reload() }, [tick]) // 跟着全局每 30 秒刷新一次
   /** 重新读列表，顺便让侧栏的数字跟着变 */
   const changed = () => { list.reload(); refresh() }
+  // 新列表到了就不再收着：忽略的那笔会出现在「已处理」里
+  useEffect(() => { setLeaving(new Set()) }, [list.data])
+  /** 处理完的先平滑收起，再重新读 */
+  const finish = (id: number) => {
+    setPaying(null)
+    setLeaving((s) => new Set(s).add(id))
+    setTimeout(changed, COLLAPSE_MS)
+  }
 
   // 切换标签时上一页的内容不能留着
   const [shownView, setShownView] = useState<View | null>(null)
@@ -56,22 +70,20 @@ export default function CacheWritesPage() {
 
   if (list.error && !list.data) {
     return (
-      <Panel className="mx-auto max-w-xl p-6 text-center">
-        <p role="alert" className="text-sm">{list.error}</p>
-        <Button className="mt-4" variant="outline" asChild><Link to="/sub2api">去看 sub2api 连接</Link></Button>
-      </Panel>
+      <ErrorState title="大缓存写没有读到" error={list.error} onRetry={list.reload} action={<Button size="sm" variant="outline" asChild><Link to="/sub2api">检查连接</Link></Button>} />
     )
   }
-  if (!list.data) return <LoadingPanel />
+  if (!list.data) return <LoadingPanel shape="table" />
 
   async function ignore(e: CacheWrite, ignored: boolean) {
     try {
       await setIgnored(e, ignored)
       toast.success(ignored ? "已忽略，可以在「已处理」里放回来" : "已放回待处理")
+      finish(e.id)
     } catch (err) {
       toast.error(errorText(err))
+      changed()
     }
-    changed()
   }
 
   /** 逐条补：每条在 sub2api 都有自己的余额记录，中途失败也知道补到了哪一条。 */
@@ -110,8 +122,8 @@ export default function CacheWritesPage() {
       {settings?.error ? <p role="alert" className="rounded-lg border border-amber-300 px-3 py-2 text-sm dark:border-amber-800">最近一次检查失败，会自动重试：{settings.error}</p> : null}
       {settings && settings.groups.length === 0 ? <p className="rounded-lg border px-3 py-2 text-sm">还没选要盯的分组，点「设置」选一下。</p> : null}
 
-      {!items ? <Loading /> : items.length === 0 ? (
-        <Panel className="px-5 py-16 text-center text-sm text-muted-foreground">{EMPTY[view]}</Panel>
+      {!items ? <LoadingPanel shape="table" /> : items.length === 0 ? (
+        <Panel><EmptyState icon={view === "pending" ? CircleCheck : undefined} title={EMPTY[view][0]}>{EMPTY[view][1]}</EmptyState></Panel>
       ) : view === "pending" ? byUser(items).map((g) => (
         <Panel key={g.user_id}>
           <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-3">
@@ -127,8 +139,8 @@ export default function CacheWritesPage() {
           </header>
           <ul className="divide-y">
             {g.items.map((e) => (
-              <Row key={e.id} item={e}>
-                <Button size="sm" variant="outline" disabled={busyUser !== null} onClick={() => setPaying(e)}>{e.status === "crediting" ? "重试" : "补"} {usd(amountOf(e))}</Button>
+              <Row key={e.id} item={e} leaving={leaving.has(e.id)} form={paying === e.id ? <CreditForm item={e} onClose={() => setPaying(null)} onDone={() => finish(e.id)} onFailed={changed} /> : null}>
+                <Button size="sm" variant="outline" aria-expanded={paying === e.id} disabled={busyUser !== null} onClick={() => setPaying(paying === e.id ? null : e.id)}>{e.status === "crediting" ? "重试" : "补"} {usd(amountOf(e))}</Button>
                 {e.status === "pending" ? <Button size="sm" variant="ghost" disabled={busyUser !== null} onClick={() => void ignore(e, true)}>忽略</Button> : null}
               </Row>
             ))}
@@ -138,17 +150,16 @@ export default function CacheWritesPage() {
         <Panel>
           <ul className="divide-y">
             {items.map((e) => (
-              <Row key={e.id} item={e} showUser>
+              <Row key={e.id} item={e} showUser leaving={leaving.has(e.id)} form={paying === e.id ? <CreditForm item={e} onClose={() => setPaying(null)} onDone={() => finish(e.id)} onFailed={changed} /> : null}>
                 {e.status === "credited" ? <span className={cn("text-sm font-medium tabular-nums", SOFT.emerald.text)}>已补 {usd(e.credited)}</span> : null}
                 {e.status === "ignored" ? <><span className="text-sm text-muted-foreground">已忽略</span><Button size="sm" variant="ghost" onClick={() => void ignore(e, false)}>放回来</Button></> : null}
-                {e.status === "skipped" ? <Button size="sm" variant="ghost" onClick={() => setPaying(e)}>还是要补</Button> : null}
+                {e.status === "skipped" ? <Button size="sm" variant="ghost" aria-expanded={paying === e.id} onClick={() => setPaying(paying === e.id ? null : e.id)}>还是要补</Button> : null}
               </Row>
             ))}
           </ul>
         </Panel>
       )}
 
-      {paying ? <CreditDialog item={paying} onClose={() => setPaying(null)} onDone={changed} /> : null}
       {settingsOpen && list.data ? (
         <SettingsDialog settings={settings ?? { groups: [], min_tokens: 100_000 }} groups={groups.data ?? []} onClose={() => setSettingsOpen(false)} onSaved={changed} />
       ) : null}
@@ -169,9 +180,12 @@ function WatchLine({ settings, groups }: { settings: CacheWriteSettings | null; 
 
 const VERDICT_TONE = { switch: SOFT.rose.badge, maybe: SOFT.amber.badge, changed: SOFT.slate.badge, shrunk: SOFT.slate.badge, expired: SOFT.slate.badge, new: SOFT.slate.badge }
 
-function Row({ item: e, showUser, children }: { item: CacheWrite; showUser?: boolean; children: React.ReactNode }) {
+/** form 有内容时在这一行下面展开；leaving 时整行收起。 */
+function Row({ item: e, showUser, leaving, form, children }: { item: CacheWrite; showUser?: boolean; leaving: boolean; form: React.ReactNode; children: React.ReactNode }) {
   return (
-    <li data-cache-write={e.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-3">
+    <li data-cache-write={e.id} inert={leaving} className={cn("grid transition-[grid-template-rows,opacity] duration-[250ms]", leaving ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
+      <div className="min-h-0 overflow-hidden">
+      <div className={cn("flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-3 transition-colors duration-150", form && "bg-muted/40")}>
       <div className="min-w-0 flex-1 basis-72">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <span className={cn("rounded-md border px-1.5 text-xs leading-5 font-medium", VERDICT_TONE[e.verdict])}>{VERDICT_LABEL[e.verdict]}</span>
@@ -186,11 +200,15 @@ function Row({ item: e, showUser, children }: { item: CacheWrite; showUser?: boo
       </div>
       <p className="text-xs text-muted-foreground sm:text-right">这次写缓存扣了<br /><span className="text-sm text-foreground tabular-nums">{usd(e.charged)}</span></p>
       <div className="ml-auto flex min-w-36 items-center justify-end gap-1">{children}</div>
+      </div>
+      {form}
+      </div>
     </li>
   )
 }
 
-function CreditDialog({ item, onClose, onDone }: { item: CacheWrite; onClose: () => void; onDone: () => void }) {
+/** 就地确认：金额能改，按下「补」才真的加钱。 */
+function CreditForm({ item, onClose, onDone, onFailed }: { item: CacheWrite; onClose: () => void; onDone: () => void; onFailed: () => void }) {
   const retry = item.status === "crediting"
   const [amount, setAmount] = useState(amountOf(item) > 0 ? amountOf(item).toFixed(2) : "")
   const { busy, error, setError, run } = useSubmit()
@@ -203,33 +221,31 @@ function CreditDialog({ item, onClose, onDone }: { item: CacheWrite; onClose: ()
       try {
         const saved = await credit(item, value)
         toast.success(`已给 ${item.user_email} 补 ${usd(saved.credited)}`)
-        onClose()
-      } finally {
-        onDone()
+      } catch (err) {
+        onFailed()
+        throw err
       }
+      onDone()
     })
   }
 
   return (
-    <UserDialog title="补余额" user={{ id: item.user_id, email: item.user_email }} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
-        <dl className="space-y-1.5 rounded-xl bg-muted/60 px-4 py-3 text-sm">
-          <Line label="这次写缓存扣了" value={usd(item.charged)} />
-          <Line label="本来只要读的部分" value={`${tokens(item.lost_tokens)} token`} />
-          <Line label="多扣了（写入价减读取价）" value={usd(item.suggested)} strong />
-        </dl>
-        <Field id="cw-amount" label="补多少（美元）" hint={retry ? "上次没收到结果，只能按原来的金额重试。" : "加到用户余额里，余额记录会注明是缓存补偿。"}>
-          <Input id="cw-amount" inputMode="decimal" autoFocus autoComplete="off" className="tabular-nums" disabled={retry} value={amount} onChange={(e) => { setAmount(e.target.value); setError(null) }} />
-        </Field>
-        <FormError>{error}</FormError>
-        <SaveBar busy={busy} label={value ? `补 ${usd(value)}` : "补"} onClose={onClose} />
-      </form>
-    </UserDialog>
+    <form onSubmit={submit} aria-label={`给 ${item.user_email} 补余额`} onKeyDown={(e) => { if (e.key === "Escape" && !busy) onClose() }}
+      className="flex flex-wrap items-end gap-x-4 gap-y-3 bg-muted/40 px-5 pt-1 pb-4 animate-in fade-in-0 slide-in-from-top-1 duration-200">
+      <p className="basis-full text-[13px] text-muted-foreground">
+        写缓存扣了 {usd(item.charged)}，其中 {tokens(item.lost_tokens)} token 本来只要读，多扣了 <span className="font-medium text-foreground tabular-nums">{usd(item.suggested)}</span>。
+        {retry ? "上次没收到结果，只能按原来的金额重试。" : "会加到余额里，余额记录注明是缓存补偿。"}
+      </p>
+      <label htmlFor="cw-amount" className="flex items-center gap-2 text-sm">补给 <span className="max-w-60 truncate font-medium">{item.user_email}</span> 美元
+        <Input id="cw-amount" inputMode="decimal" autoFocus autoComplete="off" className="w-28 bg-card tabular-nums" disabled={retry || busy} value={amount} onChange={(e) => { setAmount(e.target.value); setError(null) }} />
+      </label>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : null}{value ? `确认补 ${usd(value)}` : "确认补"}</Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>取消</Button>
+      </div>
+      <FormError>{error}</FormError>
+    </form>
   )
-}
-
-function Line({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  return <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className={cn("tabular-nums", strong && "font-semibold")}>{value}</dd></div>
 }
 
 function SettingsDialog({ settings, groups, onClose, onSaved }: { settings: CacheWriteSettings; groups: SiteGroup[]; onClose: () => void; onSaved: () => void }) {

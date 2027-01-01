@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/empty-state"
 import { useState } from "react"
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react"
 import { toast } from "sonner"
@@ -39,7 +40,7 @@ export function AttributesTab({ attributes, onChanged }: { attributes: Attribute
   return (
     <Panel title="自定义字段" hint={<span className="max-sm:hidden">给用户加额外的资料，例如「来源」「等级」，可以在列表里显示和筛选</span>}
       action={<Button size="sm" onClick={() => setEditing("new")}><Plus className="size-4" />新增字段</Button>}>
-      {attributes.length === 0 ? <p className="py-16 text-center text-sm text-muted-foreground">还没有自定义字段</p> : (
+      {attributes.length === 0 ? <EmptyState title="还没有自定义字段">例如「来源」「等级」，加好后可以在用户列表里显示和筛选。</EmptyState> : (
         <ol className="divide-y divide-border">
           {attributes.map((a, i) => (
             <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">

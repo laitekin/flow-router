@@ -1,6 +1,9 @@
+import { Skeleton } from "@/components/ui/skeleton"
+import { LineChart, TriangleAlert } from "lucide-react"
+import { EmptyState } from "@/components/empty-state"
 import { lazy, Suspense, useMemo } from "react"
 import { Link } from "react-router-dom"
-import { LoadBoundary } from "@/components/load-boundary"
+import { LoadBoundary, RowsSkeleton } from "@/components/load-boundary"
 import { Button } from "@/components/ui/button"
 import { Panel } from "@/components/ui/panel"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -32,15 +35,15 @@ export function ChannelOverviewTab({ channel, refs, refsError }: { channel: Chan
             {points.length > 1 ? (
               <LoadBoundary><Suspense fallback={null}><BalanceArea data={points} gradientID="channel-balance" /></Suspense></LoadBoundary>
             ) : (
-              <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                {history.loading ? "加载中…" : history.error ? `加载失败：${history.error}` : "采集两次以上后显示走势"}
-              </p>
+              history.loading ? <Skeleton className="wait-in size-full" /> : (
+                <div className="flex h-full items-center justify-center">{history.error ? <EmptyState compact icon={TriangleAlert} title="走势没有读到">{history.error}</EmptyState> : <EmptyState compact icon={LineChart} title="还画不出走势">至少要采集到两次余额，默认 15 分钟采一次。</EmptyState>}</div>
+              )
             )}
           </div>
         </Panel>
         <Panel title="倍率变动">
           {changeItems.length === 0 ? (
-            <p className="px-5 py-20 text-center text-sm text-muted-foreground">{changes.loading ? "加载中…" : "这个渠道的倍率还没有变过"}</p>
+            changes.loading ? <RowsSkeleton /> : <EmptyState title="倍率还没有变过" />
           ) : (
             <ul className="divide-y divide-border">{changeItems.map((item) => <MultiplierChangeRow key={item.id} item={item} />)}</ul>
           )}
@@ -56,10 +59,8 @@ function GatewayRoutes({ refs, error }: { refs: ChannelRouteRef[] | null; error:
   return (
     <Panel title="引用它的网关路由" hint="用量为近 24 小时">
       {!refs || refs.length === 0 ? (
-        <div className="px-5 py-14 text-center text-sm text-muted-foreground">
-          <p>{refs ? "还没有网关组使用这个渠道" : error ? `加载失败：${error}` : "加载中…"}</p>
-          {refs ? <Button asChild variant="outline" size="sm" className="mt-4"><Link to="/gateway/groups?tab=routes">去网关组配置路由</Link></Button> : null}
-        </div>
+        refs ? <EmptyState title="还没有网关组使用这个渠道" action={<Button asChild variant="outline" size="sm"><Link to="/gateway/groups?tab=routes">去网关组配置路由</Link></Button>} />
+          : error ? <EmptyState icon={TriangleAlert} title="网关路由没有读到">{error}</EmptyState> : <RowsSkeleton rows={3} />
       ) : (
         <Table>
           <TableHeader>

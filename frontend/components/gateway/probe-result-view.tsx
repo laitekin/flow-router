@@ -146,7 +146,7 @@ function SampleBody({ run, s }: { run: ProbeRun; s: GatewayProbeSample }) {
                 <a href={src} target="_blank" rel="noreferrer noopener" title="新标签页打开原图" className="block" {...(src.startsWith("data:") ? { download: `image-${s.round}-${i + 1}.${ext(src)}` } : {})}>
                   {img}
                 </a>
-                {kb ? <figcaption className="text-[11px] text-muted-foreground tabular-nums">{kb}</figcaption> : null}
+                {kb ? <figcaption className="text-xs text-muted-foreground tabular-nums">{kb}</figcaption> : null}
               </figure>
             )
           })}

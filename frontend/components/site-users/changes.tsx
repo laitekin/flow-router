@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/empty-state"
 import { useEffect, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -34,7 +35,7 @@ export function ChangeList({ userID, groups, attributes }: { userID?: number; gr
 
   if (error) return <FormError>{error}</FormError>
   if (!list) return <Loading />
-  if (list.length === 0) return <p className="py-16 text-center text-sm text-muted-foreground">还没有从这里修改过</p>
+  if (list.length === 0) return <EmptyState title="还没有从这里修改过" />
   return (
     <>
       <ol className="divide-y divide-border">

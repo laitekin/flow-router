@@ -50,7 +50,7 @@ function TypeTag({ type }: { type: Channel["type"] }) {
   return (
     <span
       className={cn(
-        "inline-flex h-[18px] shrink-0 items-center rounded border px-1.5 text-[11px] font-medium",
+        "inline-flex h-[18px] shrink-0 items-center rounded border px-1.5 text-xs font-medium",
         type === "newapi" ? "border-border bg-muted text-muted-foreground" : "border-border bg-muted text-muted-foreground",
       )}
     >

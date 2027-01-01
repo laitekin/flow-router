@@ -172,7 +172,7 @@ export function SchedulerWorkbench({
               ["Failover", group?.failover_enabled === false ? "关闭" : "顺延备用"],
             ].map(([title, value], index) => (
               <div key={title} className="relative rounded-lg border border-border bg-card px-3 py-2.5">
-                <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                <p className="font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
                   {title}
                 </p>
                 <p className="mt-1 text-xs font-medium text-foreground">{value}</p>
@@ -231,7 +231,7 @@ export function SchedulerWorkbench({
                   从左到右：主 → 备1 → 备2。同一档内按权重分流；整档失败 / 冷却才顺延到下一档。
                 </p>
               </div>
-              <Badge variant="outline" className="text-[11px]">
+              <Badge variant="outline" className="text-xs">
                 {eligibleCount} 条可用
               </Badge>
             </div>
@@ -245,7 +245,7 @@ export function SchedulerWorkbench({
                       <RouteChainItem key={row.route.id ?? row.index} row={row} />
                     ))}
                     {rows.length > 1 ? (
-                      <p className="text-center text-[11px] text-muted-foreground">同倍率 · 按权重分流</p>
+                      <p className="text-center text-xs text-muted-foreground">同倍率 · 按权重分流</p>
                     ) : null}
                   </div>
                   {index < tiers.length - 1 ? (
@@ -277,14 +277,14 @@ export function SchedulerWorkbench({
                 顺序由有效倍率决定（同倍率按路由列表顺序）；分流占比是同一档内按权重的首选概率。
               </p>
             </div>
-            <Badge variant="outline" className="gap-1.5 text-[11px]">
+            <Badge variant="outline" className="gap-1.5 text-xs">
               <ShieldCheck className="size-3" /> 硬规则优先
             </Badge>
           </div>
         </CardHeader>
         <CardContent className="overflow-x-auto px-0 py-0">
           <table className="w-full min-w-[760px] text-left text-xs">
-            <thead className="bg-muted/25 text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+            <thead className="bg-muted/25 text-xs uppercase tracking-[0.06em] text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium sm:px-5">顺序</th>
                 <th className="px-3 py-3 font-medium">上游</th>
@@ -332,7 +332,7 @@ export function SchedulerWorkbench({
                       {row.route.concurrency || "—"}
                     </td>
                     <td className="px-3 py-3">
-                      <Badge variant="outline" className={`gap-1 text-[11px] ${meta.className}`}>
+                      <Badge variant="outline" className={`gap-1 text-xs ${meta.className}`}>
                         <StateIcon className={`size-3 ${meta.iconClassName}`} /> {meta.label}
                       </Badge>
                     </td>
@@ -369,7 +369,7 @@ export function SchedulerWorkbench({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm font-medium">智能评分层</p>
-                <Badge variant="secondary" className="text-[11px]">未接入</Badge>
+                <Badge variant="secondary" className="text-xs">未接入</Badge>
               </div>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
                 后续 AI 只可基于延迟、错误率、成本和负载调整候选权重，结果需经过上方硬规则过滤后才可生效。

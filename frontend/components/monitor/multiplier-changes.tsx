@@ -1,5 +1,7 @@
 "use client"
 
+import { RowsSkeleton } from "@/components/load-boundary"
+import { EmptyState } from "@/components/empty-state"
 import { useEffect, useMemo, useState } from "react"
 import { ArrowDownRight, ArrowUpRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -91,7 +93,7 @@ export function MultiplierChanges({ limit = 6 }: { limit?: number }) {
         }
       >
         {items.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-muted-foreground">{summary.loading ? "加载中…" : "暂无倍率变动记录"}</p>
+          summary.loading ? <RowsSkeleton rows={3} /> : <EmptyState compact title="倍率还没有变过">上游调整分组倍率后，会记在这里。</EmptyState>
         ) : (
           <ul className="divide-y divide-border">
             {items.slice(0, limit).map((item) => (

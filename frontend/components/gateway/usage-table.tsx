@@ -1,9 +1,11 @@
+import { EmptyRow, EmptyState } from "@/components/empty-state"
 import { Fragment, useEffect, useState, type ReactNode } from "react"
 import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
   ChevronRight,
+  Columns3,
   Copy,
   Download,
   Info,
@@ -43,7 +45,10 @@ import {
 } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { HiddenColumns, HideableHead, useColumnVisibility } from "@/components/ui/column-visibility"
+import { HideableHead, useColumnVisibility } from "@/components/ui/column-visibility"
+import {
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -373,26 +378,27 @@ type UsageColId =
 // v3：从 v2 的合并列恢复为独立列
 const USAGE_COLS_STORAGE_KEY = "gateway-usage-columns-v3"
 
+// 默认只留一眼要看的，正好放得下一屏，不用横着滚；其余在「显示列」里，点一行也都能看到
 const USAGE_COLUMNS: readonly ColumnDef<UsageColId>[] = [
   { id: "status", label: "状态" },
   { id: "model", label: "模型" },
-  { id: "reasoning", label: "推理强度" },
+  { id: "reasoning", label: "推理强度", hidden: true },
   { id: "tier", label: "服务档位", hidden: true },
   { id: "account", label: "账户" },
   { id: "cache", label: "缓存命中" },
   { id: "token", label: "Token" },
   { id: "thinking", label: "推理 Token", hidden: true },
   { id: "cost", label: "费用" },
-  { id: "price", label: "单价 / 1M" },
-  { id: "upstream", label: "上游扣费" },
+  { id: "price", label: "单价 / 1M", hidden: true },
+  { id: "upstream", label: "上游扣费", hidden: true },
   { id: "latency", label: "延迟" },
   { id: "time", label: "时间" },
   { id: "key", label: "API 密钥" },
-  { id: "group", label: "分组" },
-  { id: "endpoint", label: "端点" },
-  { id: "type", label: "类型" },
-  { id: "billing", label: "计费模式" },
-  { id: "ip", label: "IP" },
+  { id: "group", label: "分组", hidden: true },
+  { id: "endpoint", label: "端点", hidden: true },
+  { id: "type", label: "类型", hidden: true },
+  { id: "billing", label: "计费模式", hidden: true },
+  { id: "ip", label: "IP", hidden: true },
   { id: "userAgent", label: "User-Agent", hidden: true },
 ]
 
@@ -675,7 +681,7 @@ function AttemptBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
+        "inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium tabular-nums",
         kind === "failover"
           ? "bg-foreground/8 text-foreground"
           : kind === "retry"
@@ -716,20 +722,20 @@ function StatusCell({
           title={`${reqID}\n点击复制`}
           onClick={() => void copyText("Request ID", reqID)}
         >
-          <span className="shrink-0 text-[11px] text-muted-foreground">ID</span>
+          <span className="shrink-0 text-xs text-muted-foreground">ID</span>
           <CellText
             text={shortRequestID(reqID)}
-            className="font-mono text-[11px] text-muted-foreground group-hover/rid:text-foreground"
+            className="font-mono text-xs text-muted-foreground group-hover/rid:text-foreground"
           />
         </button>
       ) : null}
       {!u.success && u.error_type && u.error_type !== "client" ? (
-        <div className="text-[11px] text-muted-foreground">
+        <div className="text-xs text-muted-foreground">
           {errorTypeLabel(u.error_type)}
         </div>
       ) : null}
       {u.cooldown_until ? (
-        <div className="text-[11px] text-amber-700 dark:text-amber-400">
+        <div className="text-xs text-amber-700 dark:text-amber-400">
           冷却至 {fullDateTime(u.cooldown_until)}
         </div>
       ) : null}
@@ -750,7 +756,7 @@ function ChainTimeline({
     <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3">
       <div className="min-w-0 text-xs font-medium text-foreground">
         同请求链路 · {rows.length} 次尝试
-        <span className="ml-2 break-all font-mono text-[11px] font-normal text-muted-foreground">
+        <span className="ml-2 break-all font-mono text-xs font-normal text-muted-foreground">
           {rows[0]?.request_id}
         </span>
       </div>
@@ -909,13 +915,13 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
       ) : null}
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">
             Request ID（同请求关联键）
           </div>
           <div className="font-mono break-all">{u.request_id || "—"}</div>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">
             尝试
           </div>
           <div>
@@ -925,11 +931,11 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
           </div>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Upstream URL</div>
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">Upstream URL</div>
           <div className="font-mono break-all">{u.upstream_url || "—"}</div>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Route / Channel</div>
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">Route / Channel</div>
           <div className="break-all">
             route #{u.route_id}
             {" · "}
@@ -938,7 +944,7 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
           </div>
         </div>
         <div>
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">协议</div>
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">协议</div>
           <div>
             {u.inbound_protocol || "—"} → {u.upstream_protocol || "—"}
             {u.protocol_converted ? "（已转换）" : ""}
@@ -948,10 +954,10 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
       {u.error_detail ? (
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Detail</div>
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">Detail</div>
             <button
               type="button"
-              className="text-[11px] text-muted-foreground hover:text-foreground"
+              className="text-xs text-muted-foreground hover:text-foreground"
               onClick={() => void copyText("Detail", u.error_detail || "")}
             >
               复制
@@ -965,12 +971,12 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
       {bodyPretty ? (
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">
               Upstream Response Body
             </div>
             <button
               type="button"
-              className="text-[11px] text-muted-foreground hover:text-foreground"
+              className="text-xs text-muted-foreground hover:text-foreground"
               onClick={() => void copyText("Body", bodyPretty)}
             >
               复制
@@ -983,13 +989,13 @@ function ErrorDetailPanel({ u: row }: { u: GatewayUsageLog }) {
       ) : null}
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+          <div className="text-xs uppercase tracking-wide text-muted-foreground">
             Upstream Response Headers（完整）
           </div>
           {headersPretty ? (
             <button
               type="button"
-              className="text-[11px] text-muted-foreground hover:text-foreground"
+              className="text-xs text-muted-foreground hover:text-foreground"
               onClick={() => void copyText("Headers", headersPretty)}
             >
               复制
@@ -1144,7 +1150,7 @@ function TokenCell({ u }: { u: GatewayUsageLog }) {
               <span className="font-medium tabular-nums text-amber-600 dark:text-amber-400" title="缓存写入">
                 写 {formatTokens(u.cache_creation_tokens)}
                 {cacheLifetimes(u).map(([ttl]) => (
-                  <span key={ttl} className="ml-1 rounded bg-orange-100 px-1 text-[11px] text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400">
+                  <span key={ttl} className="ml-1 rounded bg-orange-100 px-1 text-xs text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400">
                     {ttl}
                   </span>
                 ))}
@@ -1347,7 +1353,7 @@ function EndpointCell({ u }: { u: GatewayUsageLog }) {
       </div>
       {u.protocol_converted ? (
         <span
-          className="inline-flex rounded bg-muted px-1.5 py-px text-[11px] font-medium text-foreground/80"
+          className="inline-flex rounded bg-muted px-1.5 py-px text-xs font-medium text-foreground/80"
           title={`${u.inbound_protocol || "?"} → ${u.upstream_protocol || "?"}`}
         >
           协议转换
@@ -1403,10 +1409,13 @@ function UsageDetailSheet({
   u,
   chain,
   onOpenChange,
+  onMove,
 }: {
   u: GatewayUsageLog | null
   chain?: GatewayUsageLog[]
   onOpenChange: (open: boolean) => void
+  /** ↑ ↓ 换一条 */
+  onMove: (step: 1 | -1) => void
 }) {
   const [errorOpen, setErrorOpen] = useState<Record<number, boolean>>({})
   const [rawOpen, setRawOpen] = useState(false)
@@ -1420,7 +1429,15 @@ function UsageDetailSheet({
   const raw = JSON.stringify(u, null, 2)
   return (
     <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-2xl">
+      <SheetContent
+        side="right"
+        className="w-full gap-0 overflow-y-auto data-[state=closed]:duration-200 data-[state=open]:duration-[250ms] sm:max-w-2xl"
+        onKeyDown={(e) => {
+          if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || (e.target as HTMLElement).closest("input, textarea, pre")) return
+          e.preventDefault()
+          onMove(e.key === "ArrowDown" ? 1 : -1)
+        }}
+      >
         <SheetHeader className="border-b">
           <SheetTitle className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-base">{u.requested_model || "—"}</span>
@@ -1567,7 +1584,7 @@ function UsageDetailSheet({
 
 export function GatewayUsageTable({
   items,
-  emptyText = "暂无使用记录",
+  emptyText = "这段时间没有使用记录",
   onCleaned,
 }: {
   items: GatewayUsageLog[]
@@ -1641,9 +1658,17 @@ export function GatewayUsageTable({
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            悬停小感叹号看 Token 和费用明细，点一行看全部字段
+            点一行看全部字段，打开后用 ↑ ↓ 换一条
           </p>
           <div className="flex items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="outline" className="h-8 gap-1.5"><Columns3 className="size-3.5" />显示列</Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-[70vh] w-44 overflow-y-auto">
+                {USAGE_COLUMNS.map((c) => <DropdownMenuCheckboxItem key={c.id} checked={columns.visible[c.id]} onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => (on ? columns.show(c.id) : columns.hide(c.id))}>{c.label}</DropdownMenuCheckboxItem>)}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={columns.reset}>恢复默认</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5" disabled={items.length === 0} onClick={exportCSV}>
               <Download className="size-3.5" />
               导出本页
@@ -1661,8 +1686,6 @@ export function GatewayUsageTable({
           </div>
         </div>
 
-        <HiddenColumns columns={USAGE_COLUMNS} state={columns} />
-
         <UsageCleanupDialog open={cleanupOpen} onOpenChange={setCleanupOpen} onCleaned={onCleaned} />
 
         <UsageDetailSheet
@@ -1670,6 +1693,10 @@ export function GatewayUsageTable({
           chain={detailRow?.request_id ? chainByReq.get(detailRow.request_id.trim()) : undefined}
           onOpenChange={(open) => {
             if (!open) setDetailRow(null)
+          }}
+          onMove={(step) => {
+            const next = mainRows[mainRows.findIndex((r) => r.id === detailRow?.id) + step]
+            if (next) setDetailRow(next)
           }}
         />
 
@@ -1909,11 +1936,7 @@ export function GatewayUsageTable({
                 )
               })}
               {mainRows.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={colSpan} className="h-24 text-center text-muted-foreground">
-                    {emptyText}
-                  </TableCell>
-                </TableRow>
+                <EmptyRow colSpan={colSpan}><EmptyState title={emptyText}>换个时间范围或筛选条件试试。</EmptyState></EmptyRow>
               )}
             </TableBody>
           </Table>

@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/empty-state"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { LoadingPanel } from "@/components/load-boundary"
@@ -46,8 +47,8 @@ export function HistoryTab({ onReverted }: { onReverted: () => void }) {
   }
 
   if (error) return <p role="alert" className="py-12 text-center text-sm text-danger">{error}</p>
-  if (!changes) return <LoadingPanel />
-  if (changes.length === 0) return <Panel className="py-16 text-center text-sm text-muted-foreground">还没有修改过</Panel>
+  if (!changes) return <LoadingPanel shape="table" />
+  if (changes.length === 0) return <Panel><EmptyState title="还没有修改过">在这里改过的价格和倍率都会留下记录，可以撤回。</EmptyState></Panel>
   return (
     <Panel>
       <ol className="divide-y divide-border">

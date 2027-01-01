@@ -245,7 +245,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done?: b
       <div className="flex items-center gap-2">
         <span
           className={cn(
-            "flex size-5 items-center justify-center rounded-full border text-[11px] font-medium tabular-nums",
+            "flex size-5 items-center justify-center rounded-full border text-xs font-medium tabular-nums",
             done
               ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
               : "border-border bg-card text-muted-foreground",
@@ -481,7 +481,7 @@ function SingleImport({ active, onDone }: { active: boolean; onDone: () => void 
               <span className="font-medium">{label}</span>
               <span
                 className={cn(
-                  "text-[11px]",
+                  "text-xs",
                   key === "browser" ? SOFT.emerald.text : key === "password" && site?.turnstile_enabled ? SOFT.amber.text : "text-muted-foreground",
                 )}
               >
@@ -668,7 +668,7 @@ function BrowserImportPanel({
               <code className="mx-0.5 rounded bg-muted px-1">allow pasting</code>）
             </p>
             <div className="relative">
-              <pre className="max-h-24 max-w-full overflow-auto rounded-md border border-border bg-muted/50 p-2 pr-24 font-mono text-[11px] leading-snug whitespace-pre-wrap break-all text-muted-foreground">
+              <pre className="max-h-24 max-w-full overflow-auto rounded-md border border-border bg-muted/50 p-2 pr-24 font-mono text-xs leading-snug whitespace-pre-wrap break-all text-muted-foreground">
                 {BROWSER_IMPORT_SNIPPET}
               </pre>
               <Button type="button" size="sm" variant="secondary" className="absolute top-1.5 right-1.5 h-7 gap-1 text-xs" onClick={() => void copySnippet()}>
@@ -897,11 +897,11 @@ function BatchImport({ active }: { active: boolean }) {
                 <li key={r.key} className="flex items-center gap-2 px-3 py-2 text-xs">
                   <span className="w-14 shrink-0">
                     {r.type ? (
-                      <span className={cn("rounded border px-1 py-0.5 text-[11px] font-medium", r.type === "newapi" ? SOFT.violet.badge : SOFT.blue.badge)}>
+                      <span className={cn("rounded border px-1 py-0.5 text-xs font-medium", r.type === "newapi" ? SOFT.violet.badge : SOFT.blue.badge)}>
                         {TYPE_LABEL[r.type]}
                       </span>
                     ) : (
-                      <span className="text-[11px] text-muted-foreground">待识别</span>
+                      <span className="text-xs text-muted-foreground">待识别</span>
                     )}
                   </span>
                   <div className="min-w-0 flex-1">

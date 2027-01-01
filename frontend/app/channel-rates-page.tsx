@@ -1,3 +1,5 @@
+import { LoadingPanel } from "@/components/load-boundary"
+import { ErrorState } from "@/components/empty-state"
 import { useNavigate } from "react-router-dom"
 import { ChannelGroupsDialog } from "@/components/monitor/channel-groups-dialog"
 import { useChannels } from "@/lib/queries"
@@ -8,7 +10,7 @@ export default function ChannelRatesPage() {
   const navigate = useNavigate()
   const channels = useChannels()
   if (!channels.data) {
-    return <p className="py-20 text-center text-sm text-muted-foreground">{channels.error ? `渠道加载失败：${channels.error}` : "加载中…"}</p>
+    return channels.error ? <ErrorState title="渠道没有读到" error={channels.error} onRetry={channels.refetch} /> : <LoadingPanel shape="table" label="渠道加载中…" />
   }
   return (
     <ChannelGroupsDialog

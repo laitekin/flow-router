@@ -125,7 +125,7 @@ export function GroupsSidebar({
                   {selected && groupLoading ? (
                     <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
                   ) : g.status !== "active" ? (
-                    <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-[11px]">
+                    <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-xs">
                       禁用
                     </Badge>
                   ) : null}

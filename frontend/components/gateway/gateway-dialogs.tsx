@@ -157,7 +157,7 @@ export function RoutePauseErrorDialog({
                   </Button>
                 ) : null}
               </div>
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/30 p-3 font-mono text-[12px] leading-5 text-red-700 dark:text-red-300">
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/30 p-3 font-mono text-xs leading-5 text-red-700 dark:text-red-300">
                 {pauseErrorRoute.temp_unschedulable_reason?.trim() ||
                   "（无错误详情；若此前已自动清空，请看「使用记录」失败行）"}
               </pre>

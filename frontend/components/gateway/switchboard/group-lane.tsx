@@ -25,6 +25,8 @@ interface GroupLaneProps {
   settingsOpen: boolean
   dragging: boolean
   dragged: string | null
+  /** 刚放进来的那条，落位时缩一下 */
+  landed: string | null
   overIndex: number | null
   picking: boolean
   onSelect: (line: string | null) => void
@@ -54,7 +56,7 @@ export function GroupLane(props: GroupLaneProps) {
     <section
       aria-label={group.name}
       data-group={group.id}
-      className={cn("@container rounded-xl border bg-card transition-opacity", props.dim && "opacity-45", overIndex !== null && "border-foreground")}
+      className={cn("@container rounded-xl border bg-card transition-[opacity,border-color,box-shadow] duration-200", props.dim && "opacity-45", dragging && !props.dim && "border-ring/70", overIndex !== null && "border-foreground shadow-md")}
     >
       <div className="flex flex-col @xl:flex-row">
       <div className="flex w-full shrink-0 flex-col gap-0.5 px-4 pt-3 pb-1 @xl:w-48 @xl:pb-3">
@@ -98,7 +100,7 @@ export function GroupLane(props: GroupLaneProps) {
               }}
               onDrop={(e) => { if (dragging) { e.preventDefault(); props.onDrop(overIndex ?? i) } }}
             >
-              <div aria-hidden className={cn("mx-1 shrink-0 rounded-lg transition-[width]", gap ? "w-9 bg-foreground" : "w-1")} />
+              <div aria-hidden className={cn("mx-1 shrink-0 rounded-lg transition-[width,background-color] duration-150", gap ? "w-9 bg-foreground" : dragging && !props.dim ? "w-1.5 bg-foreground/15" : "w-1")} />
               <button
                 type="button"
                 draggable
@@ -108,11 +110,12 @@ export function GroupLane(props: GroupLaneProps) {
                 onDragEnd={props.onDragEnd}
                 onClick={() => props.onSelect(chosen ? null : route.line)}
                 className={cn(
-                  "flex min-w-0 flex-1 cursor-grab flex-col gap-1 rounded-[10px] border px-2.5 py-2 text-left transition-opacity active:cursor-grabbing",
+                  "flex min-w-0 flex-1 cursor-grab flex-col gap-1 rounded-[10px] border px-2.5 py-2 text-left transition-[opacity,border-color,box-shadow,translate,scale] duration-150 hover:-translate-y-px hover:shadow-md active:scale-[1.02] active:cursor-grabbing active:shadow-lg",
                   i === 0 && "bg-muted/50",
                   (chosen || spot === line.pool) && "border-foreground",
                   spot && spot !== line.pool && "opacity-35",
-                  props.dragged === route.line && "opacity-35",
+                  props.dragged === route.line && "scale-[0.97] border-dashed opacity-35 shadow-none",
+                  props.landed === route.line && "animate-in zoom-in-[1.04] duration-[250ms]",
                 )}
               >
                 <span className="flex items-center justify-between gap-1.5">

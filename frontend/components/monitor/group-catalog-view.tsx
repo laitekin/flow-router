@@ -25,7 +25,7 @@ const PLATFORM_COLOR: Record<string, SoftColor> = {
 function PlatformTag({ platform }: { platform: string }) {
   const color = PLATFORM_COLOR[platform.toLowerCase()] ?? "slate"
   return (
-    <span className={cn("inline-flex h-[18px] items-center rounded border px-1.5 text-[11px] font-medium", SOFT[color].badge)}>
+    <span className={cn("inline-flex h-[18px] items-center rounded border px-1.5 text-xs font-medium", SOFT[color].badge)}>
       {platform}
     </span>
   )
@@ -77,7 +77,7 @@ function RatioText({ ratio, min, max, className }: { ratio: number; min: number;
       )}
       title="分组倍率：实际价 = 模型基础价 × 分组倍率"
     >
-      {cheapest ? <span className="font-sans text-[11px] font-normal opacity-80">最低</span> : null}
+      {cheapest ? <span className="font-sans text-xs font-normal opacity-80">最低</span> : null}
       {formatRatio(ratio)}
     </span>
   )
@@ -155,7 +155,7 @@ export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[2
                   <li key={`${group.name}-${model.name}`} className="flex items-center gap-2 px-3 py-2 text-xs">
                     <span
                       className={cn(
-                        "w-9 shrink-0 text-center text-[11px] tabular-nums",
+                        "w-9 shrink-0 text-center text-xs tabular-nums",
                         i === 0 ? cn("font-medium", SOFT.emerald.text) : "text-muted-foreground",
                       )}
                     >
@@ -196,7 +196,7 @@ export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[2
                         <span className="truncate text-[13px] font-medium text-foreground">{g.name}</span>
                         {g.platform ? <PlatformTag platform={g.platform} /> : null}
                         {g.subscription_type === "subscription" ? (
-                          <span className={cn("inline-flex h-[18px] items-center rounded border px-1.5 text-[11px] font-medium", SOFT.violet.badge)}>订阅</span>
+                          <span className={cn("inline-flex h-[18px] items-center rounded border px-1.5 text-xs font-medium", SOFT.violet.badge)}>订阅</span>
                         ) : null}
                       </div>
                       {g.description ? (
@@ -231,7 +231,7 @@ export function GroupCatalogView({ groups, className, maxHeightClass = "max-h-[2
                                 <TooltipTrigger asChild>
                                   <span className="inline-flex h-6 max-w-full cursor-default items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs text-foreground/85">
                                     <span className="truncate font-mono">{m.name}</span>
-                                    {price ? <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">{price.replace(" /1M", "")}</span> : null}
+                                    {price ? <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{price.replace(" /1M", "")}</span> : null}
                                   </span>
                                 </TooltipTrigger>
                                 <TooltipContent side="top" className="text-xs">

@@ -1,5 +1,7 @@
 "use client"
 
+import { RowsSkeleton } from "@/components/load-boundary"
+import { EmptyState } from "@/components/empty-state"
 import { Fragment, useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
@@ -69,6 +71,8 @@ const eventMeta: Record<NotificationEvent, { icon: LucideIcon; cls: string }> = 
   subscription_monthly_remaining_low: { icon: AlertTriangle, cls: "text-warning" },
   subscription_expiring: { icon: Clock3, cls: "text-warning" },
   cache_write: { icon: AlertTriangle, cls: "text-warning" },
+  line_degraded: { icon: AlertTriangle, cls: "text-danger" },
+  line_recovered: { icon: RefreshCw, cls: "text-brand" },
 }
 
 const FEED_PREVIEW_SIZE = 6
@@ -135,7 +139,7 @@ export function AlertFeed({ full = false }: { full?: boolean }) {
   return (
     <>
       <Card className="gap-0 overflow-hidden py-0">
-        <CardHeader className="flex h-13 shrink-0 items-center justify-between border-b border-border px-5 py-0 [.border-b]:pb-0">
+        <CardHeader className="flex h-13 shrink-0 items-center justify-between px-5 py-0">
           <CardTitle className="text-sm font-semibold">{"告警动态"}</CardTitle>
           <div className="flex items-center gap-3 ">
             <span className="text-xs text-muted-foreground">
@@ -156,9 +160,9 @@ export function AlertFeed({ full = false }: { full?: boolean }) {
         </CardHeader>
         <CardContent className="min-h-0 flex-1 px-0">
           {preview.loading ? (
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{"加载中…"}</p>
+            <RowsSkeleton rows={3} />
           ) : items.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{"暂无告警记录"}</p>
+            <EmptyState compact title="还没有发过提醒">余额不足、登录失败、线路变差时会通知你，并记在这里。</EmptyState>
           ) : (
             <div className="min-h-0">
               <ul className="divide-y divide-border">
@@ -333,7 +337,7 @@ export function UpstreamAnnouncements({ full = false }: { full?: boolean }) {
   return (
     <>
       <Card className="gap-0 overflow-hidden py-0">
-        <CardHeader className="flex h-13 shrink-0 items-center justify-between border-b border-border px-5 py-0 [.border-b]:pb-0">
+        <CardHeader className="flex h-13 shrink-0 items-center justify-between px-5 py-0">
           <CardTitle className="text-sm font-semibold">{"上游公告"}</CardTitle>
           <div className="flex items-center gap-3 ">
             <span className="text-xs text-muted-foreground">
@@ -354,9 +358,9 @@ export function UpstreamAnnouncements({ full = false }: { full?: boolean }) {
         </CardHeader>
         <CardContent className="min-h-0 flex-1 px-0">
           {preview.loading ? (
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{"加载中…"}</p>
+            <RowsSkeleton rows={3} />
           ) : items.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{"暂无上游公告"}</p>
+            <EmptyState compact title="上游还没有公告">渠道发布新公告后会自动收到这里。</EmptyState>
           ) : (
             <div className="min-h-0">
               <ul className="divide-y divide-border">
@@ -375,7 +379,7 @@ export function UpstreamAnnouncements({ full = false }: { full?: boolean }) {
                           <div className="flex min-w-0 flex-1 items-start gap-2">
                             <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{title}</span>
                             {item.type ? (
-                              <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[11px]">
+                              <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-xs">
                                 {item.type}
                               </Badge>
                             ) : null}
@@ -462,7 +466,7 @@ export function UpstreamAnnouncements({ full = false }: { full?: boolean }) {
                             {announcementTitle(item)}
                           </span>
                           {item.type ? (
-                            <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[11px]">
+                            <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-xs">
                               {item.type}
                             </Badge>
                           ) : null}

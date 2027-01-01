@@ -1,3 +1,5 @@
+import { CircleCheck } from "lucide-react"
+import { EmptyState, ErrorState } from "@/components/empty-state"
 import { useEffect, useRef, useState, type DragEvent } from "react"
 import { useBlocker } from "react-router-dom"
 import { toast } from "sonner"
@@ -31,6 +33,7 @@ export function SwitchboardPage() {
   const [picked, setPicked] = useState<string | null>(null)
   const [focus, setFocus] = useState<Focus | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  const [landed, setLanded] = useState<{ group: number; line: string } | null>(null)
   const [over, setOver] = useState<Over | null>(null)
 
   const panels = useRef<HTMLElement>(null)
@@ -58,10 +61,7 @@ export function SwitchboardPage() {
 
   if (!board) {
     return s.error ? (
-      <div className="space-y-3 rounded-xl border bg-card p-8 text-center text-sm">
-        <p>接线台加载失败：{s.error}</p>
-        <Button variant="outline" onClick={() => void s.load()}>重试</Button>
-      </div>
+      <ErrorState title="接线台没有读到" error={s.error} onRetry={() => void s.load()} />
     ) : <LoadingPanel />
   }
 
@@ -84,6 +84,7 @@ export function SwitchboardPage() {
 
   const endDrag = () => { setDrag(null); setOver(null) }
   const startDrag = (event: DragEvent, next: Drag) => {
+    setLanded(null)
     event.dataTransfer.effectAllowed = "copyMove"
     event.dataTransfer.setData("text/plain", next.line)
     setPicked(null)
@@ -105,6 +106,7 @@ export function SwitchboardPage() {
     }
     const route: BoardRoute = { line: key, protocol: bestProto(g, line, "auto", board.facts) }
     s.update(g, { routes: place(routes, route, index) })
+    setLanded({ group: g.id, line: key })
     if (!inside && unlike(line, g)) toast.warning(`${lineLabel(line)} 看名字和「${g.name}」不是一类，应用前先看检查结果`)
   }
   const removeFrom = (g: BoardGroup, key: string) => s.update(g, { routes: stateOf(g, draft).routes.filter((r) => r.line !== key) })
@@ -219,6 +221,7 @@ export function SwitchboardPage() {
               settingsOpen={focus?.group === group.id && !focus.line}
               dragging={!!drag}
               dragged={drag?.from === group.id ? drag.line : null}
+              landed={landed?.group === group.id ? landed.line : null}
               overIndex={over && over !== "tray" && over.group === group.id ? over.index : null}
               picking={!!picked && !state.routes.some((r) => r.line === picked)}
               onSelect={(line) => openFocus(line ? { group: group.id, line } : null)}
@@ -231,9 +234,7 @@ export function SwitchboardPage() {
             />
           ))}
           {shown.length === 0 ? (
-            <p className="rounded-xl border bg-card px-4 py-12 text-center text-sm text-muted-foreground">
-              {onlyBad ? "没有发现问题" : "这一类近 24 小时没有请求"}
-            </p>
+            <div className="rounded-xl border bg-card"><EmptyState compact icon={onlyBad ? CircleCheck : undefined} title={onlyBad ? "没有发现问题" : "这一类近 24 小时没有请求"} /></div>
           ) : null}
         </div>
 

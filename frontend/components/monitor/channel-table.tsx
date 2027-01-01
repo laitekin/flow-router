@@ -1,5 +1,5 @@
 import { Fragment } from "react"
-import { Link } from "react-router-dom"
+import { DETAIL_TRIGGER } from "@/components/split-detail"
 import { ArrowUpRight, RefreshCw } from "lucide-react"
 import { Amount } from "@/components/ui/amount"
 import { Button } from "@/components/ui/button"
@@ -19,10 +19,13 @@ export interface ChannelListProps {
   /** 近 7 天请求数 */
   requests: Record<number, number>
   actions: ChannelActions
+  /** 详情正开着的那个 */
+  peeking: number | null
+  onPeek: (id: number) => void
 }
 
 export function ChannelTable({
-  channels, alerts, refs, requests, actions, selected, onSelectedChange,
+  channels, alerts, refs, requests, actions, selected, onSelectedChange, peeking, onPeek,
 }: ChannelListProps & { selected: Set<number>; onSelectedChange: (next: Set<number>) => void }) {
   const checked = channels.filter((channel) => selected.has(channel.id)).length
 
@@ -65,7 +68,8 @@ export function ChannelTable({
           const showSync = !!sync && (sync.running || sync.latest != null)
           return (
             <Fragment key={channel.id}>
-              <TableRow data-state={selected.has(channel.id) ? "selected" : undefined} className={cn("group h-16", showSync && "border-b-0")}>
+              <TableRow data-state={selected.has(channel.id) ? "selected" : undefined} className={cn("group h-16 cursor-pointer", showSync && "border-b-0", peeking === channel.id && "bg-muted hover:bg-muted")}
+                onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a, input, [role=checkbox], [role=menuitem], [role=dialog]") && !window.getSelection()?.toString()) onPeek(channel.id) }}>
                 <TableCell className="pl-5">
                   <Checkbox
                     aria-label={`选择 ${channel.name}`}
@@ -78,9 +82,9 @@ export function ChannelTable({
                   <ChannelAvatar channel={channel} />
                   <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <Link to={`/channels/${channel.id}`} className="truncate font-semibold outline-none hover:text-brand focus-visible:underline">
+                    <button type="button" {...DETAIL_TRIGGER} aria-expanded={peeking === channel.id} onClick={() => onPeek(channel.id)} className="cursor-pointer truncate rounded font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       {channel.name}
-                    </Link>
+                    </button>
                     <a
                       href={channel.site_url}
                       target="_blank"

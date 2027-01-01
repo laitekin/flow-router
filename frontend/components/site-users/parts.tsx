@@ -1,3 +1,4 @@
+import { RowsSkeleton } from "@/components/load-boundary"
 import { useEffect, useState, type ReactNode } from "react"
 import { Loader2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -6,7 +7,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { errorText } from "@/components/sub2api/shared"
+import { useBusy } from "@/lib/activity"
 import { apiFetch } from "@/lib/api"
+import { recall, remember } from "@/lib/query-cache"
 import { cn } from "@/lib/utils"
 import type { SiteUser } from "./types"
 
@@ -17,18 +20,22 @@ export const api = {
   post: post("POST"), put: post("PUT"), delete: post("DELETE"),
 }
 
-/** 打开时读一次；reload 重新读 */
-export function useLoad<T>(path: string) {
-  const [data, setData] = useState<T | null>(null)
-  const [loaded, setLoaded] = useState(false)
+/** 打开时读一次；reload 重新读。remembered 的先给上次的内容，只用在纯展示的地方。 */
+export function useLoad<T>(path: string, { remembered = false } = {}) {
+  const [data, setData] = useState<T | null>(() => (remembered ? recall<T>(path) ?? null : null))
+  const [loaded, setLoaded] = useState(() => data !== null)
+  const [settled, setSettled] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
   useEffect(() => {
     const abort = new AbortController()
     setError(null)
-    api.get<T>(path, abort.signal).then((d) => { if (!abort.signal.aborted) { setData(d); setLoaded(true) } }).catch((e) => !abort.signal.aborted && setError(errorText(e)))
+    api.get<T>(path, abort.signal).then((d) => { if (remembered) remember(path, d); if (!abort.signal.aborted) { setData(d); setLoaded(true) } })
+      .catch((e) => !abort.signal.aborted && setError(errorText(e)))
+      .finally(() => !abort.signal.aborted && setSettled(path))
     return () => abort.abort()
-  }, [path, version])
+  }, [path, version, remembered])
+  useBusy(settled !== path)
   return { data, setData, loaded, error, reload: () => setVersion((v) => v + 1) }
 }
 
@@ -109,7 +116,7 @@ export function StatusBadge({ user }: { user: Pick<SiteUser, "status"> }) {
 }
 
 export function Loading() {
-  return <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="加载中" /></div>
+  return <RowsSkeleton />
 }
 
 /** 提交一次：防连点，出错时留在原处 */

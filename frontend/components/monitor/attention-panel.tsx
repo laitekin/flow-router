@@ -1,3 +1,5 @@
+import { RowsSkeleton } from "@/components/load-boundary"
+import { EmptyState } from "@/components/empty-state"
 import { Link } from "react-router-dom"
 import { CircleCheck } from "lucide-react"
 import { Amount } from "@/components/ui/amount"
@@ -28,9 +30,7 @@ export function AttentionPanel() {
       ) : undefined}
     >
       {list.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 px-5 py-14 text-center text-sm text-muted-foreground">
-          {channels.data ? <><CircleCheck className="size-5 text-success" strokeWidth={1.75} />所有渠道余额充足、登录正常</> : "加载中…"}
-        </div>
+        channels.data ? <EmptyState compact icon={CircleCheck} title="没有要处理的">所有渠道余额充足、登录正常。</EmptyState> : <RowsSkeleton rows={3} />
       ) : (
         <ul className="divide-y divide-border">
           {list.slice(0, LIMIT).map((channel) => {

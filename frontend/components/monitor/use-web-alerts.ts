@@ -18,7 +18,7 @@ interface Popup {
 }
 
 const SUMMARY_ID = "web-alerts:rest"
-/** 右上角也是各页面放操作按钮的地方，不能一直占着；切到别的标签页时不计时。 */
+/** 放右下角：右上角是各页面自己的按钮，会被盖住。也不一直占着；切到别的标签页时不计时。 */
 const DURATION_MS = 15_000
 
 function readSeen(): SeenAlerts {
@@ -42,7 +42,7 @@ function popupsOf(pending: WebAlert[]): Popup[] {
 }
 
 /**
- * 余额不足、登录失败、有大缓存写要补、线路变差时在右上角弹窗。手动关掉或点了按钮算看过，不再重复；
+ * 余额不足、登录失败、有大缓存写要补、线路变差时在右下角弹窗。手动关掉或点了按钮算看过，不再重复；
  * 自己收起的下次打开网页还会提醒。数据没加载完时传 undefined。
  */
 export function useWebAlerts(channels: Channel[] | undefined, statuses: BalanceAlertStatus[] | undefined, cacheWrites: CacheWriteSummary | null, lines: Incident[] | null) {
@@ -85,6 +85,7 @@ export function useWebAlerts(channels: Channel[] | undefined, statuses: BalanceA
         description: popup.detail,
         duration: DURATION_MS,
         className: "web-alert",
+        position: "bottom-right",
         onDismiss: close,
         onAutoClose: () => {
           expired.current = markSeen(popup.covers, expired.current, Date.now())

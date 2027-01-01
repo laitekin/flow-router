@@ -1,3 +1,5 @@
+import { RowsSkeleton } from "@/components/load-boundary"
+import { EmptyRow, EmptyState } from "@/components/empty-state"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Loader2, Pencil, Plus, RefreshCw, Search, Trash2, Wallet } from "lucide-react"
@@ -351,17 +353,9 @@ export function GatewayProvidersPanel({
               </TableHeader>
               <TableBody>
                 {loading && items.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={10} className="h-24 text-center text-muted-foreground">
-                      <Loader2 className="mx-auto size-4 animate-spin" />
-                    </TableCell>
-                  </TableRow>
+                  <TableRow className="hover:bg-transparent"><TableCell colSpan={10} className="p-0"><RowsSkeleton /></TableCell></TableRow>
                 ) : items.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={10} className="h-24 text-center text-muted-foreground">
-                      暂无直连渠道，点击右上角「新建」添加
-                    </TableCell>
-                  </TableRow>
+                  <EmptyRow colSpan={10}><EmptyState title="还没有直连渠道">点「新建」，填上地址和密钥就能用。</EmptyState></EmptyRow>
                 ) : (
                   items.map((p) => (
                     <TableRow key={p.id}>

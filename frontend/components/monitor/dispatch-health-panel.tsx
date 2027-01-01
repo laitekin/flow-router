@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import * as echarts from "echarts/core"
 import { SankeyChart } from "echarts/charts"
 import { TooltipComponent } from "echarts/components"
@@ -20,12 +20,14 @@ import {
   DISPATCH_RANGE_OPTIONS,
   dispatchRangeMinutes,
   dispatchRoutePath,
-  dispatchUsagePath,
   flowShare,
   formatPercent,
   routeColorIndex,
 } from "@/components/monitor/dispatch-health-utils"
 import { cn } from "@/lib/utils"
+import { Fresh } from "@/components/load-boundary"
+import { SplitDetail } from "@/components/split-detail"
+import { OutcomeRequests } from "./outcome-requests"
 
 echarts.use([SankeyChart, TooltipComponent, LabelLayout, CanvasRenderer])
 
@@ -35,7 +37,7 @@ echarts.use([SankeyChart, TooltipComponent, LabelLayout, CanvasRenderer])
  * 顺延本来就是一条链上的流动，用桑基画比任何汇总表都直白——线有多粗就是有多少
  * 请求真的走了这条路。默认按网关分流，点 tag 直接换网关；下钻后按「第几跳打在
  * 哪条路由上」逐层铺开。图上每类节点都是一个动作：路由 → 跳到路由配置，
- * 结局 → 跳到使用记录并带上对应筛选。
+ * 结局 → 在旁边列出这些请求，需要更多再去使用记录。
  *
  * 下钻某个网关后，上方会出现按顺延次数分的高亮按钮：点一下不重新请求数据、也不
  * 重新铺一张图，只把「顺延了这么多次的链，从入口到结局的完整路径」调亮、其余调暗
@@ -78,10 +80,12 @@ const OUTCOME_USAGE_FILTER: Record<string, string> = {
 }
 
 const OUTCOME_HINT: Record<string, string> = {
-  direct: "点击查看这些成功请求",
-  recovered: "点击查看含重试/顺延且最终成功的请求",
-  failed: "点击跳到使用记录，按失败筛选",
+  direct: "点击列出这些请求",
+  recovered: "点击列出顺延后才成功的请求",
+  failed: "点击列出这些失败的请求",
 }
+
+const OUTCOME_TITLE: Record<string, string> = { direct: "一次过的请求", recovered: "顺延后成功的请求", failed: "最终失败的请求" }
 
 function nodeColor(node: GatewayDispatchFlowNode): string {
   switch (node.kind) {
@@ -139,7 +143,7 @@ function flowHeight(flow: GatewayDispatchFlow | null | undefined): number {
 const NODE_WIDTH = 8
 const NODE_GAP = 18
 /** 结局列的标签画在节点左边，跟倒数第二列的右侧标签抢同一条缝，给它留一块固定的地 */
-const OUTCOME_LABEL_RESERVE = 120
+const OUTCOME_LABEL_RESERVE = 150
 
 function flowOption(
   flow: GatewayDispatchFlow,
@@ -211,9 +215,9 @@ function flowOption(
       padding: 0,
       extraCssText:
         "background:var(--popover);color:var(--popover-foreground);" +
-        "border:1px solid var(--border);border-radius:6px;padding:6px 8px;" +
+        "border:1px solid var(--border);border-radius:8px;padding:8px 12px;" +
         "box-shadow:0 2px 8px rgb(0 0 0 / .12)",
-      textStyle: { fontSize: 11, color: "inherit" },
+      textStyle: { fontSize: 13, color: "inherit" },
       formatter: (params: unknown) => {
         const item = params as { dataType?: string; data?: Record<string, unknown>; value?: number }
         if (item.dataType === "edge") {
@@ -255,9 +259,10 @@ function flowOption(
         // 下钻视图跳数多，留给 ECharts 去摊开节点、减少交叉
         layoutIterations: flow.scope === "all" ? 0 : 32,
         draggable: false,
-        // hover 只出 tooltip：focus:'none' 不虚化任何东西；正高亮着的时候连自身的
-        // emphasis 样式都关掉，免得鼠标一扫就把调暗的节点重新点亮，跟高亮打架
-        emphasis: { focus: "none" as const, disabled: highlight != null },
+        // 悬停时只亮相关的：全部网关视图只有两列，亮它的两端；下钻后亮整条上下游。
+        // 正按顺延次数高亮着的时候关掉，免得鼠标一扫就把调暗的节点重新点亮，跟高亮打架
+        emphasis: { focus: flow.scope === "all" ? ("adjacency" as const) : ("trajectory" as const), disabled: highlight != null },
+        blur: { itemStyle: { opacity: 0.25 }, lineStyle: { opacity: 0.05 }, label: { opacity: 0.35 } },
         // 不要把节点字段摊到 data 上：我们的 label 是字符串，ECharts 的 label 是配置对象，
         // 摊平会互相覆盖（点一下就把 label 对象当成名字塞进 React，直接白屏）。
         // 原始节点整个挂在 raw 上，tooltip 和 click 都从 raw 取。
@@ -276,7 +281,7 @@ function flowOption(
               opacity: dimmed ? 0.15 : node.alive === false ? 0.35 : 1,
             },
             label: {
-              fontSize: 11,
+              fontSize: 13,
               // 画布里不能写 CSS 变量（zrender 解析不了 oklch），颜色由 effect 从容器的
               // 计算样式里取实际的 --foreground 再传进来，深浅色主题都跟着走。
               // 不再给白描边：色带本身的不透明度只有 0.24~0.42，正文字压上去已经读得清，
@@ -293,9 +298,9 @@ function flowOption(
               // 名字 + 请求数 + 占比，不用再挨个悬停才知道每个节点有多少
               formatter: () => `{name|${node.label}}  {value|${node.value}}{pct| · ${formatPercent(flowShare(node.value, total))}}`,
               rich: {
-                name: { fontSize: 11, color: labelColor, fontWeight: 500 },
-                value: { fontSize: 11, color: labelColor, fontWeight: 600 },
-                pct: { fontSize: 10, color: labelColor, opacity: 0.55 },
+                name: { fontSize: 13, color: labelColor, fontWeight: 500 },
+                value: { fontSize: 13, color: labelColor, fontWeight: 600 },
+                pct: { fontSize: 12, color: labelColor, opacity: 0.55 },
               },
             },
           }
@@ -320,8 +325,24 @@ function flowOption(
 }
 
 export function DispatchHealthPanel() {
-  const [rangeValue, setRangeValue] = useState<GatewayDispatchWindow>("1h")
-  const [drillGateway, setDrillGateway] = useState<number | null>(null)
+  // 时间、网关和打开的结局都在网址里，刷新和后退都还在
+  const [params, setParams] = useSearchParams()
+  const rangeValue: GatewayDispatchWindow = DISPATCH_RANGE_OPTIONS.find((o) => o.value === params.get("window"))?.value ?? "1h"
+  const drillGateway = Number(params.get("gateway")) || null
+  const outcome = params.get("outcome")
+  const outcomeGroup = Number(params.get("from")) || drillGateway
+  const set = useCallback((changes: Record<string, string>, replace = true) => {
+    setParams((old) => {
+      const next = new URLSearchParams(old)
+      for (const [key, value] of Object.entries(changes)) {
+        if (value) next.set(key, value)
+        else next.delete(key)
+      }
+      return next
+    }, { replace })
+  }, [setParams])
+  const setRangeValue = (v: GatewayDispatchWindow) => set({ window: v === "1h" ? "" : v })
+  const setDrillGateway = useCallback((id: number | null) => set({ gateway: id ? String(id) : "", outcome: "", from: "" }), [set])
   // null = 不高亮；否则是选中的顺延次数——对应后端按整条链路径分好组的 highlights
   const [highlightFailovers, setHighlightFailovers] = useState<number | null>(null)
   const tick = useRefreshTick()
@@ -359,9 +380,10 @@ export function DispatchHealthPanel() {
     }
   }, [highlightGroups, highlightFailovers])
 
-  const handleNodeClick = useCallback((node: GatewayDispatchFlowNode) => {
+  // from：点的是从哪个网关流过来的那条线，只列那个网关的
+  const handleNodeClick = useCallback((node: GatewayDispatchFlowNode, from?: GatewayDispatchFlowNode) => {
     if (node.kind === "gateway" && node.gateway_group_id) {
-      setDrillGateway((current) => current === node.gateway_group_id ? null : node.gateway_group_id!)
+      setDrillGateway(drillGateway === node.gateway_group_id ? null : node.gateway_group_id)
       return
     }
     if (node.kind === "route" && node.route_id && node.gateway_group_id && node.alive !== false) {
@@ -369,13 +391,11 @@ export function DispatchHealthPanel() {
       return
     }
     if (node.kind === "outcome" && node.outcome) {
-      const result = OUTCOME_USAGE_FILTER[node.outcome]
-      if (!result) return
-      navigate(dispatchUsagePath({
-        group: drillGateway ?? undefined, result, from: range.from, to: range.to,
-      }))
+      if (!OUTCOME_USAGE_FILTER[node.outcome]) return
+      const group = from?.kind === "gateway" ? from.gateway_group_id : undefined
+      set({ outcome: node.outcome, from: group ? String(group) : "" }, false)
     }
-  }, [drillGateway, navigate, range.from, range.to])
+  }, [drillGateway, navigate, set, setDrillGateway])
 
   const displayFlow = useMemo(() => flowData ? toDisplayFlow(flowData) : null, [flowData])
   const height = flowHeight(displayFlow)
@@ -437,7 +457,7 @@ export function DispatchHealthPanel() {
         const target = edge.target ? nodeByID.get(edge.target) : undefined
         const source = edge.source ? nodeByID.get(edge.source) : undefined
         const resolved = target ?? source
-        if (resolved) handleNodeClick(resolved)
+        if (resolved) handleNodeClick(resolved, source)
       }
     }
     instance.off("click")
@@ -481,8 +501,11 @@ export function DispatchHealthPanel() {
 
   const gateways = flowData?.gateways ?? []
 
-  return <Card className="gap-0 overflow-hidden py-0">
-    <CardHeader className="flex min-h-13 flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2.5 [.border-b]:pb-2.5">
+  const groupName = gateways.find((g) => g.gateway_group_id === outcomeGroup)?.name
+  return <SplitDetail open={!!outcome && !!OUTCOME_USAGE_FILTER[outcome]} title={[groupName, OUTCOME_TITLE[outcome ?? ""]].filter(Boolean).join("，")} onClose={() => set({ outcome: "", from: "" })}
+    detail={outcome ? <OutcomeRequests key={`${outcome}-${outcomeGroup}`} result={OUTCOME_USAGE_FILTER[outcome]} group={outcomeGroup} from={range.from} to={range.to} groups={gateways} /> : null}>
+  <Fresh stale={flow.stale}><Card className="gap-0 overflow-hidden py-0">
+    <CardHeader className="flex min-h-13 flex-wrap items-center justify-between gap-2 px-5 pt-3 pb-0">
       <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
         请求流向
       </CardTitle>
@@ -495,7 +518,7 @@ export function DispatchHealthPanel() {
             </button>
           ))}
         </div>
-        <span className="text-[11px] text-success">● 实时</span>
+        <span className="flex items-center gap-1.5 text-xs text-success"><span className="relative flex size-2"><span className="absolute inset-0 animate-ping rounded-full bg-success opacity-50" /><span className="size-2 rounded-full bg-success" /></span>实时</span>
       </div>
     </CardHeader>
 
@@ -536,7 +559,7 @@ export function DispatchHealthPanel() {
           意义（全部网关视图里节点没有"顺延几次"这个概念） */}
       {drillGateway != null && highlightGroups.length > 0 ? (
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-muted-foreground">顺延次数</span>
+          <span className="text-xs text-muted-foreground">顺延次数</span>
           <div className="inline-flex flex-wrap rounded-lg bg-muted p-0.5">
             <button type="button" onClick={() => setHighlightFailovers(null)}
               className={cn("h-7 rounded-md px-2 text-xs", highlightFailovers == null ? "bg-card font-medium shadow-card" : "text-muted-foreground")}>
@@ -580,5 +603,5 @@ export function DispatchHealthPanel() {
             )
           })()}
     </CardContent>
-  </Card>
+  </Card></Fresh></SplitDetail>
 }

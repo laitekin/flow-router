@@ -652,7 +652,7 @@ export function ChannelRechargeDialog({
                       <span className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
                         {limits.map((item) => (
                           <span key={item.label} className="rounded-md bg-muted/50 px-2 py-1">
-                            <span className="block text-[11px] opacity-60">{item.label}</span>
+                            <span className="block text-xs opacity-60">{item.label}</span>
                             <span className="block text-xs font-medium">${decimal(item.value, 2)}</span>
                           </span>
                         ))}

@@ -130,6 +130,11 @@
   --color-danger-foreground: var(--danger-foreground);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
+  /* 不用 11、12 号字：小字统一 13 */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  /* 先快后慢；按下 100、悬停 150、滑块和提示 200、抽屉 250 毫秒 */
+  --default-transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
   --shadow-card: 0 1px 3px rgb(24 24 27 / 0.04), 0 1px 2px rgb(24 24 27 / 0.05);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -170,7 +175,32 @@
   }
 }
 
-/* 告警弹窗会在右上角停一阵；打开对话框时先让开，免得挡住里面的内容。 */
+/* 等 200 毫秒再淡入：很快就好的加载不该闪一下。 */
+.wait-in {
+  animation: wait-in 200ms 200ms backwards;
+}
+@keyframes wait-in {
+  from { opacity: 0; }
+}
+/* 换页只淡入，不位移，免得看着晃。 */
+.page-in {
+  animation: wait-in 160ms backwards;
+}
+.top-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--brand);
+  transform: translateX(-100%);
+}
+.top-progress[data-on="true"]::after {
+  animation: top-progress 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes top-progress {
+  to { transform: translateX(100%); }
+}
+
+/* 告警弹窗会在右下角停一阵；打开对话框时先让开，免得挡住里面的内容。 */
 body:has([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"]) .web-alert {
   visibility: hidden;
 }

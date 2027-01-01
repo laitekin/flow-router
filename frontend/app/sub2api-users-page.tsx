@@ -1,3 +1,4 @@
+import { ErrorState } from "@/components/empty-state"
 import { useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { LoadingPanel } from "@/components/load-boundary"
@@ -21,7 +22,7 @@ export default function Sub2APIUsersPage() {
   const [error, setError] = useState<string | null>(null)
   useEffect(() => { apiFetch<Sub2APISite | null>("/sub2api/site").then(setSite).catch((e) => setError(errorText(e))) }, [])
 
-  if (error) return <p className="py-20 text-center text-sm text-danger" role="alert">加载失败：{error}</p>
+  if (error) return <ErrorState title="页面没有读到" error={error} onRetry={() => window.location.reload()} />
   if (site === undefined) return <LoadingPanel />
   if (site === null) {
     return (
@@ -41,8 +42,8 @@ function Workspace() {
   const attributes = useLoad<AttributeDef[] | null>("/user-attributes")
   const tab = TABS.includes(params.get("tab") ?? "") ? params.get("tab")! : "users"
   const problem = groups.error ?? attributes.error
-  if (problem) return <p className="py-20 text-center text-sm text-danger" role="alert">读取 sub2api 失败：{problem}</p>
-  if (!groups.data || attributes.data === null && !attributes.loaded) return <LoadingPanel label="正在读取 sub2api…" />
+  if (problem) return <ErrorState title="sub2api 没有回应" error={problem} onRetry={() => { groups.reload(); attributes.reload() }} action={<Button asChild size="sm" variant="outline"><Link to="/sub2api">检查连接</Link></Button>} />
+  if (!groups.data || attributes.data === null && !attributes.loaded) return <LoadingPanel shape="table" label="正在读取 sub2api…" />
   const defs = attributes.data ?? []
 
   return (

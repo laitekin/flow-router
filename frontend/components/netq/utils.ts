@@ -20,6 +20,7 @@ export interface Overview {
   level: Level
   notes: string[]
   lines: Line[]
+  carriers: Carrier[]
   all: Stat
   segments: Segments
   collectors: { host: string; version: string; last_seen: number }[]
@@ -191,3 +192,104 @@ export function incidentFigures(i: Incident): string {
   if (i.loss_pct - i.base_loss >= 5) parts.push(`丢包 ${Math.round(i.base_loss)}% → ${Math.round(i.loss_pct)}%`)
   return parts.join("，")
 }
+
+// ---- 总览的主角区 ----
+
+export interface Carrier extends Stat { isp: string; users: number; segments: Segments }
+
+const WORD: Record<Level, string> = { good: "正常", fair: "偏慢", poor: "很慢", unknown: "样本还不够" }
+
+/** 选中一家运营商时的一句话：怎么样，主要从哪进来。 */
+export function carrierSentence(c: Carrier, lines: Line[]): string {
+  const mine = lines.filter((l) => l.isp === c.isp)
+  const main = mine[0]
+  if (!main) return `${c.isp}${WORD[c.level]}`
+  if (mine.length === 1) return `${c.isp}${WORD[c.level]}，都走${main.route_name}`
+  const share = Math.round((main.requests / c.requests) * 100)
+  return `${c.isp}${WORD[c.level]}，${share}% 的请求走${main.route_name}`
+}
+
+export type HourRow = { at: number } & Record<string, number | null>
+
+/** 一小时里只有一两次请求的，一个人就能把曲线拉得忽高忽低，不画。 */
+const DRAWABLE = 3
+
+/** 每个整点一行，每家运营商一列；没有延迟数据的是空。 */
+export function hourRows(hours: Record<string, HourStat[]>, from: number, to: number): HourRow[] {
+  const rows = new Map<number, HourRow>()
+  for (let at = from - (from % HOUR); at <= to; at += HOUR) rows.set(at, { at } as HourRow)
+  for (const [isp, list] of Object.entries(hours)) {
+    for (const row of rows.values()) row[isp] = null
+    for (const h of list) {
+      const row = rows.get(h.at)
+      if (row && h.p50 > 0 && h.samples >= DRAWABLE) row[isp] = h.p50
+    }
+  }
+  return [...rows.values()]
+}
+
+// ---- 详情：往下看一条线路、一个用户或一个小时 ----
+
+export type Pick =
+  | { kind: "line"; isp: string; route: string }
+  | { kind: "user"; person: string }
+  | { kind: "hour"; isp: string; at: number; route: string }
+
+/** 写进网址的样子，刷新和分享都还在。 */
+export function pickKey(p: Pick): string {
+  return p.kind === "line" ? `line~${p.isp}~${p.route}` : p.kind === "user" ? `user~${p.person}` : `hour~${p.isp}~${p.at}~${p.route}`
+}
+
+export function parsePick(key: string | null): Pick | null {
+  const [kind, a, b, c] = (key ?? "").split("~")
+  if (kind === "line" && a && b) return { kind, isp: a, route: b }
+  if (kind === "user" && a) return { kind, person: a }
+  if (kind === "hour" && Number(b) > 0) return { kind, isp: a, at: Number(b), route: c ?? "" }
+  return null
+}
+
+export function pickQuery(p: Pick, hours: string, slowest: boolean, now: number): string {
+  const q = new URLSearchParams()
+  if (p.kind === "user") q.set("person", p.person)
+  else {
+    if (p.isp) q.set("isp", p.isp)
+    if (p.route) q.set("route", p.route)
+  }
+  if (p.kind === "hour") {
+    q.set("at", String(p.at))
+    // 取到那个小时为止就够
+    hours = String(Math.min(720, Math.ceil((now - p.at) / HOUR) + 1))
+  }
+  q.set("hours", hours)
+  if (slowest) q.set("sort", "slow")
+  return q.toString()
+}
+
+/** 同一组里的上一条或下一条，到头了就停住。 */
+export function neighbour(keys: string[], key: string, step: 1 | -1): string | null {
+  const i = keys.indexOf(key)
+  return i < 0 ? null : keys[i + step] ?? null
+}
+
+export const personOf = (u: { user_id: number; ip: string }) => (u.user_id > 0 ? String(u.user_id) : u.ip)
+
+export interface NetRequest {
+  at: number
+  duration: number
+  status: number
+  aborted: boolean
+  user_id: number
+  email: string
+  ip: string
+  place: string
+  route_name: string
+  rtt: number
+  edge: number
+  origin: number
+  loss_pct: number
+  first_token: number | null
+  upstream: number | null
+}
+export interface Detail extends Stat { segments: Segments; users: UserLine[]; list: NetRequest[] }
+
+export const seconds = (n: number) => (n < 1000 ? `${Math.round(n)} 毫秒` : `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)} 秒`)

@@ -287,7 +287,7 @@ export function ModelsPanel({
                       </code>
                       <Badge
                         variant={m.source === "custom" ? "secondary" : "outline"}
-                        className="h-5 shrink-0 px-1.5 text-[11px] font-normal"
+                        className="h-5 shrink-0 px-1.5 text-xs font-normal"
                       >
                         {m.source === "custom"
                           ? "自定义"
@@ -353,7 +353,7 @@ export function ModelsPanel({
                                 >
                                   <span
                                     className={cn(
-                                      "inline-flex shrink-0 items-center gap-1 border-r border-current/15 pr-1.5 text-[11px] font-semibold",
+                                      "inline-flex shrink-0 items-center gap-1 border-r border-current/15 pr-1.5 text-xs font-semibold",
                                       entry.bound && tierColor(entry.tier) ? SOFT[tierColor(entry.tier)!].text : "text-muted-foreground",
                                     )}
                                   >
@@ -372,7 +372,7 @@ export function ModelsPanel({
                                     {s.label}
                                   </span>
                                   {entry.bound ? (
-                                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                                    <span className="shrink-0 font-mono text-xs text-muted-foreground">
                                       ×{formatRate(entry.rate)}
                                       {entry.tierSize > 1 ? ` · ${Math.round(entry.share * 100)}%` : ""}
                                     </span>
