@@ -54,6 +54,8 @@ type Service struct {
 	cacheNotify cacheNotifier
 	cacheScanMu sync.Mutex
 
+	whoami whoamiCache
+
 	costs     *storage.Sub2APICosts
 	listPrice func(model string) ListPrice
 	profitMu  sync.Mutex
