@@ -83,6 +83,10 @@ func TestConnectionNumbersBelongToTheRequest(t *testing.T) {
 	if s := get(300, 0); s.TCPRTT != 0 {
 		t.Fatalf("old numbers were used: %+v", s)
 	}
+	// 连接刚建好就答完了，稍后才采到
+	if s := get(-20, 0); s.TCPRTT != 160 || s.Segments != 0 {
+		t.Fatalf("sampled just after = %+v", s)
+	}
 	// 端口被另一条连接重用
 	add(400, 2, 20, 5, 0)
 	if s := get(399, 2); s.TCPRTT != 20 || s.Segments != 5 {
@@ -197,6 +201,11 @@ func TestCollectorDeliversEverythingOnce(t *testing.T) {
 	fmt.Fprintln(f, line(now, 1, "180.164.1.4", "180.164.1.4", "/v1/b", "", 200))
 	f.Close()
 	c.readLogs()
+	c.match(time.Now())
+	if len(c.fresh) != 1 {
+		t.Fatal("did not wait for the connection to be sampled")
+	}
+	c.match(time.Now().Add(time.Minute))
 	c.spool()
 	mu.Lock()
 	down = false

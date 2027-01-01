@@ -24,7 +24,8 @@ type socket struct {
 const (
 	keepPoints = time.Hour        // 很长的请求也只看最近一小时
 	keepClosed = 10 * time.Minute // 连接关掉后，日志可能晚一点才到
-	nearby     = time.Minute      // 很短的请求可能没采到，用同一条连接一分钟内的
+	nearby     = time.Minute      // 很短的请求可能没采到，用同一条连接前后一分钟内的
+	settle     = 5 * time.Second  // 请求结束后等一会儿再配，让连接先被采到
 )
 
 type conn struct {
@@ -63,7 +64,7 @@ func (t connTable) fill(peer netip.AddrPort, s *netq.Sample) {
 	start := time.UnixMilli(s.AtMS)
 	end := start.Add(time.Duration(s.DurationMS) * time.Millisecond)
 	var during []point
-	var before *point
+	var before, after *point
 	for i := range c.points {
 		p := &c.points[i]
 		switch {
@@ -71,13 +72,21 @@ func (t connTable) fill(peer netip.AddrPort, s *netq.Sample) {
 			before = p
 		case !p.at.After(end.Add(2 * time.Second)):
 			during = append(during, *p)
+		case after == nil:
+			after = p
 		}
 	}
 	if len(during) == 0 {
-		if before == nil || start.Sub(before.at) > nearby {
+		// 前后都没有就算了；只知道大概的延迟，说不出这次丢没丢包
+		near := before
+		if near == nil || start.Sub(near.at) > nearby {
+			near = after
+		}
+		if near == nil || near.at.Sub(end) > nearby {
 			return
 		}
-		during = []point{*before}
+		s.TCPRTT, s.TCPJitter, s.TCPMinRTT = near.rtt, near.jitter, near.min
+		return
 	}
 	rtts, jitters := make([]float64, len(during)), make([]float64, len(during))
 	for i, p := range during {

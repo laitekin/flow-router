@@ -43,9 +43,15 @@ type Collector struct {
 	cfg     Config
 	tails   map[string]*tail
 	conns   connTable
+	fresh   []arrival // 刚结束的请求，等连接数据
 	pending []netq.Sample
 	http    *http.Client
 	warned  map[string]string // 同样的错误只说一次
+}
+
+type arrival struct {
+	sample netq.Sample
+	peer   netip.AddrPort
 }
 
 func New(cfg Config) *Collector {
@@ -79,6 +85,7 @@ func (c *Collector) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			c.readLogs()
+			c.match(time.Time{})
 			c.spool()
 			c.savePositions()
 			return nil
@@ -87,6 +94,7 @@ func (c *Collector) Run(ctx context.Context) error {
 			c.warn("read sockets", err)
 			c.conns.add(now, sockets)
 			c.readLogs()
+			c.match(now)
 		case <-upload.C:
 			c.spool()
 			c.savePositions()
@@ -149,13 +157,23 @@ func (c *Collector) readLogs() {
 			if !ok {
 				return
 			}
-			c.fill(peer, &s)
-			c.take(s)
+			c.fresh = append(c.fresh, arrival{s, peer})
 		}))
 	}
 }
 
-func (c *Collector) fill(peer netip.AddrPort, s *netq.Sample) { c.conns.fill(peer, s) }
+// match 给结束了一会儿的请求配上连接数据。now 为零值时不等了，全部处理。
+func (c *Collector) match(now time.Time) {
+	c.fresh = slices.DeleteFunc(c.fresh, func(a arrival) bool {
+		end := time.UnixMilli(a.sample.AtMS + a.sample.DurationMS)
+		if !now.IsZero() && now.Sub(end) < settle {
+			return false
+		}
+		c.conns.fill(a.peer, &a.sample)
+		c.take(a.sample)
+		return true
+	})
+}
 
 func (c *Collector) savePositions() {
 	at := map[string]position{}
