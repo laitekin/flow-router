@@ -93,3 +93,12 @@ test("cache rewrites come first and pop up again only for a new one", () => {
   assert.ok(pendingAlerts(list(8), seen, NOW).pending.some((a) => a.id === "cache-writes:8"))
   assert.equal(collectWebAlerts([], [], NOW, { ...summary, count: 0 }).length, 0)
 })
+
+test("a line that got worse pops up, and again only if it gets even worse", () => {
+  const line = { id: 7, kind: "probe", scope: "电信", started_at: NOW - MINUTE, ended_at: null, severity: 1, rtt: 291, base_rtt: 161, loss_pct: 0, base_loss: 0, users: 2, title: "电信的线路变差", cause: "", advice: "", target: "" } as const
+  const [alert] = collectWebAlerts([], [], NOW, null, [line])
+  assert.deepEqual([alert.title, alert.detail, alert.action.to], ["电信的线路变差", "往返 161 毫秒 → 291 毫秒，影响 2 个用户", "/line-quality?view=events"])
+  const seen = markSeen([alert], {}, NOW)
+  assert.equal(pendingAlerts([alert], seen, NOW).pending.length, 0)
+  assert.equal(pendingAlerts(collectWebAlerts([], [], NOW, null, [{ ...line, severity: 2 }]), seen, NOW).pending.length, 1)
+})

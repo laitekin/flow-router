@@ -44,6 +44,8 @@ export type NotificationEvent =
   | "subscription_monthly_remaining_low"
   | "subscription_expiring"
   | "cache_write"
+  | "line_degraded"
+  | "line_recovered"
 
 /** GET /sub2api/cache-writes/summary：还没处理的大缓存写 */
 export interface CacheWriteSummary { count: number; users: number; amount: number; latest_id: number }

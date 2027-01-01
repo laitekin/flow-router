@@ -1,5 +1,6 @@
 "use client"
 
+import type { Incident } from "@/components/netq/utils"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { apiFetch } from "@/lib/api"
 import { useRefreshTick } from "@/lib/refresh-context"
@@ -215,6 +216,11 @@ export function useCacheWriteSummary() {
 /** 线路质量的几个接口，跟着全局刷新 */
 export function useNetq<T>(path: string) {
   return useApi<T>(`/netq/${path}`)
+}
+
+/** 还没恢复的线路劣化 */
+export function useOpenIncidents() {
+  return useNetq<Incident[]>("incidents?open=1")
 }
 
 export function useChannels() {
