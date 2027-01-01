@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  beijingTime, byDay, carrierSentence, hourRows, neighbour, parsePick, pickKey, pickQuery, seconds, cellTitle, chartPoints, collectorProblem, hopRows, hourOf, incidentFigures, lastDay, lasted, ms, probeState,
-  type Carrier, type HourStat, type Incident, type Line, type Pick, type ProbeLine, type RouteHop,
+  beijingTime, byDay, carrierSentence, checkFinding, checksVerdict, hourRows, neighbour, parsePick, pickKey, pickQuery, seconds, cellTitle, chartPoints, collectorProblem, hopRows, hourOf, incidentFigures, lastDay, lasted, ms, probeState,
+  type Carrier, type Checks, type CheckRow, type HourStat, type Incident, type Line, type Pick, type ProbeLine, type RouteHop,
 } from "./utils.ts"
 
 const at = (iso: string) => Date.parse(iso)
@@ -96,4 +96,24 @@ test("hours without requests stay empty on the chart", () => {
   const rows = hourRows({ 电信: [{ at: top - h, p50: 300, samples: 3 } as HourStat, { at: top, p50: 90, samples: 2 } as HourStat], 移动: [{ at: top, p50: 0, samples: 0 } as HourStat] }, top - 2 * h + 5, now)
   assert.deepEqual(rows, [{ at: top - 2 * h, 电信: null, 移动: null }, { at: top - h, 电信: 300, 移动: null }, { at: top, 电信: null, 移动: null }])
   assert.deepEqual([320, 3200, 22_400].map(seconds), ["320 毫秒", "3.2 秒", "22 秒"])
+})
+
+test("the recommendation in one sentence", () => {
+  const carrier = (isp: string, pick: string, users: number, main: number, direct: number) => ({ isp, pick, users, main, direct, checks: 9 }) as Checks["carriers"][number]
+  const c = (carriers: Checks["carriers"], n = 1) => ({ carriers, people: [], list: Array(n).fill({}), needs: [3, 2] }) as Checks
+  assert.equal(checksVerdict(c([carrier("电信", "main", 2, 180, 0), carrier("移动", "direct", 3, 326, 190), carrier("联通", "unsure", 1, 1, 1)])), "移动用户该走直连，快 136 毫秒；电信用户该走主入口，另一个连不上。")
+  assert.equal(checksVerdict(c([], 0)), "还没有人测过。")
+  assert.equal(checksVerdict(c([carrier("移动", "unsure", 1, 1, 1)])), "测得还不够，先不下结论。")
+  assert.equal(checksVerdict(c([carrier("移动", "same", 2, 200, 195)])), "两个入口差不多，不用换。")
+})
+
+test("what a diagnosis points at", () => {
+  const row = (main: number, direct: number, detail = {}) => ({ main, direct, detail: { main: {}, direct: {}, ...detail } }) as unknown as CheckRow
+  assert.match(checkFinding(row(300, 200, { proxy: true }))!, /代理/)
+  assert.match(checkFinding(row(0, 0))!, /本地网络/)
+  assert.match(checkFinding(row(0, 200))!, /主入口连不上/)
+  assert.match(checkFinding(row(300, 200, { ping: { direct: { loss: 20, avg: 180 } } }))!, /丢包 20%/)
+  assert.equal(checkFinding(row(300, 200, { ping: { direct: { loss: 100, avg: 0 } } })), null) // 只是不回应 ping
+  assert.match(checkFinding(row(300, 200, { steps: { main: { dns: 800 } } }))!, /DNS/)
+  assert.equal(checkFinding(row(300, 200)), null)
 })
