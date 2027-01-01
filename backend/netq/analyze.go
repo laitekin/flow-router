@@ -145,6 +145,7 @@ type Overview struct {
 	Level      string                  `json:"level"`
 	Notes      []string                `json:"notes"`
 	Lines      []Line                  `json:"lines"`
+	Carriers   []Carrier               `json:"carriers"`
 	All        Stat                    `json:"all"`
 	Segments   Segments                `json:"segments"`
 	Collectors []storage.NetqCollector `json:"collectors"`
@@ -312,7 +313,7 @@ func (s *Service) Overview(hours int) (*Overview, error) {
 		return nil, err
 	}
 	rows := mainland(all)
-	o := &Overview{Lines: linesOf(rows), All: summarize(rows), Segments: segmentsOf(rows), Collectors: collectors, Hours: map[string][]HourStat{}, From: from.UnixMilli(), To: now.UnixMilli()}
+	o := &Overview{Lines: linesOf(rows), Carriers: carriersOf(rows), All: summarize(rows), Segments: segmentsOf(rows), Collectors: collectors, Hours: map[string][]HourStat{}, From: from.UnixMilli(), To: now.UnixMilli()}
 	o.Verdict, o.Level, o.Notes = judge(o.Lines, o.All)
 	for isp, group := range groupBy(rows, func(r *storage.NetqRequest) string { return r.ISP }) {
 		o.Hours[isp] = hoursOf(group)
@@ -411,8 +412,12 @@ func (s *Service) Users(hours int) ([]UserLine, error) {
 	if err != nil {
 		return nil, err
 	}
+	return userLines(mainland(all)), nil
+}
+
+func userLines(rows []*storage.NetqRequest) []UserLine {
 	out := []UserLine{}
-	for _, group := range groupBy(mainland(all), person) {
+	for _, group := range groupBy(rows, person) {
 		last := group[len(group)-1]
 		u := UserLine{UserID: last.UserID, Email: last.UserEmail, IP: last.IP, LastAt: last.AtMS, Stat: summarize(group), Segments: segmentsOf(group),
 			Places: common(group, func(r *storage.NetqRequest) string { return r.Province + r.ISP }), Routes: common(group, func(r *storage.NetqRequest) string { return routeName(routeOf(r)) })}
@@ -423,7 +428,7 @@ func (s *Service) Users(hours int) ([]UserLine, error) {
 	slices.SortFunc(out, func(a, b UserLine) int {
 		return cmp.Or(cmp.Compare(rank[a.Level], rank[b.Level]), cmp.Compare(b.Requests, a.Requests), cmp.Compare(a.IP, b.IP))
 	})
-	return out, nil
+	return out
 }
 
 // common 出现最多的几个。

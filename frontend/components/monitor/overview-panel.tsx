@@ -1,123 +1,183 @@
 "use client"
 
-import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
-import { EmptyState } from "@/components/empty-state"
 import { lazy, Suspense, useMemo, type ReactNode } from "react"
-import { Link } from "react-router-dom"
-import { LineChart, type LucideIcon, Receipt, Server, Wallet, Zap } from "lucide-react"
-import { LoadBoundary } from "@/components/load-boundary"
+import { Link, useSearchParams } from "react-router-dom"
+import { ChevronRight, CircleCheck, LineChart, RefreshCw, TriangleAlert } from "lucide-react"
+import { EmptyState } from "@/components/empty-state"
+import { Fresh, LoadBoundary } from "@/components/load-boundary"
 import { Amount } from "@/components/ui/amount"
+import { Button } from "@/components/ui/button"
 import { Panel } from "@/components/ui/panel"
-import { formatTokens, money } from "@/lib/format"
-import { useBalanceTrend, useCostTrend, useDashboardSummary, useGatewayUsageStatsToday } from "@/lib/queries"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tween } from "@/components/ui/tween"
+import { formatTokens, money, relativeTime } from "@/lib/format"
+import {
+  useBalanceAlerts, useBalanceTrend, useCacheWriteSummary, useChannels, useCostTrend, useDashboardSummary, useGatewayUsageStatsToday, useOpenIncidents,
+} from "@/lib/queries"
+import { cn } from "@/lib/utils"
 import type { TrendPoint } from "./balance-trend-chart"
+import { useChannelActions } from "./use-channel-actions"
+import { collectWebAlerts, type WebAlert } from "./web-alerts"
 
 const BalanceArea = lazy(() => import("./balance-trend-chart").then((m) => ({ default: m.BalanceArea })))
 const CostBars = lazy(() => import("./balance-trend-chart").then((m) => ({ default: m.CostBars })))
+
+const MORE = 3
 
 function dayLabel(day: string) {
   const date = new Date(day)
   return Number.isNaN(date.getTime()) ? day : `${date.getMonth() + 1}/${date.getDate()}`
 }
 
-/** sub2api 式统计卡：左侧图标，右侧标签 / 数值 / 补充说明。 */
-function StatCard({ icon: Icon, label, value, note, to, loading }: {
-  icon: LucideIcon
-  label: string
-  value: ReactNode
-  note: ReactNode
-  to: string
-  /** 还没读到的时候别显示 0，会当真 */
-  loading: boolean
-}) {
+/** 仪表盘首屏：最要紧的一件事、余额和几个关键数、可切换的走势。 */
+export function OverviewPanel() {
   return (
-    <Link
-      to={to}
-      className="flex min-w-0 items-center gap-4 rounded-2xl border border-border bg-card p-4 shadow-card outline-none transition-[border-color,box-shadow,translate] duration-200 hover:-translate-y-0.5 hover:border-ring/60 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring max-sm:flex-col max-sm:items-start max-sm:gap-3 sm:p-5"
-    >
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
-        <Icon className="size-5" strokeWidth={1.75} />
-      </span>
-      <span className="min-w-0 max-sm:w-full">
-        <span className="block text-xs font-medium text-muted-foreground">{label}</span>
-        {loading ? <><Skeleton className="wait-in mt-1.5 h-6 w-24" /><Skeleton className="wait-in mt-2 h-3.5 w-32 max-w-full" /></> : (
-          <>
-            <span className="mt-0.5 block truncate text-2xl leading-8 font-bold tracking-tight tabular-nums">{value}</span>
-            <span className="block truncate text-xs text-muted-foreground tabular-nums">{note}</span>
-          </>
+    <Panel className="shadow-md">
+      <Lead />
+      <div className="grid gap-x-8 gap-y-6 p-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <Numbers />
+        <Trend />
+      </div>
+    </Panel>
+  )
+}
+
+/** 和右下角弹窗同一份提醒，最急的说清楚，其余的列个名字。 */
+function Lead() {
+  const channels = useChannels().data
+  const statuses = useBalanceAlerts().data
+  const cacheWrites = useCacheWriteSummary().data
+  const lines = useOpenIncidents().data
+  const alerts = useMemo(() => (channels && statuses ? collectWebAlerts(channels, statuses.items, Date.now(), cacheWrites, lines) : null), [channels, statuses, cacheWrites, lines])
+  if (!alerts) return <div className="border-b border-border px-6 py-5"><Skeleton className="wait-in h-6 w-72 max-w-full" /></div>
+  const [first, ...rest] = alerts
+  if (!first) {
+    return (
+      <div className="flex items-center gap-3 border-b border-border px-6 py-4">
+        <CircleCheck className="size-5 shrink-0 text-success" strokeWidth={1.75} />
+        <p className="text-[17px] font-semibold">{channels?.length ? "没有要处理的" : "还没有渠道"}</p>
+        <p className="text-sm text-muted-foreground max-sm:hidden">{channels?.length ? "余额、登录、线路和待补的钱都看过了" : "导入一个上游渠道后，这里会告诉你哪里要注意"}</p>
+      </div>
+    )
+  }
+  const urgent = first.rank > 1
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border px-6 py-4", urgent ? "bg-danger/[0.05]" : "bg-warning/[0.06]")}>
+      <TriangleAlert className={cn("size-5 shrink-0", urgent ? "text-danger" : "text-warning")} strokeWidth={1.75} />
+      <div className="min-w-0 flex-1 basis-60">
+        <p data-lead className="text-[17px] leading-snug font-semibold">{first.title}</p>
+        <p className="text-sm break-words text-muted-foreground">{first.detail}</p>
+      </div>
+      <Button asChild size="sm"><AlertLink alert={first}>{first.action.label}</AlertLink></Button>
+      {rest.length > 0 ? (
+        <p className="flex w-full flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground sm:pl-9">
+          还有 {rest.length} 件：
+          {rest.slice(0, MORE).map((a) => <AlertLink key={a.id} alert={a} className="text-foreground underline-offset-4 hover:underline">{a.title}</AlertLink>)}
+          {rest.length > MORE ? <span>…</span> : null}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function AlertLink({ alert, children, ...props }: { alert: WebAlert; className?: string; children: ReactNode }) {
+  return alert.action.to.startsWith("/") ? <Link to={alert.action.to} {...props}>{children}</Link>
+    : <a href={alert.action.to} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>
+}
+
+function Numbers() {
+  const summary = useDashboardSummary()
+  const usage = useGatewayUsageStatsToday()
+  const { data } = summary
+  const today = usage.data
+  const tokens = today?.total_tokens ?? 0
+  const failed = data?.failed_channels ?? 0
+  const lowest = data?.lowest_balance
+  return (
+    <div className="min-w-0">
+      <Link to="/channels?sort=balance_asc" className="group block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <p className="text-sm text-muted-foreground">总余额</p>
+        {/* 还没读到的时候别显示 0，会当真 */}
+        {summary.loading ? <Skeleton className="wait-in mt-2 h-10 w-40" /> : (
+          <p className="mt-1 truncate text-[40px] leading-none font-semibold tracking-tight"><Amount value={data?.total_balance ?? null} /></p>
         )}
-      </span>
+        <p className="mt-2 truncate text-sm text-muted-foreground group-hover:text-foreground">{summary.loading ? "\u00a0" : lowest ? `最低 ${money(lowest.balance)}，${lowest.name}` : "还没采集过余额"}</p>
+      </Link>
+      <div className="mt-4 divide-y divide-border border-y border-border">
+        <Row to="/channels?sort=today_cost_desc" label="今日消费" loading={summary.loading} value={<Tween value={data?.today_total_cost ?? 0} format={money} />} note={`累计 ${money(data?.total_cost ?? 0)}`} />
+        <Row to="/gateway/usage" label="今日 Token" loading={usage.loading} value={<Tween value={tokens} format={(n) => formatTokens(Math.round(n))} />} note={tokens > 0 ? `出 ${formatTokens(today?.total_output_tokens)}` : "还没有请求"} />
+        <Row to="/channels" label="在线渠道" loading={summary.loading} value={`${data?.active_channels ?? 0} / ${data?.total_channels ?? 0}`} note={failed > 0 ? <span className="text-danger">{failed} 个登录失败</span> : "登录正常"} />
+      </div>
+    </div>
+  )
+}
+
+function Row({ to, label, value, note, loading }: { to: string; label: string; value: ReactNode; note: ReactNode; loading: boolean }) {
+  return (
+    <Link to={to} className="group -mx-2 flex items-center gap-2 rounded-md px-2 py-2.5 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring">
+      <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
+      {loading ? <Skeleton className="wait-in h-4 flex-1" /> : <><span className="font-semibold tabular-nums">{value}</span><span className="ml-auto truncate text-muted-foreground tabular-nums">{note}</span></>}
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground opacity-40 transition-[opacity,translate] duration-150 group-hover:translate-x-0.5 group-hover:opacity-100" />
     </Link>
   )
 }
 
-/** 仪表盘首屏：四张统计卡 + 余额走势与每日消费。 */
-export function OverviewPanel() {
-  const summary = useDashboardSummary()
-  const data = summary.data
-  const usage = useGatewayUsageStatsToday()
-  const today = usage.data
-  const balanceTrend = useBalanceTrend(7)
-  const costTrend = useCostTrend(7)
-
-  const balance = useMemo<TrendPoint[]>(() => (balanceTrend.data ?? []).map((p) => ({ label: dayLabel(p.day), value: p.balance })), [balanceTrend.data])
-  const cost = useMemo<TrendPoint[]>(() => (costTrend.data ?? []).map((p) => ({ label: dayLabel(p.day), value: p.cost })), [costTrend.data])
-
-  const failed = data?.failed_channels ?? 0
-  const lowest = data?.lowest_balance
-  const tokens = today?.total_tokens ?? 0
-
+/** 余额和消费量纲不同，不叠在一张图里，用标签切。 */
+function Trend() {
+  const [params, setParams] = useSearchParams()
+  const kind = params.get("trend") === "cost" ? "cost" : "balance"
+  const days = params.get("days") === "30" ? 30 : 7
+  const set = (key: string, value: string) => setParams((old) => {
+    const next = new URLSearchParams(old)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    return next
+  }, { replace: true })
+  const balance = useBalanceTrend(days)
+  const cost = useCostTrend(days)
+  const query = kind === "balance" ? balance : cost
+  const points = useMemo<TrendPoint[]>(
+    () => (kind === "balance" ? (balance.data ?? []).map((p) => ({ label: dayLabel(p.day), value: p.balance })) : (cost.data ?? []).map((p) => ({ label: dayLabel(p.day), value: p.cost }))),
+    [kind, balance.data, cost.data],
+  )
   return (
-    <>
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard
-          icon={Wallet}
-          label="总余额"
-          value={<Amount value={data?.total_balance ?? (data ? 0 : null)} />}
-          note={lowest ? `最低 ${money(lowest.balance)} · ${lowest.name}` : "等待首次采集"}
-          to="/channels?sort=balance_asc"
-          loading={summary.loading}
-        />
-        <StatCard icon={Receipt} label="今日消费" value={<Amount value={data?.today_total_cost ?? 0} />} note={`累计 ${money(data?.total_cost ?? 0)}`} to="/channels?sort=today_cost_desc" loading={summary.loading} />
-        <StatCard
-          icon={Zap}
-          label="今日 Token"
-          value={formatTokens(tokens)}
-          note={tokens > 0 ? `入 ${formatTokens(today?.total_input_tokens)} · 出 ${formatTokens(today?.total_output_tokens)}` : "网关今日暂无调用"}
-          to="/gateway/usage"
-          loading={usage.loading}
-        />
-        <StatCard
-          icon={Server}
-          label="在线渠道"
-          value={<>{data?.active_channels ?? 0}<span className="text-base font-medium text-muted-foreground"> / {data?.total_channels ?? 0}</span></>}
-          note={failed > 0 ? <span className="text-danger">{failed} 个登录失败</span> : "全部登录正常"}
-          to="/channels"
-          loading={summary.loading}
-        />
+    <div className="flex min-w-0 flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Tabs value={kind} onValueChange={(v) => set("trend", v === "cost" ? v : "")}>
+          <TabsList><TabsTrigger value="balance">余额走势</TabsTrigger><TabsTrigger value="cost">每日消费</TabsTrigger></TabsList>
+        </Tabs>
+        <Tabs value={String(days)} onValueChange={(v) => set("days", v === "30" ? v : "")}>
+          <TabsList><TabsTrigger value="7">7 天</TabsTrigger><TabsTrigger value="30">30 天</TabsTrigger></TabsList>
+        </Tabs>
       </div>
-
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <TrendPanel title="余额走势" empty={balance.length === 0} loading={balanceTrend.loading}><BalanceArea data={balance} gradientID="overview-balance" fromZero /></TrendPanel>
-        <TrendPanel title="每日消费" empty={cost.length === 0} loading={costTrend.loading}><CostBars data={cost} /></TrendPanel>
+      <div className="mt-3 h-60">
+        {query.loading ? <Skeleton className="wait-in size-full" /> : points.length === 0 ? <NoTrend error={query.error} /> : (
+          <Fresh stale={query.stale} className="h-full">
+            <LoadBoundary><Suspense fallback={null}>{kind === "balance" ? <BalanceArea data={points} gradientID="overview-balance" fromZero /> : <CostBars data={points} />}</Suspense></LoadBoundary>
+          </Fresh>
+        )}
       </div>
-    </>
+    </div>
   )
 }
 
-function TrendPanel({ title, empty, loading, children }: { title: string; empty: boolean; loading: boolean; children: ReactNode }) {
+function NoTrend({ error }: { error: string | null }) {
+  const channels = useChannels().data ?? []
+  const actions = useChannelActions()
+  const last = channels.map((c) => c.last_balance_at).filter((at) => at != null).sort().at(-1)
   return (
-    <Panel title={title} hint="近 7 天">
-      <div className="h-72 px-5 py-4">
-        {empty ? (loading ? <Skeleton className="wait-in size-full" /> : (
-          <div className="flex h-full items-center justify-center">
-            <EmptyState compact icon={LineChart} title="还没有走势" action={<Button asChild variant="outline" size="sm"><Link to="/channels">去渠道页同步</Link></Button>}>采集过余额后开始画，默认 15 分钟采一次。</EmptyState>
-          </div>
-        )) : (
-          <LoadBoundary><Suspense fallback={null}>{children}</Suspense></LoadBoundary>
-        )}
-      </div>
-    </Panel>
+    <div className="flex h-full items-center justify-center">
+      {actions.dialog}
+      {error ? <EmptyState compact icon={TriangleAlert} title="走势没有读到">{error}</EmptyState> : channels.length === 0 ? (
+        <EmptyState compact icon={LineChart} title="还没有走势" action={<Button asChild variant="outline" size="sm"><Link to="/channels">去导入渠道</Link></Button>}>导入渠道并采集到余额后开始画。</EmptyState>
+      ) : (
+        <EmptyState compact icon={LineChart} title="还没有走势" action={(
+          <Button variant="outline" size="sm" disabled={actions.syncing} onClick={() => void actions.startBulkSync(channels)}>
+            <RefreshCw className={cn("size-4", actions.syncing && "animate-spin")} />{actions.bulkSync.running ? `采集中 ${actions.bulkSync.completed}/${actions.bulkSync.total}` : "立即采集"}
+          </Button>
+        )}>{last ? `上次采集在${relativeTime(last)}，明天起就能看到变化。` : "采集到余额后开始画，默认 15 分钟自动采一次。"}</EmptyState>
+      )}
+    </div>
   )
 }

@@ -87,6 +87,11 @@ func registerNetq(g *gin.RouterGroup, d *Deps) {
 		data, err := d.Netq.Users(span(c, "hours", 24, 30*24))
 		reply(c, data, err)
 	})
+	gp.GET("/detail", func(c *gin.Context) {
+		at, _ := strconv.ParseInt(c.Query("at"), 10, 64)
+		data, err := d.Netq.Detail(span(c, "hours", 24, 30*24), netq.Pick{ISP: c.Query("isp"), Route: c.Query("route"), Person: c.Query("person"), At: at, Slowest: c.Query("sort") == "slow"})
+		reply(c, data, err)
+	})
 	gp.GET("/probes", func(c *gin.Context) {
 		data, err := d.Netq.Probes(span(c, "hours", 24, 30*24))
 		reply(c, data, err)

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  beijingTime, byDay, cellTitle, chartPoints, collectorProblem, hopRows, hourOf, incidentFigures, lastDay, lasted, ms, probeState,
-  type HourStat, type Incident, type ProbeLine, type RouteHop,
+  beijingTime, byDay, carrierSentence, hourRows, neighbour, parsePick, pickKey, pickQuery, seconds, cellTitle, chartPoints, collectorProblem, hopRows, hourOf, incidentFigures, lastDay, lasted, ms, probeState,
+  type Carrier, type HourStat, type Incident, type Line, type Pick, type ProbeLine, type RouteHop,
 } from "./utils.ts"
 
 const at = (iso: string) => Date.parse(iso)
@@ -68,4 +68,32 @@ test("an incident in a few words", () => {
   assert.equal(lasted(0, 95 * 60_000), "1 小时 35 分钟")
   assert.equal(lasted(0, 1), "1 分钟")
   assert.equal(beijingTime(now), "1/1 22:20")
+})
+
+test("what a detail shows survives the address bar", () => {
+  const picks: Pick[] = [{ kind: "line", isp: "电信", route: "AMS" }, { kind: "user", person: "4026" }, { kind: "user", person: "2408::1" }, { kind: "hour", isp: "", at: now, route: "" }, { kind: "hour", isp: "移动", at: now, route: "HKG" }]
+  for (const p of picks) assert.deepEqual(parsePick(pickKey(p)), p)
+  for (const bad of [null, "", "line~电信", "hour~电信~x", "nope~1"]) assert.equal(parsePick(bad), null)
+  assert.equal(pickQuery(picks[0], "168", true, now), "isp=%E7%94%B5%E4%BF%A1&route=AMS&hours=168&sort=slow")
+  assert.equal(pickQuery({ kind: "hour", isp: "", at: now - 5 * 3_600_000, route: "" }, "24", false, now), `at=${now - 5 * 3_600_000}&hours=6`)
+})
+
+test("arrow keys stop at the ends", () => {
+  assert.equal(neighbour(["a", "b"], "a", 1), "b")
+  assert.equal(neighbour(["a", "b"], "b", 1), null)
+  assert.equal(neighbour(["a", "b"], "gone", 1), null)
+})
+
+test("one sentence for a carrier", () => {
+  const c = { isp: "电信", level: "poor", requests: 200 } as Carrier
+  const line = (isp: string, route_name: string, requests: number) => ({ isp, route_name, requests }) as Line
+  assert.equal(carrierSentence(c, [line("移动", "香港", 900), line("电信", "阿姆斯特丹", 150), line("电信", "直连入口", 50)]), "电信很慢，75% 的请求走阿姆斯特丹")
+  assert.equal(carrierSentence({ ...c, level: "good" }, [line("电信", "直连入口", 200)]), "电信正常，都走直连入口")
+})
+
+test("hours without requests stay empty on the chart", () => {
+  const h = 3_600_000, top = now - (now % h)
+  const rows = hourRows({ 电信: [{ at: top - h, p50: 300, samples: 3 } as HourStat, { at: top, p50: 90, samples: 2 } as HourStat], 移动: [{ at: top, p50: 0, samples: 0 } as HourStat] }, top - 2 * h + 5, now)
+  assert.deepEqual(rows, [{ at: top - 2 * h, 电信: null, 移动: null }, { at: top - h, 电信: 300, 移动: null }, { at: top, 电信: null, 移动: null }])
+  assert.deepEqual([320, 3200, 22_400].map(seconds), ["320 毫秒", "3.2 秒", "22 秒"])
 })

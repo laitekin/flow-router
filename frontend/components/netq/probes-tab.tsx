@@ -2,20 +2,22 @@ import { useState } from "react"
 import { Bar, BarChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Fresh, LoadingPanel } from "@/components/load-boundary"
 import { Pick } from "@/components/site-users/parts"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DETAIL_TRIGGER, SplitDetail } from "@/components/split-detail"
 import { Panel } from "@/components/ui/panel"
 import { useNetq } from "@/lib/queries"
+import { cn } from "@/lib/utils"
 import { LevelBadge, Problem, RouteTable } from "./parts"
-import { beijingTime, chartPoints, ms, PROBE_GROUPS, probeState, type ChartPoint, type ProbeLine, type Probes, type RouteCompare } from "./utils"
+import { beijingTime, chartPoints, ms, neighbour, PROBE_GROUPS, probeState, type ChartPoint, type ProbeLine, type Probes, type RouteCompare } from "./utils"
 
 const RANGES = [["24", "近 24 小时"], ["168", "近 7 天"]] as const
 
-export function ProbesTab() {
+export function ProbesTab({ target, onTarget }: { target: string; onTarget: (addr: string) => void }) {
   const [hours, setHours] = useState("24")
   const { data, error, stale } = useNetq<Probes>(`probes?hours=${hours}`)
-  const [open, setOpen] = useState<ProbeLine | null>(null)
   if (!data) return error ? <Problem error={error} /> : <LoadingPanel />
   const empty = data.lines.every((l) => l.points.length === 0)
+  const open = data.lines.find((l) => l.addr === target)
+  const move = (step: 1 | -1) => { const next = neighbour(data.lines.map((l) => l.addr), target, step); if (next) onTarget(next) }
   const learning = !empty && data.lines.every((l) => !l.base)
   return (
     <>
@@ -26,20 +28,16 @@ export function ProbesTab() {
       </div>
       {empty ? <Panel className="p-5"><p className="text-sm">还没有拨测数据。服务器上的采集器更新后几分钟就会有。</p></Panel> : null}
       {learning ? <Panel className="p-5"><p className="text-sm">正在记录每条线路平时的样子，满一天后才开始判断好坏和提醒。</p></Panel> : null}
+      <SplitDetail open={!!open && !empty} title={`${open?.name ?? ""}的路由`} onClose={() => onTarget("")} onMove={move} detail={open ? <div className="px-5 pb-5"><TargetRoute addr={open.addr} /></div> : null}>
       <Fresh stale={stale} className="space-y-4">{empty ? null : PROBE_GROUPS.map((group) => (
         <Panel key={group} title={group === "参照" ? "参照点" : group} hint={group === "参照" ? "离服务器很近。它们也变差，就是服务器自己的网络出了问题" : undefined}>
-          <div className="grid gap-px overflow-hidden rounded-b-2xl sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {data.lines.filter((l) => l.isp === group).map((l) => <TargetCard key={l.addr} line={l} probes={data} onOpen={() => setOpen(l)} />)}
+          <div className="grid gap-px overflow-hidden rounded-b-2xl grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]">
+            {data.lines.filter((l) => l.isp === group).map((l) => <TargetCard key={l.addr} line={l} probes={data} selected={l.addr === target} onOpen={() => onTarget(l.addr)} />)}
           </div>
         </Panel>
       ))}
       </Fresh>
-      <Dialog open={open !== null} onOpenChange={(v) => { if (!v) setOpen(null) }}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
-          <DialogHeader><DialogTitle>{open?.name}的路由</DialogTitle></DialogHeader>
-          {open ? <TargetRoute addr={open.addr} /> : null}
-        </DialogContent>
-      </Dialog>
+      </SplitDetail>
     </>
   )
 }
@@ -50,12 +48,12 @@ function TargetRoute({ addr }: { addr: string }) {
   return loading ? <LoadingPanel shape="block" /> : <RouteTable route={data} />
 }
 
-function TargetCard({ line, probes, onOpen }: { line: ProbeLine; probes: Probes; onOpen: () => void }) {
+function TargetCard({ line, probes, selected, onOpen }: { line: ProbeLine; probes: Probes; selected: boolean; onOpen: () => void }) {
   const state = probeState(line, probes.to)
   const points = chartPoints(line.points, probes.from, probes.to, probes.step)
   const gone = line.points.length > 0 && line.rtt === 0
   return (
-    <button type="button" data-target={line.addr} onClick={onOpen} className="min-w-0 bg-card p-4 text-left shadow-[0_0_0_1px_var(--border)] transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+    <button type="button" {...DETAIL_TRIGGER} data-target={line.addr} aria-expanded={selected} onClick={onOpen} className={cn("min-w-0 cursor-pointer p-4 text-left shadow-[0_0_0_1px_var(--border)] transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", selected ? "bg-muted/60" : "bg-card")}>
       <span className="flex items-baseline justify-between gap-2">
         <span className="font-medium">{line.name}</span>
         <LevelBadge level={state.level}>{state.text}</LevelBadge>

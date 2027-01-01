@@ -42,6 +42,8 @@ export interface QueryState<T> {
   loading: boolean
   /** 正在取新参数的数据，眼下显示的还是上一份 */
   stale: boolean
+  /** 眼下这份是什么时候读到的；用的是上次的内容时为空 */
+  updatedAt: number | null
   error: string | null
   refetch: () => void
   setData: (data: T) => void
@@ -100,7 +102,7 @@ function fetchShared<T>(path: string, key: string): Promise<T> {
  * - 同 URL + 同 tick 的并发调用共享一次请求
  */
 function useApi<T>(path: string | null, { watchRefresh = true, remembered = false } = {}): QueryState<T> {
-  const [entry, setEntry] = useState<{ path: string; data: T } | null>(null)
+  const [entry, setEntry] = useState<{ path: string; data: T; at: number } | null>(null)
   const [settled, setSettled] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [bump, setBump] = useState(0)
@@ -114,7 +116,7 @@ function useApi<T>(path: string | null, { watchRefresh = true, remembered = fals
     fetchShared<T>(path, cacheKey(path, globalTick, bump))
       .then((d) => {
         if (remembered) remember(path, d)
-        if (!cancelled) setEntry({ path, data: d })
+        if (!cancelled) setEntry({ path, data: d, at: Date.now() })
       })
       .catch((e: Error) => {
         if (!cancelled) setError(e.message)
@@ -137,13 +139,14 @@ function useApi<T>(path: string | null, { watchRefresh = true, remembered = fals
   return {
     data,
     loading: pending && data === null,
+    updatedAt: fresh ? entry?.at ?? null : null,
     stale: !fresh && known === undefined && data !== null,
     error,
     refetch: () => setBump((b) => b + 1),
     setData: (nextData) => {
       if (path === null) return
       if (remembered) remember(path, nextData)
-      setEntry({ path, data: nextData })
+      setEntry({ path, data: nextData, at: Date.now() })
     },
   }
 }
