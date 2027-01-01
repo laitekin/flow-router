@@ -20,7 +20,7 @@ function HopCells({ hop, bad }: { hop?: RouteHop; bad?: boolean }) {
     <>
       <td className="py-1.5 pr-3"><span className="block font-medium">{hop.net || "其他网络"}</span><span className="block text-xs text-muted-foreground tabular-nums">{hop.ip}</span></td>
       <td className={cn("py-1.5 pr-3 text-right align-top tabular-nums", bad && cn("font-medium", SOFT.rose.text))}>
-        {ms(hop.rtt ?? 0)}{lost > 0 ? <span className="block text-xs">丢 {Math.round((lost / hop.sent) * 100)}%</span> : null}
+        {ms(hop.rtt ?? 0)}{lost > 0 ? <span className="block text-xs">丢 {lost}/{hop.sent}</span> : null}
       </td>
     </>
   )

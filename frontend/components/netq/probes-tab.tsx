@@ -60,8 +60,8 @@ function TargetCard({ line, probes, onOpen }: { line: ProbeLine; probes: Probes;
         <LevelBadge level={state.level}>{state.text}</LevelBadge>
       </span>
       <span className="mt-1 block text-[13px] text-muted-foreground tabular-nums">
-        <span className="text-base font-semibold text-foreground">{gone ? "不通" : ms(line.rtt)}</span>
-        {line.base && line.base.rtt > 0 ? `　平时 ${ms(line.base.rtt)}` : ""}　丢包 {Math.round(line.loss)}%
+        <span className="block text-base font-semibold text-foreground">{gone ? "不通" : ms(line.rtt)}</span>
+        {line.base && line.base.rtt > 0 ? `平时 ${ms(line.base.rtt)}，` : ""}丢包 {Math.round(line.loss)}%
       </span>
       <ProbeChart points={points} base={line.base?.rtt} sync={line.addr} />
     </button>
