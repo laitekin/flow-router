@@ -70,6 +70,10 @@ func notificationEmailTheme(event storage.NotificationEvent) emailTheme {
 		theme = emailTheme{"监测异常", "×", "#dc2626", "", "本轮监测或渠道认证未能完成。"}
 	case storage.EventCacheWrite:
 		theme = emailTheme{"待补偿", "!", "#d97706", "", "上游换号池，用户被多扣了缓存写入的钱，请核对后补给用户。"}
+	case storage.EventLineDegraded:
+		theme = emailTheme{"线路变差", "!", "#dc2626", "", "国内用户到服务器的线路变差了，下面是判断出的原因和建议。"}
+	case storage.EventLineRecovered:
+		theme = emailTheme{"已恢复", "✓", "#16a34a", "", "线路已经恢复正常。"}
 	case storage.EventAnnouncement:
 		theme = emailTheme{"渠道公告", "i", "#2563eb", "", "渠道发布了一条新公告。"}
 	}

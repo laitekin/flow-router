@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"time"
 )
 
 // 请求从哪里进来。
@@ -36,12 +37,64 @@ type Sample struct {
 	Retrans   int64   `json:"retrans,omitempty"`
 }
 
-// Batch 一次上报。没有新请求时也会发，当作心跳。
+// Target 一个固定拨测目标。
+type Target struct {
+	Addr string `json:"addr"`
+	Name string `json:"name"`
+	ISP  string `json:"isp"` // GroupControl 是参照点
+}
+
+// Window 几分钟里对一个目标拨测的结果。
+type Window struct {
+	Target   string  `json:"target"`
+	AtMS     int64   `json:"at"` // 开始时间，对齐到 ProbeWindow
+	Sent     int     `json:"sent"`
+	Received int     `json:"recv"`
+	RTT      float64 `json:"rtt,omitempty"` // 中位数，毫秒；一个都没回时是 0
+	Max      float64 `json:"max,omitempty"`
+}
+
+// Hop 路由上的一跳。IP 为空表示这一跳不回应。
+type Hop struct {
+	TTL      int     `json:"ttl"`
+	IP       string  `json:"ip,omitempty"`
+	Sent     int     `json:"sent"`
+	Received int     `json:"recv"`
+	RTT      float64 `json:"rtt,omitempty"`
+}
+
+// 为什么追踪路由。
+const (
+	TraceRoutine  = "routine"  // 定时的，留作对比
+	TraceDegraded = "degraded" // 线路正在变差
+)
+
+// Trace 一次路由追踪。
+type Trace struct {
+	Target string `json:"target"`
+	AtMS   int64  `json:"at"`
+	Reason string `json:"reason"`
+	Hops   []Hop  `json:"hops"`
+}
+
+// Batch 一次上报。什么都没有时也会发，当作心跳。
 type Batch struct {
 	Version string   `json:"version"`
 	Host    string   `json:"host"`
-	Samples []Sample `json:"samples"`
+	Samples []Sample `json:"samples,omitempty"`
+	Windows []Window `json:"windows,omitempty"`
+	Traces  []Trace  `json:"traces,omitempty"`
 }
+
+// Plan 上报的回应：接下来拨测谁、现在要追踪谁的路由。
+type Plan struct {
+	Targets  []Target `json:"targets"`
+	TraceNow []string `json:"trace_now,omitempty"`
+}
+
+const (
+	ProbeWindow = 3 * time.Minute // 一个结果覆盖多久
+)
 
 // IngestToken 采集器上报用的密钥，由服务端密钥推出来，不用另外存。
 func IngestToken(appSecret string) string {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/bejix/upstream-ops/backend/netq"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 const maxBatchBytes = 4 << 20 // 解压后
@@ -41,7 +42,8 @@ func registerNetqIngest(r *gin.Engine, d *Deps) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		if err := d.Netq.Ingest(&b); err != nil {
+		plan, err := d.Netq.Ingest(&b)
+		if err != nil {
 			status := http.StatusInternalServerError
 			if errors.Is(err, netq.ErrBadBatch) {
 				status = http.StatusBadRequest
@@ -49,7 +51,7 @@ func registerNetqIngest(r *gin.Engine, d *Deps) {
 			fail(c, status, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"ok": true})
+		c.JSON(http.StatusOK, plan)
 	})
 }
 
@@ -83,6 +85,36 @@ func registerNetq(g *gin.RouterGroup, d *Deps) {
 	})
 	gp.GET("/users", func(c *gin.Context) {
 		data, err := d.Netq.Users(span(c, "hours", 24, 30*24))
+		reply(c, data, err)
+	})
+	gp.GET("/probes", func(c *gin.Context) {
+		data, err := d.Netq.Probes(span(c, "hours", 24, 30*24))
+		reply(c, data, err)
+	})
+	gp.GET("/route", func(c *gin.Context) {
+		data, err := d.Netq.TargetRoute(c.Query("target"))
+		reply(c, data, err)
+	})
+	gp.GET("/incidents", func(c *gin.Context) {
+		if c.Query("open") != "" {
+			data, err := d.Netq.OpenIncidents()
+			reply(c, data, err)
+			return
+		}
+		data, err := d.Netq.Incidents(span(c, "limit", 50, 200))
+		reply(c, data, err)
+	})
+	gp.GET("/incidents/:id/route", func(c *gin.Context) {
+		id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+		if err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		data, err := d.Netq.IncidentRoute(uint(id))
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			fail(c, http.StatusNotFound, err)
+			return
+		}
 		reply(c, data, err)
 	})
 }

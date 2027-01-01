@@ -39,7 +39,7 @@ func sample(id int, ago time.Duration, entry, colo, ip string, edge, tcp float64
 
 func ingest(t *testing.T, s *Service, list ...Sample) {
 	t.Helper()
-	if err := s.Ingest(&Batch{Version: "v", Host: "h", Samples: list}); err != nil {
+	if _, err := s.Ingest(&Batch{Version: "v", Host: "h", Samples: list}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -65,7 +65,7 @@ func TestIngest(t *testing.T) {
 	} {
 		x := sample(9, time.Hour, EntryCF, "AMS", shTelecom, 1, 1)
 		bad(&x)
-		if s.Ingest(&Batch{Samples: []Sample{x}}) != ErrBadBatch {
+		if _, err := s.Ingest(&Batch{Samples: []Sample{x}}); err != ErrBadBatch {
 			t.Errorf("%s was accepted", name)
 		}
 	}
