@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,6 +33,9 @@ func (r turnRequest) text() string {
 
 type behavior func(p *pool, w http.ResponseWriter, r *http.Request, req turnRequest)
 
+// 只有 Linux 上的 Go 能用环境变量让被测程序信任测试证书，其他系统退回明文。
+const simTLS = runtime.GOOS == "linux"
+
 // pool 一个假上游号池：记录命中数、并发峰值，并像真实上游一样记住哪些对话在自己这里有缓存。
 type pool struct {
 	name           string
@@ -37,6 +43,7 @@ type pool struct {
 	hits, inflight atomic.Int64
 	peak           atomic.Int64
 	lastSize       atomic.Int64
+	dials          atomic.Int64 // 网关新建了多少条连接
 	seq            atomic.Int64
 	behave         atomic.Value // behavior
 
@@ -47,7 +54,7 @@ type pool struct {
 func newPool(name string) *pool {
 	p := &pool{name: name, cached: map[string]bool{}}
 	p.set(answer)
-	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	p.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		var req turnRequest
 		_ = json.Unmarshal(raw, &req)
@@ -64,6 +71,18 @@ func newPool(name string) *pool {
 		}
 		p.behave.Load().(behavior)(p, w, r, req)
 	}))
+	p.srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			p.dials.Add(1)
+		}
+	}
+	p.srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	if simTLS { // 与真实上游一样走 HTTPS + HTTP/2
+		p.srv.EnableHTTP2 = true
+		p.srv.StartTLS()
+	} else {
+		p.srv.Start()
+	}
 	return p
 }
 

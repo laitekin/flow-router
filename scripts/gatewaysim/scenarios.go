@@ -249,15 +249,17 @@ func scenarios() []*scenario {
 				for _, p := range sc.pools {
 					p.set(answer)
 				}
-				back := time.Now()
+				back, refused := time.Now(), 0
 				for time.Since(back) < 10*time.Second {
 					if out, _, _ := sc.talk().ask("hi", 1); out.ok {
 						break
 					}
+					refused++
 					time.Sleep(200 * time.Millisecond)
 				}
 				r.say("上游恢复后 %s 用户才恢复", sec(time.Since(back)))
-				r.want(time.Since(back) < 500*time.Millisecond, "恢复太慢")
+				r.say("又被拒绝 %d 次", refused)
+				r.want(refused == 0, "上游已恢复，不应再拒绝用户")
 			},
 		},
 		{
@@ -375,6 +377,38 @@ func scenarios() []*scenario {
 				r.want(res.failures == 0, "溢出的请求应由备线接住")
 			},
 		},
+		{
+			name: "上游关掉空闲连接", pools: 1,
+			what: "一段对话聊 12 轮，每轮结束后上游都把空闲连接关掉；用户不应有感觉。",
+			run: func(sc *scene, r *report) {
+				c, failures := sc.talk(), 0
+				for range 12 {
+					out, _, _ := c.ask("hi", 1)
+					if !out.ok {
+						failures++
+					}
+					sc.pools[0].srv.CloseClientConnections()
+				}
+				r.say("失败 %d/12", failures)
+				r.want(failures == 0, "把关掉的连接当成了上游故障")
+			},
+		},
+		{
+			name: "一个请求卡住", pools: 1, load: true,
+			what: "一个请求在上游卡住时，另外 8 个用户同时聊天；不能被连累。",
+			run: func(sc *scene, r *report) {
+				a := sc.pools[0]
+				sc.talk().ask("warm up", 1)
+				a.set(once(1, silent, answer))
+				go sc.talk().send(bg, "stuck")
+				time.Sleep(200 * time.Millisecond)
+				res := crowd(sc, 8, 5, 20*time.Millisecond, 1)
+				r.say("其他人失败 %d 次", res.failures)
+				r.say("首字 p95 %s", ms(percentile(res.first, .95)))
+				r.want(res.failures == 0, "其他人被连累失败")
+				r.want(percentile(res.first, .95) < 500*time.Millisecond, "其他人被拖慢")
+			},
+		},
 		healthy(12, 10), healthy(60, 8), healthy(200, 5),
 	}
 }
@@ -389,9 +423,11 @@ func healthy(users, turns int) *scenario {
 			r.say("失败 %d 次", res.failures)
 			r.say("首字 p50 %s / p95 %s", ms(percentile(res.first, .5)), ms(percentile(res.first, .95)))
 			r.say("缓存命中 %.0f%%", res.cachePct())
+			r.say("到上游新建连接 %d 条", sc.pools[0].dials.Load())
 			r.say("备线 %d 次", hits(sc.pools[1]))
 			r.want(res.failures == 0, "不应有失败")
 			r.want(hits(sc.pools[1]) == 0, "健康时不应切到备线")
+			r.want(sc.pools[0].dials.Load() <= int64(2*users), "连接没有复用")
 			r.want(res.cached == users*(turns-1), "缓存命中 %d，应为 %d", res.cached, users*(turns-1))
 		},
 	}

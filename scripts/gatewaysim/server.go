@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -120,6 +121,19 @@ func (v *variant) start(ctx context.Context, list []*scenario, dbURL, redis, log
 		v.scenes[s] = sc
 	}
 
+	if simTLS {
+		certPath := filepath.Join(dir, "upstream.pem")
+		var certs []byte
+		for _, sc := range v.scenes {
+			for _, p := range sc.pools {
+				certs = append(certs, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: p.srv.Certificate().Raw})...)
+			}
+		}
+		if err := os.WriteFile(certPath, certs, 0o600); err != nil {
+			return err
+		}
+		env = append(env, "SSL_CERT_FILE="+certPath)
+	}
 	cfg := fmt.Sprintf("pricing:\n  enabled: false\ngateway:\n  firstTokenMaxTimeoutSeconds: %d\n  forwardTimeoutSeconds: 60\n  streamIdleTimeoutSeconds: 20\n", simFirstToken)
 	cfgPath := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
