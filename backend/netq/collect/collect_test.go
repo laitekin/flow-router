@@ -23,7 +23,7 @@ import (
 )
 
 func line(ts, dur float64, remote, client, uri, headers string, status int) string {
-	return fmt.Sprintf(`{"level":"info","ts":%f,"msg":"handled request","request":{"remote_ip":"%s","remote_port":"5555","client_ip":"%s","proto":"HTTP/2.0","uri":"%s","headers":{%s}},"duration":%f,"size":10,"status":%d}`,
+	return fmt.Sprintf(`{"level":"info","ts":%f,"msg":"handled request","request":{"remote_ip":"%s","remote_port":"5555","client_ip":"%s","proto":"HTTP/2.0","method":"POST","uri":"%s","headers":{%s}},"duration":%f,"size":10,"status":%d}`,
 		ts, remote, client, uri, headers, dur, status)
 }
 
@@ -48,6 +48,28 @@ func TestParseLine(t *testing.T) {
 	for _, bad := range []string{"", "{}", "not json", line(1000, 1, "1.1.1.1", "1.1.1.1", "/admin/users", "", 200), line(1000, 1, "x", "1.1.1.1", "/v1/x", "", 200)} {
 		if _, _, ok := parseLine([]byte(bad)); ok {
 			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestOnlyInferenceCounts(t *testing.T) {
+	for _, c := range []struct {
+		method, uri string
+		status      int
+		want        bool
+	}{
+		{"POST", "/v1/messages?beta=true", 200, true}, {"POST", "/responses", 200, true}, {"POST", "/v1/responses/compact", 200, true},
+		{"POST", "/chat/completions", 499, true}, {"POST", "/v1/images/generations", 502, true}, {"POST", "/antigravity/v1/messages", 200, true},
+		{"POST", "/v1beta/models/gemini-3-pro:streamGenerateContent?alt=sse", 200, true},
+		{"GET", "/responses", 101, true}, {"GET", "/v1/responses", 101, true}, // WebSocket
+		{"GET", "/v1/responses", 401, false}, {"GET", "/v1/usage", 200, false}, {"GET", "/v1/models", 200, false}, {"GET", "/v1beta/models", 200, false},
+		{"GET", "/v1/sub2api/billing", 200, false}, {"OPTIONS", "/v1/images/generations", 204, false}, {"GET", "/chat/index.html", 200, false},
+		{"POST", "/v1/messages/count_tokens?beta=true", 200, false}, {"POST", "/v1beta/models/gemini-3-pro:countTokens", 200, false}, {"POST", "/v1/alpha/search", 200, false},
+		{"POST", "/api/v1/auth/login", 200, false}, {"POST", "/admin?next=/v1/messages", 200, false},
+	} {
+		raw := strings.Replace(line(1000, 1, "180.164.1.2", "180.164.1.2", c.uri, "", c.status), `"method":"POST"`, `"method":"`+c.method+`"`, 1)
+		if _, _, ok := parseLine([]byte(raw)); ok != c.want {
+			t.Errorf("%s %s %d counted = %v, want %v", c.method, c.uri, c.status, ok, c.want)
 		}
 	}
 }

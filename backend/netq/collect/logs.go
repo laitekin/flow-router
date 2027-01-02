@@ -10,9 +10,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -28,6 +30,22 @@ const maxLine = 1 << 20
 
 var apiPaths = []string{"/v1/", "/v1beta/", "/responses", "/chat/", "/antigravity/"}
 
+// 也是 POST，但不是在等模型回答：数 token、搜索。
+var notInference = []string{"/count_tokens", ":countTokens", "/alpha/search"}
+
+// inference 是不是真的在用模型。查用量、模型列表这类轮询不算：客户端挂着就一直发，条数多，
+// 连接又大半时间空闲，量出来的延迟偏高，几个挂机的 IP 就能盖过真正在用的人。
+func inference(method, uri string, status int) bool {
+	path, _, _ := strings.Cut(uri, "?")
+	hasPrefix := func(p string) bool { return strings.HasPrefix(path, p) }
+	hasSuffix := func(p string) bool { return strings.HasSuffix(path, p) }
+	if !slices.ContainsFunc(apiPaths, hasPrefix) || slices.ContainsFunc(notInference, hasSuffix) {
+		return false
+	}
+	// Codex 会用 WebSocket 对话，那是一个 GET，成功时状态是 101
+	return method == http.MethodPost || (method == http.MethodGet && status == http.StatusSwitchingProtocols)
+}
+
 // accessLine Caddy 一行访问日志里要用的字段。别的（包括密钥和完整网址）解析时就丢掉了。
 type accessLine struct {
 	TS       float64 `json:"ts"`
@@ -38,6 +56,7 @@ type accessLine struct {
 		RemoteIP   string `json:"remote_ip"`
 		RemotePort string `json:"remote_port"`
 		ClientIP   string `json:"client_ip"`
+		Method     string `json:"method"`
 		URI        string `json:"uri"`
 		Headers    struct {
 			Ray     []string `json:"Cf-Ray"`
@@ -54,19 +73,15 @@ func first(list []string) string {
 	return list[0]
 }
 
-// parseLine 不是 API 请求的行返回 ok=false。peer 是对端的「地址:端口」，用来找连接。
+// parseLine 不是推理请求的行返回 ok=false。peer 是对端的「地址:端口」，用来找连接。
 func parseLine(line []byte) (s netq.Sample, peer netip.AddrPort, ok bool) {
 	var a accessLine
 	if json.Unmarshal(line, &a) != nil {
 		return s, peer, false
 	}
-	api := false
-	for _, p := range apiPaths {
-		api = api || strings.HasPrefix(a.Request.URI, p)
-	}
 	remote, err := netip.ParseAddr(a.Request.RemoteIP)
 	port, portErr := strconv.ParseUint(a.Request.RemotePort, 10, 16)
-	if !api || err != nil || portErr != nil || a.TS <= 0 {
+	if !inference(a.Request.Method, a.Request.URI, a.Status) || err != nil || portErr != nil || a.TS <= 0 {
 		return s, peer, false
 	}
 	client, err := netip.ParseAddr(a.Request.ClientIP)
