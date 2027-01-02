@@ -56,24 +56,27 @@ func (rt *Runtime) httpClientForTarget(ch *storage.Channel, provider *storage.Ga
 	// 网关转发超时由 gateway.forwardTimeoutSeconds 控制（与监控上游 timeout 分离）。
 	timeout := rt.gatewayRuntime().ForwardTimeout()
 
+	return &http.Client{Timeout: timeout, Transport: rt.conns.forProxy(rt.proxyURLForTarget(ch, provider))}
+}
+
+func newUpstreamTransport(proxy string) *http.Transport {
 	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: (&net.Dialer{
 			Timeout:   30 * time.Second,
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
-		MaxIdleConns:          100,
-		IdleConnTimeout:       90 * time.Second,
+		IdleConnTimeout:       connIdleLimit,
 		TLSHandshakeTimeout:   15 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
 		ForceAttemptHTTP2:     true,
 	}
-	if proxy := rt.proxyURLForTarget(ch, provider); proxy != "" {
+	if proxy != "" {
 		if u, err := url.Parse(proxy); err == nil {
 			transport.Proxy = http.ProxyURL(u)
 		}
 	}
-	return &http.Client{Timeout: timeout, Transport: transport}
+	return transport
 }
 
 // ---------- key helpers ----------

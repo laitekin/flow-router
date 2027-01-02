@@ -55,10 +55,11 @@ func TestHTTPClientForTarget_UsesProviderProxy(t *testing.T) {
 		Port:     1080,
 	})
 	client := svc.httpClientForTarget(nil, &storage.GatewayProvider{ProxyEnabled: true})
-	tr, ok := client.Transport.(*http.Transport)
-	if !ok || tr.Proxy == nil {
-		t.Fatal("expected transport with proxy func")
+	pooled, ok := client.Transport.(*pooledTransport)
+	if !ok {
+		t.Fatalf("transport = %T", client.Transport)
 	}
+	tr := newUpstreamTransport(pooled.proxy)
 	req, _ := http.NewRequest(http.MethodGet, "https://example.com", nil)
 	proxyURL, err := tr.Proxy(req)
 	if err != nil || proxyURL == nil || proxyURL.Hostname() != "10.0.0.2" {

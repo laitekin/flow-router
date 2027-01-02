@@ -66,6 +66,7 @@ type Service struct {
 
 	switchMu sync.Mutex // 接线台一次只应用一份改动
 	slow     slowStarts // 连续首字超时计数
+	conns    connPool   // 到上游的空闲连接
 
 	mu          sync.RWMutex
 	proxyConfig config.ProxyConfig
