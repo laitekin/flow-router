@@ -1,0 +1,23 @@
+# 入口监控：看入口和采集器还好不好，坏了发邮件。停了不影响任何用户请求。
+[Unit]
+Description=watch the API entries and the line collector
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 在 docker 组里，用来读 flow-router 的数据库
+User=ubuntu
+EnvironmentFile=/opt/flow-router/.env
+ExecStart=/usr/bin/python3 -I /usr/local/lib/entry-watch/entry-watch.py
+StateDirectory=entry-watch
+StateDirectoryMode=0700
+TimeoutStartSec=170
+
+CPUQuota=20%
+MemoryMax=128M
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

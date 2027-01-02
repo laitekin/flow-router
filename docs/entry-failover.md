@@ -3,6 +3,22 @@
 `api` 和 `cn` 平时都解析到优化入口机，再转到源站。入口机坏了，用这份步骤让 `api` 直接走源站。
 本仓库是公开的，所以这里不写 IP：源站地址就是 `direct` 域名解析到的那个。
 
+## 谁来发现
+
+源站上的 `entry-watch` 每分钟看一次 `api`、`cn` 的 `/health` 和线路采集器，连续 3 次不正常就发邮件，恢复了再发一封，一直没好每 6 小时提醒一次。
+邮件走 flow-router 后台里启用并勾了「线路变差和恢复」的邮件渠道，收件人在后台改。
+
+它跑在境外，只看得到「服务器通不通」。入口 IP 在国内被封时它看不出来，要看线路质量页面的拨测。源站整台坏掉时它也发不了信。
+
+```bash
+install -d /usr/local/lib/entry-watch
+install -m 644 deploy/entry-watch/entry-watch.py /usr/local/lib/entry-watch/
+install -m 644 deploy/entry-watch/entry-watch.service deploy/entry-watch/entry-watch.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now entry-watch.timer
+```
+
+看记录：`journalctl -u entry-watch`。暂停：`systemctl disable --now entry-watch.timer`。
+
 ## 先确认是入口机坏了
 
 在任意一台境外机器上跑，`<源站 IP>` 换成上面说的地址：
