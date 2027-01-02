@@ -2,6 +2,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -53,7 +54,9 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 	if imageForm != nil {
 		metadataBody = imageForm.metadata
 	}
-	requestedModel := ExtractModelFromBody(metadataBody)
+	fields := parseRequestFields(metadataBody)
+	head := fields.meta()
+	requestedModel := ExtractModelFromBody(head)
 	audit := &failoverAudit{RequestID: reqID, GroupID: group.ID, Model: requestedModel}
 	stopReason := ""
 	defer func() {
@@ -61,22 +64,27 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 			rt.logFailoverDecision(audit, "stop", stopReason, 0)
 		}
 	}()
-	body, err = rt.applyServiceTierRules(group, key, kind, requestedModel, body)
-	if err != nil {
+	stream := ExtractStreamFlag(head)
+	if imageForm != nil {
+		head = nil // 图片表单不带档位字段
+	} else if body, err = rt.applyServiceTierRules(group, key, kind, requestedModel, fields); err != nil {
 		rt.writeGatewayError(c, kind, http.StatusForbidden, "permission_error", err.Error())
 		return
+	} else if !bytes.Equal(body, metadataBody) {
+		tiered := requestFields{body: body}
+		tiered.members, tiered.ok = objectMembers(body)
+		head = tiered.meta()
 	}
-	stream := ExtractStreamFlag(metadataBody)
 	pluginInfo := rt.pluginInfo(c, key, group, reqID, path, kind, requestedModel, stream)
 	if denial := rt.admitRequest(c, pluginInfo, metadataBody); denial != nil {
 		stopReason = "rejected_by_plugin"
 		rt.writePluginDenial(c, kind, denial)
 		return
 	}
-	billingInput := billingInputFromRequest(path, metadataBody)
-	serviceTier, reasoningEffort := ExtractMetaFromBody(body)
+	billingInput := billingInputFromRequest(path, fields.billing())
+	serviceTier, reasoningEffort := ExtractMetaFromBody(head)
 	// thinking 是否开启：国产模型无 effort 档位时，按上游映射模型补默认 high（对齐 sub2api）
-	thinkingEnabled := bodyHasThinkingEnabled(body)
+	thinkingEnabled := bodyHasThinkingEnabled(head)
 	rt.touchKey(c.Request.Context(), key.ID)
 
 	routes, err := rt.Routes.ListByGroupID(group.ID)

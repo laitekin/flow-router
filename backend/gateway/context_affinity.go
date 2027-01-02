@@ -1,13 +1,69 @@
 package gateway
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
+
+const maxContextReferences = 128
+
+func contextHash(kind, value string) string {
+	h := sha256.Sum256([]byte(kind + ":" + value))
+	return hex.EncodeToString(h[:])
+}
+
+// contextHashes hashes the last limit distinct values, in order.
+func contextHashes(kind string, values []string, limit int) []string {
+	var out []string
+	seen := map[string]bool{}
+	for i := len(values) - 1; i >= 0 && len(out) < limit; i-- {
+		if values[i] != "" && !seen[values[i]] {
+			seen[values[i]] = true
+			out = append(out, contextHash(kind, values[i]))
+		}
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// stringFields returns every string value stored under key, at any depth, in
+// document order. It searches the raw JSON, so it costs next to nothing on a
+// large body: an unescaped quote only ever delimits a string token, and a token
+// followed by a colon is a key.
+func stringFields(body []byte, key string) []string {
+	var out []string
+	token := []byte(`"` + key + `"`)
+	for at := 0; ; {
+		n := bytes.Index(body[at:], token)
+		if n < 0 {
+			return out
+		}
+		start := at + n
+		at = start + len(token)
+		if start > 0 && body[start-1] == '\\' {
+			continue // part of a longer string
+		}
+		colon := skipSpace(body, at)
+		if colon >= len(body) || body[colon] != ':' {
+			continue
+		}
+		val := skipSpace(body, colon+1)
+		end := skipString(body, val)
+		if end < 0 {
+			continue
+		}
+		if value, ok := decodeString(body[val:end]); ok {
+			out = append(out, value)
+		}
+		at = end
+	}
+}
 
 // splitContextReferences returns bounded, namespaced hashes separated into:
 //   - hardRefs: truly upstream-stateful references (previous_response_id / resp_*)
@@ -15,7 +71,14 @@ import (
 //   - softRefs: portable encrypted reasoning blocks (encrypted_content) that
 //     prefer the original route for prompt-cache locality when healthy, but
 //     safely unpin and fail over if the route is disabled, cooling down, or fails.
+//
+// A request keeps its most recent references: a long conversation holds more
+// than the limit, and only the newest say where it is being served now.
 func splitContextReferences(body []byte, output bool) (hardRefs []string, softRefs []string) {
+	if !output {
+		hardRefs = contextHashes("response", stringFields(body, "previous_response_id"), maxContextReferences)
+		return hardRefs, contextHashes("encrypted", stringFields(body, "encrypted_content"), maxContextReferences-len(hardRefs))
+	}
 	var root any
 	if json.Unmarshal(body, &root) != nil {
 		return nil, nil
@@ -24,11 +87,10 @@ func splitContextReferences(body []byte, output bool) (hardRefs []string, softRe
 	seenSoft := map[string]bool{}
 	total := 0
 	addHard := func(kind, value string) {
-		if value == "" || total >= 128 {
+		if value == "" || total >= maxContextReferences {
 			return
 		}
-		h := sha256.Sum256([]byte(kind + ":" + value))
-		key := hex.EncodeToString(h[:])
+		key := contextHash(kind, value)
 		if !seenHard[key] {
 			seenHard[key] = true
 			hardRefs = append(hardRefs, key)
@@ -36,11 +98,10 @@ func splitContextReferences(body []byte, output bool) (hardRefs []string, softRe
 		}
 	}
 	addSoft := func(kind, value string) {
-		if value == "" || total >= 128 {
+		if value == "" || total >= maxContextReferences {
 			return
 		}
-		h := sha256.Sum256([]byte(kind + ":" + value))
-		key := hex.EncodeToString(h[:])
+		key := contextHash(kind, value)
 		if !seenSoft[key] {
 			seenSoft[key] = true
 			softRefs = append(softRefs, key)
@@ -49,7 +110,7 @@ func splitContextReferences(body []byte, output bool) (hardRefs []string, softRe
 	}
 	var walk func(any)
 	walk = func(v any) {
-		if total >= 128 {
+		if total >= maxContextReferences {
 			return
 		}
 		switch x := v.(type) {
@@ -59,9 +120,7 @@ func splitContextReferences(body []byte, output bool) (hardRefs []string, softRe
 					switch {
 					case k == "encrypted_content":
 						addSoft("encrypted", s)
-					case !output && k == "previous_response_id":
-						addHard("response", s)
-					case output && k == "id" && strings.HasPrefix(s, "resp_"):
+					case k == "id" && strings.HasPrefix(s, "resp_"):
 						addHard("response", s)
 					}
 				}

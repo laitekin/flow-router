@@ -144,32 +144,32 @@ func (e *serviceTierBlockedError) Error() string {
 	return "openai service_tier=" + e.Tier + " is blocked for model " + e.Model
 }
 
-func (rt *Runtime) applyServiceTierRules(group *storage.GatewayGroup, key *storage.GatewayKey, kind protocolKind, model string, body []byte) ([]byte, error) {
+func (rt *Runtime) applyServiceTierRules(group *storage.GatewayGroup, key *storage.GatewayKey, kind protocolKind, model string, fields requestFields) ([]byte, error) {
+	body := fields.body
 	if group == nil || key == nil || !protocol.IsOpenAIFamily(kind) {
 		return body, nil
 	}
-	var request map[string]json.RawMessage
-	if json.Unmarshal(body, &request) != nil {
-		return body, nil
-	}
-	rawTier, ok := request["service_tier"]
-	if !ok {
-		return body, nil
+	var rawTier []byte
+	for _, m := range fields.members {
+		if m.key == "service_tier" {
+			rawTier = m.value(body)
+		}
 	}
 	var tier string
-	if json.Unmarshal(rawTier, &tier) != nil || strings.TrimSpace(tier) == "" {
+	if rawTier == nil || json.Unmarshal(rawTier, &tier) != nil || strings.TrimSpace(tier) == "" {
 		return body, nil
+	}
+	setTier := func(value string) []byte {
+		raw, _ := json.Marshal(value)
+		out, _ := setField(body, "service_tier", raw)
+		return out
 	}
 	normalizedTier := normalizeServiceTier(tier)
 	rule := matchingServiceTierRule(serviceTierRules(group.ServiceTierRulesJSON), key, model, tier)
 	if rule != nil {
 		switch rule.Action {
 		case serviceTierFilter:
-			delete(request, "service_tier")
-			filtered, err := json.Marshal(request)
-			if err != nil {
-				return body, nil
-			}
+			filtered, _ := dropField(body, "service_tier")
 			return filtered, nil
 		case serviceTierBlock:
 			blockedTier := normalizedTier
@@ -178,12 +178,7 @@ func (rt *Runtime) applyServiceTierRules(group *storage.GatewayGroup, key *stora
 			}
 			return body, &serviceTierBlockedError{Tier: blockedTier, Model: model}
 		case serviceTierForcePriority:
-			request["service_tier"], _ = json.Marshal(serviceTierPriority)
-			forced, err := json.Marshal(request)
-			if err != nil {
-				return body, nil
-			}
-			return forced, nil
+			return setTier(serviceTierPriority), nil
 		}
 	}
 	if normalizedTier != serviceTierPriority && normalizedTier != serviceTierFlex {
@@ -192,12 +187,7 @@ func (rt *Runtime) applyServiceTierRules(group *storage.GatewayGroup, key *stora
 	if tier == normalizedTier {
 		return body, nil
 	}
-	request["service_tier"], _ = json.Marshal(normalizedTier)
-	normalized, err := json.Marshal(request)
-	if err != nil {
-		return body, nil
-	}
-	return normalized, nil
+	return setTier(normalizedTier), nil
 }
 
 // 指定 Key 规则优先；仅当指定规则未匹配当前 tier/model 时，才回退到全部 Key 规则。

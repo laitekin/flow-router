@@ -125,7 +125,7 @@ func TestApplyServiceTierRules(t *testing.T) {
 				&storage.GatewayKey{ID: tt.keyID, OwnerEmail: "alice@example.com"},
 				tt.kind,
 				tt.model,
-				[]byte(tt.body),
+				parseRequestFields([]byte(tt.body)),
 			)
 			if tt.blocked {
 				var blocked *serviceTierBlockedError

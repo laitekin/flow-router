@@ -84,19 +84,11 @@ func RewriteModelInBody(body []byte, upstreamModel string) []byte {
 	if len(body) == 0 || strings.TrimSpace(upstreamModel) == "" {
 		return body
 	}
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(body, &obj); err != nil {
-		return body
-	}
 	raw, err := json.Marshal(upstreamModel)
 	if err != nil {
 		return body
 	}
-	obj["model"] = raw
-	out, err := json.Marshal(obj)
-	if err != nil {
-		return body
-	}
+	out, _ := setField(body, "model", raw)
 	return out
 }
 
