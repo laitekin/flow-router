@@ -64,6 +64,14 @@ Cloudflare 后台 → 域名 → Rules → Transform Rules → Modify Request He
 门户的反向代理要把 `/bff/line-check/*` 转给这里的 `/public/line-check/*`，写法见 sub2hub-portal 的 `docs/line-check.md`。
 直连入口的地址只告诉登录了的用户和持有有效诊断编号的人。
 
+## 统计哪些请求
+
+只统计真的在用模型的请求：对话、生成图片等 POST，以及 Codex 的 WebSocket 连接。
+查用量（`/v1/usage`）、模型列表、账单、数 token 和搜索不算。这些请求多半是客户端挂着自动发的，条数多，
+连接又大半时间空闲，量出来的延迟偏高，几个挂机的 IP 就能把整家运营商拉成「一般」。
+
+规则在采集器里（`backend/netq/collect/logs.go` 的 `inference`），改了要更新采集器才生效；已经存下的旧请求不会重新筛。
+
 ## 存什么、存多久
 
 每次请求一行：时间、入口、地区、运营商、延迟、重传、是不是中断、是哪个用户。不存密钥、网址和内容。
