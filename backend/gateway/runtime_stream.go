@@ -559,14 +559,16 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 	}
 
 	// releaseHeld 按原顺序补发扣住的事件；随后必须紧跟真正的输出或终态。
-	releaseHeld := func() {
+	// 返回其中的 response.created，由调用方在首字写出之后再落库，不让写库拖慢首字。
+	releaseHeld := func() (created []string) {
 		for _, lines := range heldEvents {
 			if name, data := rt.parseSSEEventLines(lines); name == "response.created" {
-				rt.captureContext(c, []byte(data))
+				created = append(created, data)
 			}
 			_ = processEvent(lines)
 		}
 		heldEvents = nil
+		return created
 	}
 
 	sendTerminalError := func(errType, msg string) {
@@ -823,7 +825,7 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 						result.FirstTokenMS = &ms
 					}
 				}
-				releaseHeld()
+				heldCreated := releaseHeld()
 				if eventName == "response.created" || eventName == "response.output_item.done" || eventName == "response.completed" || strings.Contains(eventData, `"encrypted_content"`) {
 					rt.captureContext(c, []byte(eventData))
 				}
@@ -836,6 +838,9 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 				}
 				if err := processEvent(pendingLines); err != nil && !result.ClientDisconnected {
 					// write error already flagged disconnect
+				}
+				for _, created := range heldCreated {
+					rt.captureContext(c, []byte(created))
 				}
 				// 首个真正的模型事件即说明上游已接下请求并建好缓存，不必等整条流结束；
 				// ping 与直接报错的流不算。
