@@ -116,6 +116,22 @@ func preferSoftContextRoute(candidates []ScoredRoute, preferredRouteID uint) []S
 	return out
 }
 
+// forgetSoftContextRoute 在路由失败后解除本对话对它的软亲和。
+//
+// 亲和只为省缓存。不解除的话，用户每次重试都会带着同样的 encrypted_content 回到刚失败的
+// 路由，而组的冷却可能是 0，没有别的机制能把对话拉出来。
+func (rt *Runtime) forgetSoftContextRoute(requestID string, keyID, groupID, routeID uint, softRefs []string) {
+	removed, err := rt.Routes.ForgetContextRoute(keyID, groupID, routeID, softRefs)
+	if rt.Log == nil {
+		return
+	}
+	if err != nil {
+		rt.Log.Warn("release soft context affinity failed", "request_id", requestID, "route_id", routeID, "err", err)
+	} else if removed > 0 {
+		rt.Log.Info("soft context affinity released after failure", "request_id", requestID, "group_id", groupID, "route_id", routeID, "refs", removed)
+	}
+}
+
 func (rt *Runtime) captureContext(c *gin.Context, body []byte) {
 	keyID := c.GetUint("context_key_id")
 	groupID := c.GetUint("context_group_id")

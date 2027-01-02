@@ -458,6 +458,7 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 
 	var (
 		pendingLines     []string
+		heldEvents       [][]string // 首字计时期间扣住的「已接单」事件，见 isResponsesLifecycleEvent
 		sawUpstreamData  bool
 		errorEventSent   bool
 		lastDownstreamAt = time.Now()
@@ -555,6 +556,17 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 			frames = [][]byte{[]byte(b.String())}
 		}
 		return writeFrames(frames)
+	}
+
+	// releaseHeld 按原顺序补发扣住的事件；随后必须紧跟真正的输出或终态。
+	releaseHeld := func() {
+		for _, lines := range heldEvents {
+			if name, data := rt.parseSSEEventLines(lines); name == "response.created" {
+				rt.captureContext(c, []byte(data))
+			}
+			_ = processEvent(lines)
+		}
+		heldEvents = nil
 	}
 
 	sendTerminalError := func(errType, msg string) {
@@ -692,6 +704,7 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 			if !ok {
 				// 上游结束：没有协议终态时必须按失败处理，不能由转换器补一个成功帧。
 				if len(pendingLines) > 0 {
+					releaseHeld()
 					if err := processEvent(pendingLines); err != nil && !result.ClientDisconnected {
 						result.StreamErr = err
 					}
@@ -773,15 +786,6 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 					pendingLines = pendingLines[:0]
 					continue
 				}
-				// 有效事件：才算「有首字」
-				if !sawUpstreamData {
-					sawUpstreamData = true
-					stopFirstTimer()
-					if result.FirstTokenMS == nil {
-						ms := time.Since(start).Milliseconds()
-						result.FirstTokenMS = &ms
-					}
-				}
 				eventName, eventData := rt.parseSSEEventLines(pendingLines)
 				lastEventName = eventName
 				if lastEventName == "" {
@@ -792,6 +796,34 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 						lastEventName = eventType.Type
 					}
 				}
+				// 还能换路由时（首字计时器在走），「已接单」不算首字：先扣住，计时继续。
+				// 否则上游只回一个 response.created 就挂死，也会被当成已出字，再也切不走。
+				holding := firstCh != nil && !result.Committed && upKind == protocol.KindOpenAIResponses
+				if holding && isResponsesLifecycleEvent(lastEventName) {
+					heldEvents = append(heldEvents, append([]string(nil), pendingLines...))
+					pendingLines = pendingLines[:0]
+					continue
+				}
+				if holding {
+					// 一个字没出就报错：客户端什么都没收到，可以安全换路由。请求自身的问题除外，换哪条都一样。
+					if terminal, success, message := rt.upstreamSSETerminal(eventName, eventData, upKind); terminal && !success && !isResponsesRequestError(eventData) {
+						if message == "" {
+							message = "upstream response failed"
+						}
+						result.Err = diagnostic("upstream failed before any output", errors.New(message))
+						return result
+					}
+				}
+				// 有效事件：才算「有首字」
+				if !sawUpstreamData {
+					sawUpstreamData = true
+					stopFirstTimer()
+					if result.FirstTokenMS == nil {
+						ms := time.Since(start).Milliseconds()
+						result.FirstTokenMS = &ms
+					}
+				}
+				releaseHeld()
 				if eventName == "response.created" || eventName == "response.output_item.done" || eventName == "response.completed" || strings.Contains(eventData, `"encrypted_content"`) {
 					rt.captureContext(c, []byte(eventData))
 				}

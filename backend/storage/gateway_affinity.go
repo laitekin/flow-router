@@ -71,6 +71,18 @@ func (r *GatewayRoutes) RememberContextRoute(keyID, groupID, routeID uint, refs 
 	return r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
 }
 
+// ForgetContextRoute drops the bindings that tie refs to routeID and reports how
+// many were removed. Bindings of the same conversation to other routes stay.
+func (r *GatewayRoutes) ForgetContextRoute(keyID, groupID, routeID uint, refs []string) (int64, error) {
+	if len(refs) == 0 || routeID == 0 {
+		return 0, nil
+	}
+	res := r.db.
+		Where("key_id = ? AND group_id = ? AND route_id = ? AND fingerprint IN ?", keyID, groupID, routeID, refs).
+		Delete(&GatewayContextAffinity{})
+	return res.RowsAffected, res.Error
+}
+
 // ResolveSessionRoute returns the route a conversation last ran on and when that
 // binding expires. A zero route means there is no live binding.
 func (r *GatewayRoutes) ResolveSessionRoute(keyID, groupID uint, ref string) (uint, time.Time, error) {

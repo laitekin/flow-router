@@ -476,6 +476,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 					}
 				} else {
 					stopReason = "stream_already_committed"
+					rt.forgetSoftContextRoute(reqID, key.ID, group.ID, route.ID, softRefs)
 					audit.FailureClass = "stream_error"
 					usageMeta.CooldownUntil = rt.coolModel(route.ID, requestedModel, errInfo.Summary, reqID, cooldownSec)
 					if rt.Log != nil {
@@ -535,6 +536,8 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				clientCanceled := rt.isClientContextError(fwdErr, c) || clientDisconnected
 				if clientCanceled {
 					rt.annotateClientContextError(&errInfo, c, upstreamFullURL, c.Request.Method, fwdErr)
+				} else {
+					rt.forgetSoftContextRoute(reqID, key.ID, group.ID, route.ID, softRefs)
 				}
 				if fwdErr != nil {
 					lastErr = fwdErr

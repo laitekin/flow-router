@@ -128,6 +128,48 @@ func (rt *Runtime) upstreamSSETerminal(eventName, data string, kind protocolKind
 	return false, false, ""
 }
 
+// isResponsesLifecycleEvent 判断事件是否只表示「上游已接单」，还没有任何输出。
+func isResponsesLifecycleEvent(name string) bool {
+	switch name {
+	case "response.created", "response.queued", "response.in_progress", "keepalive", "ping":
+		return true
+	}
+	return false
+}
+
+// isResponsesRequestError 判断 Responses 失败事件是否由请求本身引起（超长、内容违规、参数错误）。
+// 这类错误换路由也一样，且客户端要靠原始错误码处理（如 Codex 见 context_length_exceeded 会压缩对话）。
+func isResponsesRequestError(data string) bool {
+	type errorBody struct {
+		Code any    `json:"code"`
+		Type string `json:"type"`
+	}
+	var payload struct {
+		errorBody
+		Error    *errorBody `json:"error"`
+		Response struct {
+			Error *errorBody `json:"error"`
+		} `json:"response"`
+	}
+	if json.Unmarshal([]byte(data), &payload) != nil {
+		return false
+	}
+	body := payload.errorBody
+	if payload.Response.Error != nil {
+		body = *payload.Response.Error
+	} else if payload.Error != nil {
+		body = *payload.Error
+	}
+	if body.Type == "invalid_request_error" {
+		return true
+	}
+	switch stringValue(body.Code) {
+	case "context_length_exceeded", "invalid_prompt", "invalid_request_error", "content_policy_violation", "content_filter", "cyber_policy":
+		return true
+	}
+	return false
+}
+
 func sseErrorMessage(payload map[string]any, fallback string) string {
 	if response, _ := payload["response"].(map[string]any); response != nil {
 		payload = response
