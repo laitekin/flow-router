@@ -153,20 +153,10 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		rt.writeGatewayError(c, kind, http.StatusServiceUnavailable, "credential_cooling_down", "the upstream credential is cooling down; retry later or start a new conversation on an available route")
 		return
 	}
-	routes, healthOK = rt.filterModelCooldowns(c, routes, requestedModel, pinnedRoute != 0)
+	routes, restingRoute, healthOK := rt.deferCoolingRoutes(routes, requestedModel, pinnedRoute != 0)
 	if !healthOK {
 		stopReason = "health_state_unavailable"
 		rt.writeGatewayError(c, kind, http.StatusServiceUnavailable, "health_state_unavailable", "route health state is temporarily unavailable")
-		return
-	}
-	if len(routes) == 0 {
-		stopReason = "all_models_cooling_down"
-		message := "all routes for this model are cooling down; retry after the indicated delay"
-		if pinnedRoute != 0 {
-			stopReason = "context_bound_model_cooling_down"
-			message = "the original upstream for this conversation is cooling down; retry later or start a new conversation"
-		}
-		rt.writeGatewayError(c, kind, http.StatusServiceUnavailable, "model_cooling_down", message)
 		return
 	}
 	groupsByChannel := rt.loadGroupsByChannel(c.Request.Context(), routes)
@@ -239,6 +229,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 		if routesTried == 0 && softPreferredRoute != 0 {
 			candidates = preferSoftContextRoute(candidates, softPreferredRoute)
 		}
+		candidates = restingLast(candidates, restingRoute)
 		if len(candidates) == 0 {
 			stopReason = "no_eligible_backup"
 			if routesTried == 0 {
@@ -279,7 +270,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 			),
 			retryEnabled, failoverEnabled,
 			failoversDone, failoverMax,
-			len(remainingAfter) > 0,
+			hasReadyRoute(remainingAfter, restingRoute),
 		)
 
 		// 同一路由：1 次首次 + sameRouteRetries 次重试
@@ -378,6 +369,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				streamCommitted    bool
 				streamTokens       UsageTokens
 				streamErr          error
+				streamRequestFault bool
 				clientDisconnected bool
 			)
 			if stream {
@@ -394,6 +386,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				streamCommitted = res.Committed
 				streamTokens = res.Tokens
 				streamErr = res.StreamErr
+				streamRequestFault = res.RequestFault
 				clientDisconnected = res.ClientDisconnected
 			} else {
 				status, respHeaders, respBody, firstTokenMS, fwdErr = rt.forwardOnce(
@@ -468,7 +461,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 					rt.rememberClaudeSession(c)
 					_ = rt.Routes.NoteSuccessForPauseError(route.ID)
 					if !onlyClientDisconnect {
-						_ = rt.Routes.NoteModelSuccess(route.ID, requestedModel, start)
+						rt.noteModelSuccess(route.ID, requestedModel, start)
 						_ = rt.Routes.NoteCredentialSuccess(credentialScope(target), start)
 					}
 					if onlyClientDisconnect {
@@ -476,9 +469,11 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 					}
 				} else {
 					stopReason = "stream_already_committed"
-					rt.forgetSoftContextRoute(reqID, key.ID, group.ID, route.ID, softRefs)
 					audit.FailureClass = "stream_error"
-					usageMeta.CooldownUntil = rt.coolModel(route.ID, requestedModel, errInfo.Summary, reqID, cooldownSec)
+					if !streamRequestFault {
+						rt.forgetSoftContextRoute(reqID, key.ID, group.ID, route.ID, softRefs)
+						usageMeta.CooldownUntil = rt.coolModel(route.ID, requestedModel, errInfo.Summary, reqID, cooldownSec)
+					}
 					if rt.Log != nil {
 						rt.Log.Warn("gateway stream ended with error after commit",
 							"request_id", reqID,
@@ -534,9 +529,10 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				// 客户端断开 / 请求 context 已取消：父 context 污染会导致后续重试/顺延全部变成
 				// "context canceled"，且误伤路由冷却。此类错误应立刻停止，不再重试/顺延/冷却。
 				clientCanceled := rt.isClientContextError(fwdErr, c) || clientDisconnected
+				routeAtFault := !clientCanceled && (fwdErr != nil || !isRequestFault(status, respBody))
 				if clientCanceled {
 					rt.annotateClientContextError(&errInfo, c, upstreamFullURL, c.Request.Method, fwdErr)
-				} else {
+				} else if routeAtFault {
 					rt.forgetSoftContextRoute(reqID, key.ID, group.ID, route.ID, softRefs)
 				}
 				if fwdErr != nil {
@@ -548,6 +544,11 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 				}
 				// 最后一次同路由尝试失败才进入冷却（客户端取消 / 重试关闭时不写冷却）
 				lastTryOnRoute := balanceExhausted || tryOnRoute >= maxTriesOnRoute-1 || (isImageRequestPath(path) && !imageRetryable)
+				// 只冷却确实坏了的路由：请求自身的问题不算，偶尔慢一次也不算。
+				cools := lastTryOnRoute && cooldownSec > 0 && routeAtFault
+				if routeAtFault && rt.isFirstTokenTimeout(fwdErr) && !rt.slow.note(route.ID, requestedModel, time.Now()) {
+					cools = false
+				}
 				var cooldownUntil *time.Time
 				if balanceExhausted && !clientCanceled {
 					cooldownUntil = rt.coolCredential(target, route.ID, reqID, group)
@@ -558,9 +559,9 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 							exclude[other.ID] = struct{}{}
 						}
 					}
-				} else if lastTryOnRoute && cooldownSec > 0 && !clientCanceled && requestedModel != "" {
+				} else if cools && requestedModel != "" {
 					cooldownUntil = rt.coolModel(route.ID, requestedModel, errInfo.Summary, reqID, cooldownSec)
-				} else if retryEnabled && lastTryOnRoute && cooldownSec > 0 && !clientCanceled {
+				} else if cools && retryEnabled {
 					until := time.Now().Add(time.Duration(cooldownSec) * time.Second)
 					cooldownUntil = &until
 					pauseReason := errInfo.Summary
@@ -644,7 +645,7 @@ func (rt *Runtime) HandleForward(c *gin.Context, path string, kind protocolKind)
 			_, _ = c.Writer.Write(clientBody)
 			// 成功：立刻恢复调度；连续成功达到阈值后自动清除错误残留展示
 			_ = rt.Routes.NoteSuccessForPauseError(route.ID)
-			_ = rt.Routes.NoteModelSuccess(route.ID, requestedModel, start)
+			rt.noteModelSuccess(route.ID, requestedModel, start)
 			_ = rt.Routes.NoteCredentialSuccess(credentialScope(target), start)
 			rt.recordUsage(key, group, &route, target, reqID, requestedModel, upstreamModel, chain, tokens, cand.EffectiveRate, cand.BillingRate, stream, status, true, usageErrorInfo{}, duration, firstTokenMS, c, usageMeta)
 			return

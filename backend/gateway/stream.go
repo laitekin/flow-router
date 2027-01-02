@@ -22,6 +22,7 @@ type streamAttemptResult struct {
 	Committed          bool
 	ClientDisconnected bool
 	DownstreamComplete bool
+	RequestFault       bool // 流内报错由请求自身引起，不能算路由故障
 	StreamErr          error
 	Err                error
 }

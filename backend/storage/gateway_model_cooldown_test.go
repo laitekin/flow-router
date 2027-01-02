@@ -13,8 +13,14 @@ func TestModelCooldownIsolationBackoffPersistenceAndRecovery(t *testing.T) {
 	if err != nil || first.Failures != 1 || first.Until.Sub(now) != time.Minute {
 		t.Fatalf("first=%+v err=%v", first, err)
 	}
-	second, err := repo.NoteModelFailure(1, "sol", "read reset", "req-2", time.Minute, now.Add(time.Second))
-	if err != nil || second.Failures != 2 || second.Until.Sub(now.Add(time.Second)) != 2*time.Minute {
+	// 冷却期间的并发失败不叠加。
+	same, err := repo.NoteModelFailure(1, "sol", "read reset", "req-1b", time.Minute, now.Add(time.Second))
+	if err != nil || same.Failures != 1 || !same.Until.Equal(first.Until) {
+		t.Fatalf("failure while cooling changed the cooldown: %+v err=%v", same, err)
+	}
+	now = now.Add(61 * time.Second)
+	second, err := repo.NoteModelFailure(1, "sol", "read reset", "req-2", time.Minute, now)
+	if err != nil || second.Failures != 2 || second.Until.Sub(now) != 2*time.Minute {
 		t.Fatalf("second=%+v err=%v", second, err)
 	}
 	// Re-opening the repository retains the circuit state.
@@ -36,12 +42,16 @@ func TestModelCooldownIsolationBackoffPersistenceAndRecovery(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatal("stale success erased newer failure")
 	}
+	at := second.Until
 	for n := 3; n <= 9; n++ {
-		r, err := repo.NoteModelFailure(1, "sol", "read reset", "req", time.Minute, now.Add(time.Duration(n)*time.Second))
-		if err != nil || r.Until.Sub(r.LastFailureAt) > 5*time.Minute {
-			t.Fatalf("backoff exceeds cap: %+v %v", r, err)
+		at = at.Add(time.Second)
+		r, err := repo.NoteModelFailure(1, "sol", "read reset", "req", time.Minute, at)
+		if err != nil || r.Failures != n || r.Until.Sub(at) > 5*time.Minute {
+			t.Fatalf("backoff wrong at %d: %+v %v", n, r, err)
 		}
+		at = r.Until
 	}
+	now = at
 	got, _ = repo.ModelCooldowns([]uint{1}, "sol", now.Add(6*time.Minute))
 	if len(got) != 0 {
 		t.Fatal("expired circuit still excluded")

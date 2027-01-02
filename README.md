@@ -852,7 +852,11 @@ Route field `upstream_protocol`:
 ### Failover and first-token timeout
 
 - Default failover: no response, 429, 5xx; with group “failover on 4xx”, all 4xx may failover too.
-- Failed routes may get a temporary not-schedulable deadline (cooldown seconds from `gateway.tempPauseSeconds` / group config).
+- Failed routes cool down (seconds from `gateway.tempPauseSeconds` / group config) per route and model, doubling on repeated failures up to 5 minutes.
+  A cooling route goes last instead of being disabled: when every healthy route fails, or all are cooling, the one back soonest is still tried. A group with a single route can therefore use a cooldown safely.
+- No cooldown when the request itself is at fault (400 / 413 / 422, content refusals, context too long), or for a single first-token timeout (two in a row are needed).
+- On Responses streams, lifecycle events such as `response.created` do not count as the first token; a route that fails or times out before any output can still be switched.
+- A conversation is released from a route as soon as it fails there, and after an hour idle, when the prompt cache has expired.
 - Group: `retry_count`, `failover_max`, `cooldown_seconds`.
 - **First-token timeout**: enabled only when another route can still be tried; the last candidate turns first-token cut-off off so a pointless timeout is avoided.
 - Once valid SSE has been committed to the client, the gateway generally does not switch routes (avoids half-stream dual responses).

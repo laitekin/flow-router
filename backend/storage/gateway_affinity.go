@@ -16,6 +16,14 @@ type GatewayContextAffinity struct {
 	ExpiresAt   time.Time `gorm:"index"`
 }
 
+const (
+	contextAffinityTTL = 7 * 24 * time.Hour
+	// A ChatGPT conversation's prompt cache lasts about an hour unread. After
+	// that, staying on a route saves nothing, so the conversation is routed
+	// normally again instead of remaining on a backup for days.
+	softContextAffinityIdle = time.Hour
+)
+
 func (r *GatewayRoutes) ResolveContextRoute(keyID, groupID uint, refs []string) (uint, error) {
 	if len(refs) == 0 {
 		return 0, nil
@@ -39,14 +47,16 @@ func (r *GatewayRoutes) ResolveContextRoute(keyID, groupID uint, refs []string) 
 // reasoning/cache references (such as encrypted_content). Unlike hard stateful
 // references (previous_response_id), mixed routes after a failover are valid
 // and prefer the newest route so ongoing conversations stay cache-sticky on the
-// failover target without triggering 409 conflicts.
+// failover target without triggering 409 conflicts. References last recorded
+// more than softContextAffinityIdle ago no longer count.
 func (r *GatewayRoutes) ResolveSoftContextRoute(keyID, groupID uint, refs []string) (uint, error) {
 	if len(refs) == 0 {
 		return 0, nil
 	}
 	var row GatewayContextAffinity
+	freshUntil := time.Now().Add(contextAffinityTTL - softContextAffinityIdle)
 	err := r.db.
-		Where("key_id = ? AND group_id = ? AND fingerprint IN ? AND expires_at > ?", keyID, groupID, refs, time.Now()).
+		Where("key_id = ? AND group_id = ? AND fingerprint IN ? AND expires_at > ?", keyID, groupID, refs, freshUntil).
 		Order("expires_at DESC").
 		Limit(1).
 		Find(&row).Error
@@ -66,7 +76,7 @@ func (r *GatewayRoutes) RememberContextRoute(keyID, groupID, routeID uint, refs 
 	}
 	rows := make([]GatewayContextAffinity, 0, len(refs))
 	for _, ref := range refs {
-		rows = append(rows, GatewayContextAffinity{KeyID: keyID, GroupID: groupID, RouteID: routeID, Fingerprint: ref, ExpiresAt: now.Add(7 * 24 * time.Hour)})
+		rows = append(rows, GatewayContextAffinity{KeyID: keyID, GroupID: groupID, RouteID: routeID, Fingerprint: ref, ExpiresAt: now.Add(contextAffinityTTL)})
 	}
 	return r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
 }

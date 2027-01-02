@@ -149,20 +149,21 @@ func TestPostCommitFailureCoolsOnlyModelAndNextRequestUsesBackup(t *testing.T) {
 		t.Fatal("Sol failure blocked Astra")
 	}
 	w = f.call("gpt-sol", "resp_a_1", context.Background())
-	if w.Code != 503 || w.Header().Get("Retry-After") == "" || f.hitsB.Load() != 1 {
-		t.Fatal("stateful context escaped to another upstream")
+	if f.hitsA.Load() != 3 || f.hitsB.Load() != 1 {
+		t.Fatal("stateful context must try its own cooling upstream and no other")
 	}
 	_, _ = f.svc.Routes.NoteModelFailure(f.routeB, "gpt-sol", "busy", "test", time.Minute, time.Now())
+	// 全部冷却：只试最快恢复的那条（B 刚冷却 1 分钟，A 的冷却更早到期），不再直接 503。
 	w = f.call("gpt-sol", "", context.Background())
-	if w.Code != 503 || w.Header().Get("Retry-After") == "" {
-		t.Fatal("all-cooled response lacks retry guidance")
+	if f.hitsA.Load() != 4 || f.hitsB.Load() != 1 {
+		t.Fatalf("all-cooled request hit A=%d B=%d, want only the soonest back", f.hitsA.Load(), f.hitsB.Load())
 	}
 	if err := f.db.Model(&storage.GatewayModelCooldown{}).Where("route_id = ?", f.routeA).Update("cooldown_until", time.Now().Add(-time.Second)).Error; err != nil {
 		t.Fatal(err)
 	}
 	f.mode.Store(0)
 	w = f.call("gpt-sol", "", context.Background())
-	if w.Code != 200 || f.hitsA.Load() != 3 {
+	if w.Code != 200 || f.hitsA.Load() != 5 {
 		t.Fatal("expired primary did not recover")
 	}
 }

@@ -137,9 +137,9 @@ func isResponsesLifecycleEvent(name string) bool {
 	return false
 }
 
-// isResponsesRequestError 判断 Responses 失败事件是否由请求本身引起（超长、内容违规、参数错误）。
+// isRequestFaultEvent 判断流内失败事件是否由请求本身引起（超长、内容违规、参数错误）。
 // 这类错误换路由也一样，且客户端要靠原始错误码处理（如 Codex 见 context_length_exceeded 会压缩对话）。
-func isResponsesRequestError(data string) bool {
+func isRequestFaultEvent(data string) bool {
 	type errorBody struct {
 		Code any    `json:"code"`
 		Type string `json:"type"`

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -23,6 +24,21 @@ func (svc *Service) isFailoverStatus(code int, failoverOn4xx bool) bool {
 	}
 	if failoverOn4xx && code >= 400 && code < 500 {
 		return true
+	}
+	return false
+}
+
+// contentRefusal 上游因输入内容拒绝的措辞；有的上游用 403 表达，与密钥被拒同码。
+var contentRefusal = regexp.MustCompile(`(?i)内容审计|内容安全|敏感内容|content[ _]policy|content[ _]filter|sensitive content`)
+
+// isRequestFault 判断错误响应是否说明请求本身有问题。换谁都一样，不能记到路由头上：
+// 否则一个用户的坏请求会让整条路由对所有人冷却。
+func isRequestFault(status int, body []byte) bool {
+	switch status {
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
+		return true
+	case http.StatusForbidden:
+		return contentRefusal.Match(body)
 	}
 	return false
 }

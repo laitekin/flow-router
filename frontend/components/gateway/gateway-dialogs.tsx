@@ -571,7 +571,7 @@ export function GroupFormDialog({
                   }
                 />
                 <p className="text-xs text-muted-foreground">
-                  普通网络／模型故障的冷却起始时长，0 表示不冷却；余额不足单独配置。
+                  普通网络／模型故障的冷却起始时长，冷却中的路由排到最后、不会禁用；0 表示不冷却。余额不足单独配置。
                 </p>
               </div>
             </div>

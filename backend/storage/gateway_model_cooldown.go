@@ -54,6 +54,12 @@ func (r *GatewayRoutes) NoteModelFailure(routeID uint, model, reason, requestID 
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
+		// 仍在冷却中又失败（并发请求，或作为兜底被试探）：维持原来的恢复时间。
+		// 否则一批并发失败会瞬间把冷却叠到上限。
+		if err == nil && prior.Until.After(now) {
+			result = prior
+			return nil
+		}
 		failures := 1
 		if err == nil && now.Sub(prior.LastFailureAt) <= 10*time.Minute {
 			failures = prior.Failures + 1

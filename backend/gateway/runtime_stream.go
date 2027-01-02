@@ -806,7 +806,7 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 				}
 				if holding {
 					// 一个字没出就报错：客户端什么都没收到，可以安全换路由。请求自身的问题除外，换哪条都一样。
-					if terminal, success, message := rt.upstreamSSETerminal(eventName, eventData, upKind); terminal && !success && !isResponsesRequestError(eventData) {
+					if terminal, success, message := rt.upstreamSSETerminal(eventName, eventData, upKind); terminal && !success && !isRequestFaultEvent(eventData) {
 						if message == "" {
 							message = "upstream response failed"
 						}
@@ -856,6 +856,7 @@ func (rt *Runtime) forwardStreamIncrementalWithToolBridge(
 							sendTerminalError("upstream_error", terminalMessage)
 						}
 						result.StreamErr = diagnostic("upstream terminal error", errors.New(terminalMessage))
+						result.RequestFault = isRequestFaultEvent(eventData)
 					}
 					rt.finalizeStreamClientDisconnect(&result)
 					return result
